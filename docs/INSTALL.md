@@ -79,4 +79,4 @@ Keep this program on Zahi Tech's own computer. See SECURITY_AUDIT.md for how the
 
 The built files are uploaded as artifacts with "UNVERIFIED" in their names until someone installs and checks them on real devices.
 
-**Status:** the workflow has been written but not yet run. No APK, AAB or EXE has been built yet.
+**Status (13 Dec 2026):** the workflow ran successfully on GitHub and built the APK, AAB, Windows EXE, installer and License Generator. None of them has been installed on a real device yet. The builds were made without `ZDM_LICENSE_PUBLIC_KEY` (trial only) and without the Android release keystore (debug-signed).

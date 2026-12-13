@@ -16,4 +16,4 @@ First version of Zahi Distribution Manager by Zahi Tech.
 - PDF and thermal printing in English and Urdu; WhatsApp messages prepared for the user to send.
 - Offline licensing with a 14-day trial, and a separate Windows License Generator for Zahi Tech.
 
-Builds for this version have not been made or tested on devices yet. See KNOWN_LIMITATIONS.md.
+Builds were made on GitHub on 13 December 2026 but have not been tried on devices yet; they are trial-only until rebuilt with the license public key. See KNOWN_LIMITATIONS.md.

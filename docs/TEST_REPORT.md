@@ -11,6 +11,15 @@ All numbers below come from real test runs in the build environment on 12 Decemb
 | `apps/zahi_license_generator` | `flutter analyze` / `flutter test` | no issues / **3 passed**, 0 failed |
 | **Total** | | **67 passed, 0 failed** |
 
+## GitHub Actions run (13 December 2026)
+Private repository `sajji007/zahi-distribution-manager`, run 49066336232 (https://github.com/sajji007/zahi-distribution-manager/actions/runs/49066336232), Flutter 3.50.3:
+- **test** job (Ubuntu): all of the tests above ran again and passed.
+- **android** job: `app-release.apk` (86.7 MB) and `app-release.aab` (78.2 MB) built. Debug-signed (no release keystore secret yet).
+- **windows** job: `zdm_app.exe`, `zahi_license_generator.exe` and the installer `ZDM-Setup-1.0.0.exe` built; portable zips made.
+- The first run (49064957013) failed on Windows because the runner had no `unzip`; fixed by installing it in the workflow.
+- Both builds had no `ZDM_LICENSE_PUBLIC_KEY`, so they can only run the 14-day trial (1 phone) until a build is made with the License Generator's public key.
+- The built files were **not installed or opened** on any computer or phone yet: they stay UNVERIFIED.
+
 ## What the tests cover
 **Business rules (zdm_core):**
 - Money math in paisa, rounding, parsing.
@@ -45,7 +54,7 @@ All numbers below come from real test runs in the build environment on 12 Decemb
 **License Generator:** create key, issue and verify a license, bad input refused.
 
 ## Not tested
-- Windows EXE, installer, APK and AAB have not been built (no Windows machine or Android SDK here).
+- Windows EXE, installer, APK and AAB were built on GitHub but not yet installed or run on a real PC or phone.
 - No test on a real Android phone, a real Windows PC, a real Wi-Fi network, Windows Firewall, or real thermal/A4 printers.
 - Camera QR scanning and file sharing on real devices.
 - Google Drive upload (see GOOGLE_DRIVE_GUIDE.md).

@@ -32,16 +32,21 @@ Product of Zahi Tech. Separate from Zahi Karigar (no shared code, data or keys).
 - `apps/zahi_license_generator`: analyze clean, 3 passed.
 - Total 67 passed, 0 failed. Details: docs/TEST_REPORT.md. Module by module: docs/MODULE_STATUS.md.
 
-## Not possible in this environment
+## GitHub (13 Dec 2026)
+- Private repo sajji007/zahi-distribution-manager created with Sajjad's yes; code pushed to main.
+- Build run 49066336232 succeeded: tests, APK 86.7 MB, AAB 78.2 MB, Windows EXE, installer ZDM-Setup-1.0.0.exe, License Generator. First run failed (no unzip on Windows runner), fixed.
+- Artifacts are UNVERIFIED (not installed on a device). No ZDM_LICENSE_PUBLIC_KEY secret yet (trial only); no Android keystore secrets (debug-signed).
+
+## Not possible in this environment (this build machine)
 - Android SDK download is blocked here, so APK/AAB cannot be built here. Windows EXE and installer need Windows.
 - `.github/workflows/build.yml` is written but has never run. Needs Sajjad's yes before any GitHub repo is created or code is pushed.
 - Google Drive: share-sheet method only; direct API not built and not verified.
 - No test on real phones, Wi-Fi, firewall or printers.
 
 ## Remaining work (in order)
-1. With Sajjad's yes: create a private GitHub repo, push, run the workflow, fix any build errors, download the UNVERIFIED artifacts.
+1. Sajjad: run the License Generator on his PC, create the signing key, and give the public key; add it as repo secret ZDM_LICENSE_PUBLIC_KEY and rebuild. Later: Android release keystore secrets.
 2. Install on a real Windows PC and Android phone; pair over Wi-Fi; print on a real 80 mm printer; record results in TEST_REPORT.md.
 3. Build remaining items in KNOWN_LIMITATIONS.md: delivery signature/photo, barcode scanning in sale search, GPS, purchase order / stock count / customer price screens, keyboard shortcuts, logo upload, scheduled Android backup, direct Drive upload.
 
 ## Next step
-Ask Sajjad which GitHub repository to create and whether to push (step 1 above).
+Sajjad installs the UNVERIFIED builds and reports what works; he creates the license key so licensed builds can be made (step 1).

@@ -9,7 +9,8 @@
 - Direct Google Drive upload and scheduled backup on Android (share-sheet method works instead).
 
 ## Not verified
-- No Windows EXE, installer, APK or AAB has been built or installed yet. The GitHub workflow is written but has not been run.
+- The Windows EXE, installer, APK and AAB were built on GitHub (13 Dec 2026) but have not been installed or tried on a real PC or phone.
+- These first builds have no license public key, so they run only as the 14-day trial; and the APK/AAB are debug-signed (not for the Play Store).
 - Not tried on real phones, a real Wi-Fi network, Windows Firewall, or real printers.
 
 ## Behaviour to know

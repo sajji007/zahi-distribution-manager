@@ -34,8 +34,8 @@ Key: **Implemented** = code written. **Tested** = automated tests ran and passed
 | 28 | WhatsApp templates with user review | Implemented | Implemented | Text tested; opening WhatsApp untested on device |
 | 29 | Reports (19) | Implemented | Implemented | All run on test data without error |
 | 30 | Offline licensing, trial, device/module limits, clock check | Implemented | Implemented | Tested |
-| 31 | License Generator (Windows, separate) | Implemented | Implemented | Tested; Windows build **Blocked here** |
+| 31 | License Generator (Windows, separate) | Implemented | Implemented | Tested; Windows EXE built on GitHub, not yet run |
 | 32 | English/Urdu, RTL, dark theme | Implemented | Implemented | Tested (all screens open in Urdu RTL) |
 | 33 | Keyboard shortcuts, barcode scanning in sale/product search, logo upload | — | — | **Remaining** |
 | 34 | Future cloud interfaces | Sync and backup are behind interfaces | — | Design only |
-| 35 | Builds: Windows EXE, installer, APK, AAB | Workflow and scripts written | — | **Blocked here**, not yet run (unverified) |
+| 35 | Builds: Windows EXE, installer, APK, AAB | Built on GitHub Actions (13 Dec 2026) | — | Built, **not installed on a device yet** (unverified); trial-only and debug-signed until the public key and keystore are added |
