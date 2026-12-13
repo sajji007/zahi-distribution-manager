@@ -1,0 +1,13 @@
+name: zdm_print
+description: PDF layouts (A4, 80mm and 58mm thermal) for Zahi Distribution Manager documents.
+version: 1.0.0
+publish_to: none
+environment:
+  sdk: ^3.8.0
+dependencies:
+  pdf: ^3.11.0
+  zdm_core:
+    path: ../zdm_core
+dev_dependencies:
+  test: ^1.25.0
+  lints: ^6.0.0

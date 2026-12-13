@@ -1,0 +1,685 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:zdm_core/zdm_core.dart' hide Row;
+
+import '../i18n.dart';
+import '../state.dart';
+import '../ui/widgets.dart';
+
+/// Office setup that changes less often: routes, staff, schemes and the
+/// chart of accounts. Every action goes through the core services, which
+/// check permissions and keep the audit trail.
+class ManageScreen extends StatelessWidget {
+  const ManageScreen({super.key});
+  @override
+  Widget build(BuildContext context) {
+    final app = AppScope.of(context);
+    final tabs = <(String, Widget)>[
+      if (app.can(Perm.routesManage)) ('Routes', const _RoutesTab()),
+      if (app.can(Perm.staffManage)) ('Staff', const _StaffTab()),
+      if (app.can(Perm.schemesManage)) ('Schemes', const _SchemesTab()),
+      if (app.can(Perm.accountingView)) ('Accounts', const _AccountsTab()),
+    ];
+    if (tabs.isEmpty) return PageFrame(title: 'Manage', body: Center(child: Text(context.tr('no_data'))));
+    return DefaultTabController(
+      length: tabs.length,
+      child: PageFrame(
+        title: 'Manage',
+        body: Column(children: [
+          TabBar(isScrollable: true, tabs: [for (final t in tabs) Tab(text: t.$1)]),
+          Expanded(child: TabBarView(children: [for (final t in tabs) t.$2])),
+        ]),
+      ),
+    );
+  }
+}
+
+String _days(String d) {
+  const n = ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  if (d.isEmpty) return 'Every day';
+  return d.split(',').map((x) => n[int.parse(x)]).join(', ');
+}
+
+// ---------------------------------------------------------------- routes
+
+class _RoutesTab extends StatefulWidget {
+  const _RoutesTab();
+  @override
+  State<_RoutesTab> createState() => _RoutesTabState();
+}
+
+class _RoutesTabState extends State<_RoutesTab> {
+  @override
+  Widget build(BuildContext context) {
+    final app = AppScope.of(context);
+    final core = app.core;
+    final routes = core.routes.routes();
+    final today = core.ctx.today();
+    final planned = core.routes.plannedFor(today).map((r) => r['id']).toSet();
+    final staff = {for (final s in core.staff.all()) s['id']: s['name']};
+    return Scaffold(
+      floatingActionButton: FloatingActionButton.extended(
+          key: const Key('add_route'),
+          onPressed: () async {
+            if (await _routeForm(context)) setState(() {});
+          },
+          icon: const Icon(Icons.add_road),
+          label: const Text('Route')),
+      body: routes.isEmpty
+          ? Center(child: Text(context.tr('no_data')))
+          : ListView(children: [
+              for (final r in routes)
+                ListTile(
+                  leading: Icon(Icons.alt_route, color: planned.contains(r['id']) ? Colors.green : null),
+                  title: Text(r['name'] as String),
+                  subtitle: Text('${_days(r['visit_days'] as String)} • ${staff[r['salesman_id']] ?? 'no salesman'}'
+                      '${planned.contains(r['id']) ? ' • due today' : ''}'),
+                  trailing: Text('Target ${rs(r['monthly_sales_target'])}'),
+                  onTap: () => Navigator.of(context)
+                      .push(MaterialPageRoute<void>(builder: (_) => AppScope(state: app, child: _RouteCustomers(route: r))))
+                      .then((_) => setState(() {})),
+                ),
+            ]),
+    );
+  }
+
+  Future<bool> _routeForm(BuildContext context) async {
+    final app = AppScope.read(context);
+    final core = app.core;
+    final name = TextEditingController();
+    final target = TextEditingController();
+    final recTarget = TextEditingController();
+    final days = <int>{};
+    String? salesman;
+    String? vehicle;
+    final salesmen = core.staff.all(kind: 'salesman');
+    final vehicles = core.vehicles.all();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) => AlertDialog(
+          title: const Text('New route'),
+          content: SizedBox(
+            width: 460,
+            child: SingleChildScrollView(
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                TextField(key: const Key('route_name'), controller: name, decoration: InputDecoration(labelText: context.tr('name'))),
+                const SizedBox(height: 8),
+                DropdownButtonFormField<String?>(
+                  initialValue: salesman,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Salesman'),
+                  items: [const DropdownMenuItem(value: null, child: Text('-')), for (final s in salesmen) DropdownMenuItem(value: s['id'] as String, child: Text(s['name'] as String))],
+                  onChanged: (v) => set(() => salesman = v),
+                ),
+                const SizedBox(height: 8),
+                DropdownButtonFormField<String?>(
+                  initialValue: vehicle,
+                  isExpanded: true,
+                  decoration: const InputDecoration(labelText: 'Vehicle'),
+                  items: [const DropdownMenuItem(value: null, child: Text('-')), for (final v in vehicles) DropdownMenuItem(value: v['id'] as String, child: Text(v['number'] as String))],
+                  onChanged: (v) => set(() => vehicle = v),
+                ),
+                const SizedBox(height: 8),
+                const Align(alignment: AlignmentDirectional.centerStart, child: Text('Visit days (none = every day)')),
+                Wrap(spacing: 4, children: [
+                  for (var d = 1; d <= 7; d++)
+                    FilterChip(label: Text(_days('$d')), selected: days.contains(d), onSelected: (on) => set(() => on ? days.add(d) : days.remove(d))),
+                ]),
+                MoneyField(controller: target, label: 'Monthly sales target'),
+                MoneyField(controller: recTarget, label: 'Monthly recovery target'),
+              ]),
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: Text(context.tr('cancel'))),
+            FilledButton(
+              onPressed: () {
+                final r = guarded(c, () => core.routes.createRoute(app.actor!, name: name.text, salesmanId: salesman, vehicleId: vehicle,
+                    visitDays: (days.toList()..sort()).join(','), monthlyTarget: paisa(target), recoveryTarget: paisa(recTarget)));
+                if (r != null) Navigator.pop(c, true);
+              },
+              child: Text(context.tr('save')),
+            ),
+          ],
+        ),
+      ),
+    );
+    return ok ?? false;
+  }
+}
+
+class _RouteCustomers extends StatefulWidget {
+  final DbRow route;
+  const _RouteCustomers({required this.route});
+  @override
+  State<_RouteCustomers> createState() => _RouteCustomersState();
+}
+
+class _RouteCustomersState extends State<_RouteCustomers> {
+  List<DbRow>? order;
+
+  @override
+  Widget build(BuildContext context) {
+    final app = AppScope.of(context);
+    final core = app.core;
+    final rid = widget.route['id'] as String;
+    final list = order ??= [...core.routes.routeCustomers(rid)];
+    return PageFrame(
+      title: '${widget.route['name']}: visit order',
+      actions: [
+        IconButton(
+          tooltip: 'Add customer',
+          icon: const Icon(Icons.person_add),
+          onPressed: () async {
+            final c = await pickRow(context, context.tr('customer'),
+                core.customers.listFor(app.actor!).where((c) => c['route_id'] != rid).toList(), (r) => r['name'] as String);
+            if (c != null) setState(() => list.add(c));
+          },
+        ),
+        IconButton(
+          tooltip: context.tr('save'),
+          icon: const Icon(Icons.save),
+          onPressed: () {
+            guarded(context, () {
+              core.routes.setVisitSequence(app.actor!, rid, [for (final c in list) c['id'] as String]);
+              return true;
+            }, success: 'Visit order saved');
+          },
+        ),
+      ],
+      body: list.isEmpty
+          ? const Center(child: Text('No customers on this route yet. Tap + to add.'))
+          : ReorderableListView(
+              onReorder: (a, b) => setState(() {
+                if (b > a) b--;
+                list.insert(b, list.removeAt(a));
+              }),
+              children: [
+                for (var i = 0; i < list.length; i++)
+                  ListTile(
+                    key: ValueKey(list[i]['id']),
+                    leading: CircleAvatar(child: Text('${i + 1}')),
+                    title: Text(list[i]['name'] as String),
+                    subtitle: Text('${list[i]['address'] ?? ''}'),
+                  ),
+              ],
+            ),
+    );
+  }
+}
+
+// ----------------------------------------------------------------- staff
+
+class _StaffTab extends StatefulWidget {
+  const _StaffTab();
+  @override
+  State<_StaffTab> createState() => _StaffTabState();
+}
+
+class _StaffTabState extends State<_StaffTab> {
+  @override
+  Widget build(BuildContext context) {
+    final app = AppScope.of(context);
+    final core = app.core;
+    final today = core.ctx.today();
+    final att = {
+      for (final r in app.db.query('SELECT staff_id, status FROM attendance WHERE date = ?', [today])) r['staff_id']: r['status']
+    };
+    final staff = core.staff.all();
+    return Scaffold(
+      floatingActionButton: FloatingActionButton.extended(
+          key: const Key('add_staff'),
+          onPressed: () async {
+            if (await _staffForm(context)) setState(() {});
+          },
+          icon: const Icon(Icons.person_add),
+          label: const Text('Staff')),
+      body: staff.isEmpty
+          ? Center(child: Text(context.tr('no_data')))
+          : ListView(children: [
+              for (final s in staff)
+                ListTile(
+                  title: Text('${s['name']} (${s['kind']})'),
+                  subtitle: Text('Salary ${rs(s['salary_monthly'])} • advance ${rs(core.staff.advanceBalance(s['id'] as String))}'
+                      ' • today: ${att[s['id']] ?? 'not marked'}'),
+                  trailing: PopupMenuButton<String>(
+                    onSelected: (v) => _act(context, s, v).then((_) => setState(() {})),
+                    itemBuilder: (_) => const [
+                      PopupMenuItem(value: 'present', child: Text('Mark present today')),
+                      PopupMenuItem(value: 'absent', child: Text('Mark absent today')),
+                      PopupMenuItem(value: 'leave', child: Text('Mark leave today')),
+                      PopupMenuItem(value: 'salary', child: Text('Pay salary')),
+                      PopupMenuItem(value: 'advance', child: Text('Give advance')),
+                      PopupMenuItem(value: 'advance_recovery', child: Text('Advance paid back')),
+                      PopupMenuItem(value: 'commission_view', child: Text('Commission this month')),
+                      PopupMenuItem(value: 'commission', child: Text('Pay commission')),
+                    ],
+                  ),
+                ),
+            ]),
+    );
+  }
+
+  Future<void> _act(BuildContext context, DbRow s, String v) async {
+    final app = AppScope.read(context);
+    final core = app.core;
+    final sid = s['id'] as String;
+    final today = core.ctx.today();
+    if (['present', 'absent', 'leave'].contains(v)) {
+      guarded(context, () {
+        core.staff.markAttendance(app.actor!, sid, today, v);
+        return true;
+      });
+      return;
+    }
+    if (v == 'commission_view') {
+      final month = today.substring(0, 7);
+      final r = core.commissions.compute(sid, from: '$month-01', to: today);
+      final ok = await showDialog<bool>(
+        context: context,
+        builder: (c) => AlertDialog(
+          title: Text('${s['name']}: commission $month'),
+          content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            for (final e in r.entries)
+              Text('${e.key.replaceAll('_', ' ')}: ${e.key.contains('units') ? e.value : rs(e.value)}'),
+            const SizedBox(height: 8),
+            const Text('Returns and cancelled invoices are taken out before commission.'),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: Text(context.tr('cancel'))),
+            if (r['total']! > 0) FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Record as payable')),
+          ],
+        ),
+      );
+      if (ok == true && context.mounted) {
+        guarded(context, () => core.commissions.accrue(app.actor!, sid, period: month, from: '$month-01', to: today) ?? '',
+            success: 'Commission recorded');
+      }
+      return;
+    }
+    final amount = TextEditingController();
+    var method = 'cash';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) => AlertDialog(
+          title: Text('${s['name']}: ${v.replaceAll('_', ' ')}'),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            MoneyField(controller: amount, label: context.tr('amount'), required: true),
+            DropdownButtonFormField<String>(
+              initialValue: method,
+              decoration: const InputDecoration(labelText: 'Paid from'),
+              items: [for (final m in Ledger.methods) DropdownMenuItem(value: m, child: Text(m))],
+              onChanged: (x) => set(() => method = x!),
+            ),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: Text(context.tr('cancel'))),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(context.tr('save'))),
+          ],
+        ),
+      ),
+    );
+    if (ok == true && context.mounted) {
+      guarded(context, () => core.staff.transaction(app.actor!, staffId: sid, kind: v, amount: paisa(amount), method: method, period: today.substring(0, 7)),
+          success: 'Saved');
+    }
+  }
+
+  Future<bool> _staffForm(BuildContext context) async {
+    final app = AppScope.read(context);
+    final name = TextEditingController();
+    final phone = TextEditingController();
+    final salary = TextEditingController();
+    final salesPct = TextEditingController();
+    final recPct = TextEditingController();
+    final target = TextEditingController();
+    var kind = 'salesman';
+    int bp(TextEditingController c) => ((double.tryParse(c.text.trim()) ?? 0) * 100).round();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) => AlertDialog(
+          title: const Text('New staff member'),
+          content: SizedBox(
+            width: 420,
+            child: SingleChildScrollView(
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                TextField(controller: name, decoration: InputDecoration(labelText: context.tr('name'))),
+                TextField(controller: phone, decoration: InputDecoration(labelText: context.tr('phone'))),
+                DropdownButtonFormField<String>(
+                  initialValue: kind,
+                  decoration: const InputDecoration(labelText: 'Type'),
+                  items: [for (final k in staffKinds) DropdownMenuItem(value: k, child: Text(k))],
+                  onChanged: (v) => set(() => kind = v!),
+                ),
+                MoneyField(controller: salary, label: 'Monthly salary'),
+                TextField(controller: salesPct, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Sales commission %')),
+                TextField(controller: recPct, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Recovery commission %')),
+                MoneyField(controller: target, label: 'Monthly sales target'),
+              ]),
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: Text(context.tr('cancel'))),
+            FilledButton(
+              onPressed: () {
+                final r = guarded(c, () => app.core.staff.create(app.actor!, name: name.text, kind: kind, phone: phone.text.trim().isEmpty ? null : phone.text.trim(),
+                    salary: paisa(salary), salesCommissionBp: bp(salesPct), recoveryCommissionBp: bp(recPct), monthlySalesTarget: paisa(target)));
+                if (r != null) Navigator.pop(c, true);
+              },
+              child: Text(context.tr('save')),
+            ),
+          ],
+        ),
+      ),
+    );
+    return ok ?? false;
+  }
+}
+
+// --------------------------------------------------------------- schemes
+
+class _SchemesTab extends StatefulWidget {
+  const _SchemesTab();
+  @override
+  State<_SchemesTab> createState() => _SchemesTabState();
+}
+
+class _SchemesTabState extends State<_SchemesTab> {
+  @override
+  Widget build(BuildContext context) {
+    final app = AppScope.of(context);
+    final rows = app.db.query('SELECT s.*, p.name product FROM schemes s LEFT JOIN products p ON p.id = s.product_id ORDER BY s.active DESC, s.end_date DESC');
+    String describe(DbRow s) => switch (s['type']) {
+          'buy_x_get_y' => 'Buy ${s['buy_base_qty']} get ${s['free_base_qty']} free',
+          'percent' => '${(s['value'] as int) / 100}% off',
+          'fixed' => '${rs(s['value'])} off per line',
+          _ => '${rs(s['value'])} off from ${s['min_base_qty']} pcs',
+        };
+    return Scaffold(
+      floatingActionButton: FloatingActionButton.extended(
+          key: const Key('add_scheme'),
+          onPressed: () async {
+            if (await _schemeForm(context)) setState(() {});
+          },
+          icon: const Icon(Icons.local_offer),
+          label: const Text('Scheme')),
+      body: rows.isEmpty
+          ? Center(child: Text(context.tr('no_data')))
+          : ListView(children: [
+              for (final s in rows)
+                ListTile(
+                  enabled: s['active'] == 1,
+                  title: Text('${s['name']} • ${s['product'] ?? s['category'] ?? ''}'),
+                  subtitle: Text('${describe(s)} • ${s['start_date']} to ${s['end_date']}${s['supplier_funded'] == 1 ? ' • supplier funded' : ''}'),
+                  trailing: s['active'] == 1
+                      ? TextButton(
+                          onPressed: () {
+                            guarded(context, () {
+                              app.core.schemes.deactivate(app.actor!, s['id'] as String);
+                              return true;
+                            });
+                            setState(() {});
+                          },
+                          child: const Text('Stop'))
+                      : const Text('stopped'),
+                ),
+            ]),
+    );
+  }
+
+  Future<bool> _schemeForm(BuildContext context) async {
+    final app = AppScope.read(context);
+    final core = app.core;
+    final name = TextEditingController();
+    final buy = TextEditingController();
+    final free = TextEditingController();
+    final value = TextEditingController();
+    final minQty = TextEditingController();
+    final today = core.ctx.today();
+    final start = TextEditingController(text: today);
+    final end = TextEditingController(text: '${today.substring(0, 7)}-28');
+    var type = 'buy_x_get_y';
+    DbRow? product;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) => AlertDialog(
+          title: const Text('New scheme'),
+          content: SizedBox(
+            width: 440,
+            child: SingleChildScrollView(
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                TextField(controller: name, decoration: InputDecoration(labelText: context.tr('name'))),
+                ListTile(
+                  title: Text(product?['name'] as String? ?? context.tr('product')),
+                  trailing: const Icon(Icons.arrow_drop_down),
+                  onTap: () async {
+                    final p = await pickRow(c, context.tr('product'), core.products.all(activeOnly: true), (r) => r['name'] as String);
+                    if (p != null) set(() => product = p);
+                  },
+                ),
+                DropdownButtonFormField<String>(
+                  initialValue: type,
+                  decoration: const InputDecoration(labelText: 'Type'),
+                  items: const [
+                    DropdownMenuItem(value: 'buy_x_get_y', child: Text('Buy X get Y free')),
+                    DropdownMenuItem(value: 'percent', child: Text('Percent discount')),
+                    DropdownMenuItem(value: 'fixed', child: Text('Fixed discount per line')),
+                    DropdownMenuItem(value: 'qty_discount', child: Text('Discount from a quantity')),
+                  ],
+                  onChanged: (v) => set(() => type = v!),
+                ),
+                if (type == 'buy_x_get_y') ...[
+                  IntField(controller: buy, label: 'Buy (base units, e.g. bottles)'),
+                  IntField(controller: free, label: 'Free (base units)'),
+                ] else ...[
+                  if (type == 'qty_discount') IntField(controller: minQty, label: 'From quantity (base units)'),
+                  TextField(controller: value, keyboardType: TextInputType.number,
+                      decoration: InputDecoration(labelText: type == 'percent' ? 'Percent (e.g. 5)' : 'Amount (Rs)')),
+                ],
+                TextField(controller: start, decoration: const InputDecoration(labelText: 'Start date (YYYY-MM-DD)')),
+                TextField(controller: end, decoration: const InputDecoration(labelText: 'End date (YYYY-MM-DD)')),
+              ]),
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: Text(context.tr('cancel'))),
+            FilledButton(
+              onPressed: () {
+                final v = type == 'percent'
+                    ? ((double.tryParse(value.text.trim()) ?? 0) * 100).round()
+                    : (Money.parse(value.text) ?? 0);
+                final r = guarded(c, () => core.schemes.create(app.actor!, name: name.text.trim(), type: type, productId: product?['id'] as String?,
+                    buyBaseQty: intOf(buy), freeBaseQty: intOf(free), minBaseQty: intOf(minQty), value: v,
+                    startDate: start.text.trim(), endDate: end.text.trim()));
+                if (r != null) Navigator.pop(c, true);
+              },
+              child: Text(context.tr('save')),
+            ),
+          ],
+        ),
+      ),
+    );
+    return ok ?? false;
+  }
+}
+
+// -------------------------------------------------------------- accounts
+
+class _AccountsTab extends StatefulWidget {
+  const _AccountsTab();
+  @override
+  State<_AccountsTab> createState() => _AccountsTabState();
+}
+
+class _AccountsTabState extends State<_AccountsTab> {
+  @override
+  Widget build(BuildContext context) {
+    final app = AppScope.of(context);
+    final accounts = app.db.query(
+        'SELECT a.*, COALESCE((SELECT SUM(debit - credit) FROM journal_lines l WHERE l.account_id = a.id),0) bal FROM accounts a '
+        'WHERE a.active = 1 ORDER BY a.code');
+    final entries = app.db.query(
+        "SELECT e.*, (SELECT SUM(debit) FROM journal_lines l WHERE l.entry_id = e.id) amount FROM journal_entries e "
+        "ORDER BY e.created_at DESC LIMIT 50");
+    final post = app.can(Perm.accountingPost);
+    return ListView(padding: const EdgeInsets.all(8), children: [
+      Wrap(spacing: 8, runSpacing: 8, children: [
+        if (post)
+          FilledButton.icon(
+              key: const Key('journal'),
+              onPressed: () async {
+                if (await _journalForm(context, accounts)) setState(() {});
+              },
+              icon: const Icon(Icons.swap_horiz),
+              label: const Text('Journal entry (capital, withdrawal, transfer)')),
+        if (post)
+          OutlinedButton.icon(
+              onPressed: () async {
+                if (await _accountForm(context)) setState(() {});
+              },
+              icon: const Icon(Icons.add),
+              label: const Text('New account')),
+      ]),
+      const SizedBox(height: 8),
+      Text('Chart of accounts', style: Theme.of(context).textTheme.titleMedium),
+      for (final a in accounts)
+        ListTile(
+          dense: true,
+          leading: Text(a['code'] as String),
+          title: Text(a['name'] as String),
+          subtitle: Text(a['type'] as String),
+          trailing: Text(rs(['asset', 'expense'].contains(a['type']) ? a['bal'] : -(a['bal'] as int))),
+        ),
+      const Divider(),
+      Text('Latest journal entries', style: Theme.of(context).textTheme.titleMedium),
+      for (final e in entries)
+        ListTile(
+          dense: true,
+          title: Text('${e['entry_no']} • ${e['memo'] ?? e['source_type']}'),
+          subtitle: Text('${e['date']} • ${e['source_type']}${e['reversed_by'] != null ? ' • reversed' : ''}${e['reversal_of'] != null ? ' • reversal' : ''}'),
+          trailing: Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
+            Text(rs(e['amount'])),
+            if (e['source_type'] == 'manual' && e['reversed_by'] == null && app.can(Perm.accountingReverse))
+              IconButton(
+                tooltip: 'Reverse',
+                icon: const Icon(Icons.undo),
+                onPressed: () async {
+                  final reason = TextEditingController();
+                  final ok = await showDialog<bool>(
+                    context: context,
+                    builder: (c) => AlertDialog(
+                      title: Text('Reverse ${e['entry_no']}?'),
+                      content: TextField(controller: reason, decoration: const InputDecoration(labelText: 'Reason')),
+                      actions: [
+                        TextButton(onPressed: () => Navigator.pop(c, false), child: Text(context.tr('cancel'))),
+                        FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Reverse')),
+                      ],
+                    ),
+                  );
+                  if (ok == true && context.mounted) {
+                    guarded(context, () => app.core.ledger.reverseManual(app.actor!, e['id'] as String, reason.text));
+                    setState(() {});
+                  }
+                },
+              ),
+          ]),
+        ),
+    ]);
+  }
+
+  Future<bool> _journalForm(BuildContext context, List<DbRow> accounts) async {
+    final app = AppScope.read(context);
+    final memo = TextEditingController();
+    final amount = TextEditingController();
+    DbRow? dr;
+    DbRow? cr;
+    String label(DbRow a) => '${a['code']} ${a['name']}';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) => AlertDialog(
+          title: const Text('Journal entry'),
+          content: SizedBox(
+            width: 460,
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              const Text('Examples: owner puts in money = Debit Cash, Credit Owner capital. '
+                  'Owner takes money = Debit Owner withdrawals, Credit Cash. Bank deposit = Debit Bank, Credit Cash.'),
+              const SizedBox(height: 8),
+              ListTile(
+                title: Text(dr == null ? 'Debit (money goes to)' : 'Debit: ${label(dr!)}'),
+                trailing: const Icon(Icons.arrow_drop_down),
+                onTap: () async {
+                  final a = await pickRow(c, 'Debit', accounts, label);
+                  if (a != null) set(() => dr = a);
+                },
+              ),
+              ListTile(
+                title: Text(cr == null ? 'Credit (money comes from)' : 'Credit: ${label(cr!)}'),
+                trailing: const Icon(Icons.arrow_drop_down),
+                onTap: () async {
+                  final a = await pickRow(c, 'Credit', accounts, label);
+                  if (a != null) set(() => cr = a);
+                },
+              ),
+              MoneyField(controller: amount, label: context.tr('amount'), required: true),
+              TextField(controller: memo, decoration: const InputDecoration(labelText: 'Description')),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: Text(context.tr('cancel'))),
+            FilledButton(
+              onPressed: () {
+                if (dr == null || cr == null) return toast(c, 'Choose both accounts', error: true);
+                final amt = paisa(amount);
+                final r = guarded(c, () => app.core.ledger.manualJournal(app.actor!, date: app.core.ctx.today(), memo: memo.text.trim(),
+                    lines: [JLine.dr(dr!['code'] as String, amt), JLine.cr(cr!['code'] as String, amt)]));
+                if (r != null) Navigator.pop(c, true);
+              },
+              child: Text(context.tr('save')),
+            ),
+          ],
+        ),
+      ),
+    );
+    return ok ?? false;
+  }
+
+  Future<bool> _accountForm(BuildContext context) async {
+    final app = AppScope.read(context);
+    final code = TextEditingController();
+    final name = TextEditingController();
+    var type = 'expense';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) => AlertDialog(
+          title: const Text('New account'),
+          content: Column(mainAxisSize: MainAxisSize.min, children: [
+            TextField(controller: code, decoration: const InputDecoration(labelText: 'Code (e.g. 6550)')),
+            TextField(controller: name, decoration: InputDecoration(labelText: context.tr('name'))),
+            DropdownButtonFormField<String>(
+              initialValue: type,
+              decoration: const InputDecoration(labelText: 'Type'),
+              items: [for (final t in ['asset', 'liability', 'equity', 'income', 'expense']) DropdownMenuItem(value: t, child: Text(t))],
+              onChanged: (v) => set(() => type = v!),
+            ),
+          ]),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: Text(context.tr('cancel'))),
+            FilledButton(
+              onPressed: () {
+                final r = guarded(c, () => app.core.ledger.createAccount(app.actor!, code: code.text.trim(), name: name.text.trim(), type: type));
+                if (r != null) Navigator.pop(c, true);
+              },
+              child: Text(context.tr('save')),
+            ),
+          ],
+        ),
+      ),
+    );
+    return ok ?? false;
+  }
+}

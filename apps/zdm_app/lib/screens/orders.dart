@@ -1,0 +1,167 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:zdm_core/zdm_core.dart' hide Row;
+
+import '../i18n.dart';
+import '../state.dart';
+import '../ui/widgets.dart';
+import 'sale.dart';
+
+/// Pre-sales orders: booked → approved (stock reserved) → loaded on a
+/// vehicle → delivered (one invoice per delivery) or failed/returned.
+class OrdersScreen extends StatefulWidget {
+  const OrdersScreen({super.key});
+  @override
+  State<OrdersScreen> createState() => _OrdersScreenState();
+}
+
+class _OrdersScreenState extends State<OrdersScreen> {
+  String? status = OrderStatus.booked;
+
+  @override
+  Widget build(BuildContext context) {
+    final app = AppScope.of(context);
+    final rows = app.core.orders.list(status: status);
+    return PageFrame(
+      title: context.tr('orders'),
+      fab: app.can(Perm.ordersCreate)
+          ? FloatingActionButton.extended(
+              onPressed: () async {
+                await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const SaleScreen(orderMode: true)));
+                setState(() {});
+              },
+              icon: const Icon(Icons.add),
+              label: Text(context.tr('book_order')))
+          : null,
+      body: Column(children: [
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.all(8),
+          child: Wrap(spacing: 6, children: [
+            ChoiceChip(label: const Text('All'), selected: status == null, onSelected: (_) => setState(() => status = null)),
+            for (final s in OrderStatus.all)
+              ChoiceChip(label: Text(s.replaceAll('_', ' ')), selected: status == s, onSelected: (_) => setState(() => status = s)),
+          ]),
+        ),
+        Expanded(
+          child: rows.isEmpty
+              ? Center(child: Text(context.tr('no_data')))
+              : ListView.separated(
+                  itemCount: rows.length,
+                  separatorBuilder: (_, _) => const Divider(height: 1),
+                  itemBuilder: (c, i) {
+                    final o = rows[i];
+                    return ListTile(
+                      title: Text('${o['order_no']} • ${o['customer_name']}'),
+                      subtitle: Text('${o['date']} • ${(o['status'] as String).replaceAll('_', ' ')}'),
+                      trailing: Text(rs(o['total'])),
+                      onTap: () async {
+                        await _detail(context, o);
+                        setState(() {});
+                      },
+                    );
+                  },
+                ),
+        ),
+      ]),
+    );
+  }
+
+  Future<void> _detail(BuildContext context, DbRow o) async {
+    final app = AppScope.read(context);
+    final core = app.core;
+    final id = o['id'] as String;
+    final st = o['status'] as String;
+    final lines = core.orders.lines(id);
+    await showDialog<void>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text('${o['order_no']} • ${o['customer_name']}'),
+        content: SizedBox(
+          width: 560,
+          child: SingleChildScrollView(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+              Text('Status: ${st.replaceAll('_', ' ')} • ${context.tr('total')} ${rs(o['total'])}'),
+              const SizedBox(height: 8),
+              for (final l in lines)
+                Text('• ${core.products.get(l['product_id'] as String)['name']}: '
+                    '${core.products.describeQty(l['product_id'] as String, (l['base_qty'] as int?) ?? 0)}'),
+            ]),
+          ),
+        ),
+        actions: [
+          if (app.can(Perm.ordersApprove) && [OrderStatus.booked, OrderStatus.draft].contains(st))
+            FilledButton(
+              onPressed: () async {
+                final w = core.stock.warehouses();
+                if (w.isEmpty) return;
+                final r = guarded(c, () {
+                  core.orders.approve(app.actor!, id, w.first['id'] as String);
+                  return true;
+                }, success: 'Approved. Stock is reserved in ${w.first['name']}.');
+                if (r != null) Navigator.pop(c);
+              },
+              child: Text(context.tr('approve')),
+            ),
+          if (app.can(Perm.salesCreate) && [OrderStatus.approved, OrderStatus.packed, OrderStatus.loaded, OrderStatus.outForDelivery,
+                OrderStatus.partiallyDelivered].contains(st))
+            FilledButton.tonal(
+              onPressed: () {
+                final loc = o['vehicle_id'] != null && [OrderStatus.loaded, OrderStatus.outForDelivery, OrderStatus.partiallyDelivered].contains(st)
+                    ? core.vehicles.locationOf(o['vehicle_id'] as String)
+                    : core.stock.warehouses().first['id'] as String;
+                final r = guarded(c, () => core.orders.deliver(app.actor!, id, locationId: loc), success: 'Delivered. Invoice made.');
+                if (r != null) Navigator.pop(c);
+              },
+              child: Text(context.tr('deliver')),
+            ),
+          if (app.can(Perm.salesCreate) && [OrderStatus.loaded, OrderStatus.outForDelivery, OrderStatus.partiallyDelivered].contains(st))
+            TextButton(
+              onPressed: () async {
+                final reason = await _askReason(c, 'Why was it not delivered?');
+                if (reason == null || !c.mounted) return;
+                if (guarded(c, () {
+                      core.orders.markReturned(app.actor!, id, reason);
+                      return true;
+                    }) !=
+                    null) {
+                  Navigator.pop(c);
+                }
+              },
+              child: Text(context.tr('failed')),
+            ),
+          if (app.can(Perm.ordersApprove) && ![OrderStatus.delivered, OrderStatus.cancelled, OrderStatus.returned].contains(st))
+            TextButton(
+              onPressed: () async {
+                final reason = await _askReason(c, 'Why cancel this order?');
+                if (reason == null || !c.mounted) return;
+                if (guarded(c, () {
+                      core.orders.cancel(app.actor!, id, reason);
+                      return true;
+                    }) !=
+                    null) {
+                  Navigator.pop(c);
+                }
+              },
+              child: Text(context.tr('cancel')),
+            ),
+          TextButton(onPressed: () => Navigator.pop(c), child: Text(context.tr('close'))),
+        ],
+      ),
+    );
+  }
+}
+
+Future<String?> _askReason(BuildContext context, String title) async {
+  final t = TextEditingController();
+  return showDialog<String>(
+    context: context,
+    builder: (c) => AlertDialog(
+      title: Text(title),
+      content: TextField(controller: t, autofocus: true, decoration: InputDecoration(labelText: context.tr('reason'))),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(c), child: Text(context.tr('cancel'))),
+        FilledButton(onPressed: () => Navigator.pop(c, t.text.trim().isEmpty ? null : t.text.trim()), child: Text(context.tr('save'))),
+      ],
+    ),
+  );
+}

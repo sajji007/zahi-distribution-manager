@@ -1,0 +1,31 @@
+/// Zahi Distribution Manager business core (pure Dart, no Flutter).
+library;
+
+export 'src/accounting/ledger.dart';
+export 'src/containers/containers.dart';
+export 'src/context.dart';
+export 'src/core.dart';
+export 'src/db/database.dart';
+export 'src/inventory/products.dart';
+export 'src/inventory/stock.dart';
+export 'src/parties/parties.dart';
+export 'src/purchases/purchases.dart';
+export 'src/sales/orders.dart';
+export 'src/sales/sales.dart';
+export 'src/sales/schemes.dart';
+export 'src/security/permissions.dart';
+export 'src/util/common.dart';
+export 'src/vehicles/vehicles.dart';
+export 'src/water/water.dart';
+export 'src/security/auth.dart';
+export 'src/staff/commission.dart';
+export 'src/setup/setup.dart';
+export 'src/reports/reports.dart';
+export 'src/messaging/whatsapp.dart';
+export 'src/sync/device_sync.dart';
+export 'src/sync/sync.dart';
+export 'src/sync/sync_crypto.dart';
+export 'src/sync/transport.dart';
+export 'package:zdm_license/zdm_license.dart';
+export 'src/backup/backup.dart';
+export 'src/print/documents.dart';

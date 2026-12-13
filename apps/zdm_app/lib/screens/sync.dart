@@ -1,0 +1,428 @@
+import 'dart:convert';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
+import 'package:qr_flutter/qr_flutter.dart';
+import 'package:zdm_core/zdm_core.dart' hide Row;
+
+import '../i18n.dart';
+import '../state.dart';
+import '../ui/documents.dart';
+import '../ui/widgets.dart';
+
+/// Office ↔ phone sync. The office computer is the main record. Phones
+/// send their sales, recovery and expenses; the office checks and posts
+/// them, and sends back stock, prices and customers. Works over the shop's
+/// Wi-Fi (no internet needed) or by sending an encrypted file.
+class SyncScreen extends StatefulWidget {
+  const SyncScreen({super.key});
+  @override
+  State<SyncScreen> createState() => _SyncScreenState();
+}
+
+class _SyncScreenState extends State<SyncScreen> {
+  @override
+  Widget build(BuildContext context) {
+    final app = AppScope.of(context);
+    return app.isFieldDevice ? const _DeviceSyncView() : const _OfficeSyncView();
+  }
+}
+
+// ---------------------------------------------------------------- office
+
+class _OfficeSyncView extends StatefulWidget {
+  const _OfficeSyncView();
+  @override
+  State<_OfficeSyncView> createState() => _OfficeSyncViewState();
+}
+
+class _OfficeSyncViewState extends State<_OfficeSyncView> {
+  List<String> addresses = const [];
+
+  @override
+  void initState() {
+    super.initState();
+    SyncServer.localAddresses().then((a) {
+      if (mounted) setState(() => addresses = a);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final app = AppScope.of(context);
+    final office = app.office;
+    final devices = office.devices();
+    final conflicts = office.conflicts();
+    final running = app.serverPort != null;
+    return PageFrame(
+      title: context.tr('sync'),
+      body: ListView(padding: const EdgeInsets.all(16), children: [
+        Card(
+          child: ListTile(
+            leading: Icon(running ? Icons.wifi : Icons.wifi_off, color: running ? Colors.green : null),
+            title: Text(running ? 'Office sync is on' : 'Office sync is off'),
+            subtitle: Text(running
+                ? 'Phones on the same Wi-Fi can sync with ${addresses.isEmpty ? 'this computer' : addresses.join(' or ')} (port ${app.serverPort})'
+                : 'Turn on so phones can sync over Wi-Fi. Nothing goes to the internet.'),
+            trailing: Switch(
+              key: const Key('server_switch'),
+              value: running,
+              onChanged: app.can(Perm.syncManage)
+                  ? (v) => guardedAsync(context, () async {
+                        if (v) {
+                          await app.startServer();
+                        } else {
+                          await app.stopServer();
+                        }
+                      })
+                  : null,
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          if (app.can(Perm.syncManage))
+            FilledButton.icon(key: const Key('pair_device'), onPressed: () => _pair(context), icon: const Icon(Icons.qr_code), label: Text(context.tr('pair_device'))),
+          OutlinedButton.icon(onPressed: () => _importFile(context), icon: const Icon(Icons.file_open), label: Text(context.tr('import_file'))),
+        ]),
+        const SizedBox(height: 16),
+        Text(context.tr('devices'), style: Theme.of(context).textTheme.titleMedium),
+        if (devices.isEmpty) const Padding(padding: EdgeInsets.all(12), child: Text('No phones paired yet')),
+        for (final d in devices)
+          ListTile(
+            leading: Icon(Icons.phone_android, color: d['status'] == 'active' ? null : Colors.grey),
+            title: Text('${d['name']} (${d['number_prefix']})'),
+            subtitle: Text('Last sync: ${d['last_seen'] ?? 'never'} • ${d['status']}'),
+            trailing: d['status'] != 'active'
+                ? null
+                : Wrap(children: [
+                    IconButton(
+                      tooltip: context.tr('export_file'),
+                      icon: const Icon(Icons.upload_file),
+                      onPressed: () async {
+                        final bytes = await guardedAsync(context, () => office.exportPackage(d['id'] as String));
+                        if (bytes != null && context.mounted) {
+                          await saveOrShareFile(context, bytes, 'ZDM-office-to-${d['number_prefix']}-${app.core.ctx.today()}.zdmsync');
+                        }
+                      },
+                    ),
+                    if (app.can(Perm.syncManage))
+                      IconButton(
+                        tooltip: 'Block this phone',
+                        icon: const Icon(Icons.block, color: Colors.red),
+                        onPressed: () async {
+                          if (!await confirm(context, 'Block ${d['name']}? It will not be able to sync again.') || !context.mounted) return;
+                          guarded(context, () {
+                            office.revoke(app.actor!, d['id'] as String);
+                            return true;
+                          });
+                          setState(() {});
+                        },
+                      ),
+                  ]),
+          ),
+        const SizedBox(height: 16),
+        Text('${context.tr('conflicts')} (${conflicts.length})', style: Theme.of(context).textTheme.titleMedium),
+        const Text('Entries from phones that the office could not post, for example not enough stock or credit limit. Fix the cause, then retry.'),
+        for (final c in conflicts)
+          Card(
+            child: ListTile(
+              title: Text('${c['type']} from ${c['device'] ?? c['device_id']}'),
+              subtitle: Text('${c['reason']}\n${c['created_at']}'),
+              isThreeLine: true,
+              trailing: app.can(Perm.syncManage)
+                  ? Wrap(children: [
+                      TextButton(
+                        onPressed: () {
+                          final r = guarded(context, () => office.resolve(app.actor!, c['id'] as String, retry: true));
+                          if (r != null) toast(context, 'Result: ${r['status']} ${r['message'] ?? ''}');
+                          setState(() {});
+                        },
+                        child: const Text('Retry'),
+                      ),
+                      TextButton(
+                        onPressed: () {
+                          guarded(context, () => office.resolve(app.actor!, c['id'] as String, retry: false, note: 'Rejected by office'));
+                          setState(() {});
+                        },
+                        child: Text(context.tr('reject')),
+                      ),
+                    ])
+                  : null,
+            ),
+          ),
+      ]),
+    );
+  }
+
+  Future<void> _pair(BuildContext context) async {
+    final app = AppScope.read(context);
+    final users = app.core.users.users().where((u) => (u['active'] as int? ?? 1) == 1).toList();
+    final vehicles = app.core.vehicles.all();
+    final name = TextEditingController(text: 'Phone ${app.office.devices().length + 1}');
+    String? userId;
+    String? vehicleId = vehicles.firstOrNull?['id'] as String?;
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) => AlertDialog(
+          title: Text(context.tr('pair_device')),
+          content: SizedBox(
+            width: 420,
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              TextField(controller: name, decoration: InputDecoration(labelText: context.tr('name'))),
+              DropdownButtonFormField<String>(
+                initialValue: userId,
+                decoration: const InputDecoration(labelText: 'Who uses this phone'),
+                items: [for (final u in users) DropdownMenuItem(value: u['id'] as String, child: Text('${u['display_name'] ?? u['username']} (${u['role']})'))],
+                onChanged: (v) => set(() => userId = v),
+              ),
+              DropdownButtonFormField<String?>(
+                initialValue: vehicleId,
+                decoration: InputDecoration(labelText: context.tr('vehicle')),
+                items: [const DropdownMenuItem(value: null, child: Text('-')), for (final v in vehicles) DropdownMenuItem(value: v['id'] as String, child: Text(v['number'] as String))],
+                onChanged: (v) => set(() => vehicleId = v),
+              ),
+            ]),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: Text(context.tr('cancel'))),
+            FilledButton(onPressed: userId == null ? null : () => Navigator.pop(c, true), child: Text(context.tr('next'))),
+          ],
+        ),
+      ),
+    );
+    if (go != true || !context.mounted) return;
+    final qr = await guardedAsync(context, () async {
+      final port = app.serverPort ?? await app.startServer();
+      final ips = await SyncServer.localAddresses();
+      return app.office.startPairing(app.actor!, deviceName: name.text.trim(), userId: userId!, vehicleId: vehicleId,
+          host: ips.firstOrNull, port: port);
+    });
+    if (qr == null || !context.mounted) return;
+    final text = jsonEncode(qr);
+    await showDialog<void>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Scan on the phone'),
+        content: SizedBox(
+          width: 320,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Container(color: Colors.white, padding: const EdgeInsets.all(8), child: QrImageView(data: text, size: 260)),
+            const SizedBox(height: 12),
+            SelectableText('Code: ${qr['code']}', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold, letterSpacing: 2)),
+            const Text('On the phone: open Zahi Distribution Manager, choose "Connect to office", and scan this. The code works once, for a few minutes.'),
+          ]),
+        ),
+        actions: [
+          TextButton(onPressed: () => saveOrShareFile(c, utf8.encode(text), 'ZDM-pairing.txt'), child: const Text('Save as text')),
+          FilledButton(onPressed: () => Navigator.pop(c), child: Text(context.tr('close'))),
+        ],
+      ),
+    );
+    if (mounted) setState(() {});
+  }
+
+  Future<void> _importFile(BuildContext context) async {
+    final app = AppScope.read(context);
+    final f = await pickFile(context);
+    if (f == null || !context.mounted) return;
+    final preview = await guardedAsync(context, () => app.office.importPackage(f.bytes, preview: true));
+    if (preview == null || !context.mounted) return;
+    if (preview['already_imported'] == true) {
+      toast(context, 'This file was already imported. Nothing was added twice.');
+      return;
+    }
+    final ok = await confirm(context,
+        'From ${preview['device']}: ${preview['events']} entries (${preview['new_events']} new).\n${(preview['by_type'] as Map).entries.map((e) => '${e.key}: ${e.value}').join('\n')}\n\nImport now?');
+    if (!ok || !context.mounted) return;
+    final r = await guardedAsync(context, () => app.office.importPackage(f.bytes));
+    if (r == null || !context.mounted) return;
+    final results = (r['results'] as List? ?? const []).cast<Map>();
+    final applied = results.where((x) => x['status'] == 'applied').length;
+    final conflicts = results.where((x) => x['status'] == 'conflict').length;
+    toast(context, 'Imported: $applied posted, $conflicts need attention');
+    setState(() {});
+  }
+}
+
+// ---------------------------------------------------------------- phone
+
+class _DeviceSyncView extends StatefulWidget {
+  const _DeviceSyncView();
+  @override
+  State<_DeviceSyncView> createState() => _DeviceSyncViewState();
+}
+
+class _DeviceSyncViewState extends State<_DeviceSyncView> {
+  bool busy = false;
+  String? lastResult;
+
+  Future<void> _syncNow() async {
+    final app = AppScope.read(context);
+    final host = app.db.setting('sync_office_host');
+    final port = int.tryParse(app.db.setting('sync_office_port') ?? '') ?? 47321;
+    if (host == null || host.isEmpty) {
+      toast(context, 'Office address unknown. Use a sync file, or pair again on the same Wi-Fi.', error: true);
+      return;
+    }
+    setState(() => busy = true);
+    final r = await guardedAsync(context, () async {
+      final msg = await app.device.buildMessage();
+      final reply = await SyncClient(host, port).post('/zdm/sync', msg);
+      return app.device.handleReply(reply);
+    });
+    if (!mounted) return;
+    setState(() {
+      busy = false;
+      if (r != null) lastResult = _describe(r);
+    });
+    app.changed();
+  }
+
+  String _describe(Map<String, Object?> r) {
+    if (r['already_imported'] == true) return 'This file was already used. Nothing changed.';
+    return 'Done: ${r['applied'] ?? 0} posted by office, ${r['conflicts'] ?? 0} need office attention, ${r['rejected'] ?? 0} refused.';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final app = AppScope.of(context);
+    final pending = app.device.pendingEvents();
+    return PageFrame(
+      title: context.tr('sync'),
+      body: ListView(padding: const EdgeInsets.all(16), children: [
+        Card(
+          child: ListTile(
+            leading: const Icon(Icons.business),
+            title: Text(app.db.setting('business_name') ?? 'Office'),
+            subtitle: Text('Office: ${app.db.setting('sync_office_host') ?? '-'} • Last sync: ${app.db.setting('sync_last_ok') ?? 'never'}'),
+          ),
+        ),
+        const SizedBox(height: 8),
+        FilledButton.icon(
+          key: const Key('sync_now'),
+          onPressed: busy ? null : _syncNow,
+          icon: busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.sync),
+          label: Text(context.tr('sync_now')),
+          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+        ),
+        if (lastResult != null) Padding(padding: const EdgeInsets.all(8), child: Text(lastResult!)),
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          OutlinedButton.icon(
+            onPressed: () async {
+              final bytes = await guardedAsync(context, () => app.device.exportPackage());
+              if (bytes != null && context.mounted) {
+                await saveOrShareFile(context, bytes, 'ZDM-${app.device.deviceId?.substring(0, 6)}-${app.core.ctx.today()}.zdmsync',
+                    text: 'Sync file for the office');
+              }
+            },
+            icon: const Icon(Icons.upload_file),
+            label: Text(context.tr('export_file')),
+          ),
+          OutlinedButton.icon(
+            onPressed: () async {
+              final f = await pickFile(context);
+              if (f == null || !context.mounted) return;
+              final r = await guardedAsync(context, () => app.device.importPackage(f.bytes));
+              if (r != null && mounted) {
+                setState(() => lastResult = _describe(r));
+                app.changed();
+              }
+            },
+            icon: const Icon(Icons.file_open),
+            label: Text(context.tr('import_file')),
+          ),
+        ]),
+        const SizedBox(height: 16),
+        Text('Waiting to send (${pending.length})', style: Theme.of(context).textTheme.titleMedium),
+        for (final e in pending)
+          ListTile(
+            dense: true,
+            title: Text('${e['type']}'),
+            subtitle: Text('${e['created_at']} • ${e['status']}${e['last_error'] == null ? '' : ' • ${e['last_error']}'}'),
+          ),
+      ]),
+    );
+  }
+}
+
+/// First-time pairing of a phone with the office (from the setup screen).
+class DevicePairScreen extends StatefulWidget {
+  const DevicePairScreen({super.key});
+  @override
+  State<DevicePairScreen> createState() => _DevicePairScreenState();
+}
+
+class _DevicePairScreenState extends State<DevicePairScreen> {
+  final pasted = TextEditingController();
+  final host = TextEditingController();
+  bool scanning = false;
+  bool busy = false;
+
+  Future<void> _pair(String text) async {
+    final app = AppScope.read(context);
+    Map<String, Object?> qr;
+    try {
+      qr = (jsonDecode(text.trim()) as Map).cast<String, Object?>();
+    } catch (_) {
+      toast(context, 'This is not a ZDM pairing code', error: true);
+      return;
+    }
+    if (host.text.trim().isNotEmpty) qr['host'] = host.text.trim();
+    if (qr['host'] == null) {
+      toast(context, 'Enter the office computer address shown on the office screen', error: true);
+      return;
+    }
+    setState(() => busy = true);
+    final ok = await guardedAsync(context, () async {
+      final req = await app.device.pairingRequest(qr);
+      final resp = await SyncClient(qr['host'] as String, (qr['port'] as int?) ?? 47321).post('/zdm/pair', req);
+      await app.device.finishPairing(qr, resp);
+      app.db.setSetting('sync_office_host', qr['host'] as String);
+      app.db.setSetting('sync_office_port', '${qr['port'] ?? 47321}');
+      return true;
+    });
+    if (!mounted) return;
+    setState(() => busy = false);
+    if (ok == true) {
+      toast(context, 'Connected to ${qr['company']}. Log in with your office username.');
+      app.changed();
+      Navigator.of(context).popUntil((r) => r.isFirst);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Connect to office')),
+      body: ListView(padding: const EdgeInsets.all(16), children: [
+        const Text('On the office computer open Sync → Pair device. Then scan the QR code here. '
+            'The phone and computer must be on the same Wi-Fi for the first connection.'),
+        const SizedBox(height: 12),
+        if (isPhone && !scanning)
+          FilledButton.icon(onPressed: () => setState(() => scanning = true), icon: const Icon(Icons.qr_code_scanner), label: const Text('Scan QR code')),
+        if (scanning)
+          SizedBox(
+            height: 320,
+            child: MobileScanner(
+              onDetect: (cap) {
+                final v = cap.barcodes.firstOrNull?.rawValue;
+                if (v != null && !busy) {
+                  setState(() => scanning = false);
+                  _pair(v);
+                }
+              },
+            ),
+          ),
+        const SizedBox(height: 16),
+        const Text('Or paste the pairing text:'),
+        TextField(controller: pasted, maxLines: 4, decoration: const InputDecoration(border: OutlineInputBorder())),
+        TextField(controller: host, decoration: const InputDecoration(labelText: 'Office address (only if different, e.g. 192.168.1.10)')),
+        const SizedBox(height: 8),
+        FilledButton(onPressed: busy ? null : () => _pair(pasted.text), child: busy ? const CircularProgressIndicator() : const Text('Connect')),
+      ]),
+    );
+  }
+}

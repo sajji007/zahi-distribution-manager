@@ -1,0 +1,12 @@
+name: zdm_license
+description: Offline Ed25519 licensing for Zahi Distribution Manager (Zahi Tech).
+version: 1.0.0
+publish_to: none
+environment:
+  sdk: ^3.8.0
+dependencies:
+  cryptography: ^2.9.0
+  crypto: ^3.0.6
+dev_dependencies:
+  test: ^1.25.0
+  lints: ^6.0.0

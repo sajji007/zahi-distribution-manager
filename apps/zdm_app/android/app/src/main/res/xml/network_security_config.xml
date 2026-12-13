@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- ZDM syncs with the office PC over the local Wi-Fi (port 47321). Every
+     message is encrypted with AES-GCM using keys made at QR pairing, so the
+     HTTP transport itself carries no readable data. -->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

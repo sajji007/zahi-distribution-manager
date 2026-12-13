@@ -1,0 +1,16 @@
+.dart_tool/
+build/
+*.db
+*.db-wal
+*.db-shm
+*.zdmbak
+signing_key.json
+issued_licenses.jsonl
+.flutter-plugins
+.flutter-plugins-dependencies
+pubspec_overrides.yaml
+
+# Signing material: never commit
+*.jks
+*.keystore
+key.properties

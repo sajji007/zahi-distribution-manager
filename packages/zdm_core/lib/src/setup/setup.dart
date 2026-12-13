@@ -1,0 +1,185 @@
+import 'dart:convert';
+
+import '../context.dart';
+import '../db/database.dart';
+import '../inventory/stock.dart';
+import '../security/auth.dart';
+import '../security/permissions.dart';
+import '../util/common.dart';
+
+/// Switchable features. A module that is off hides its screens and its
+/// service rejects use with `module_off` where it matters.
+const allModules = <String>[
+  'purchases', 'batches_expiry', 'routes', 'vehicles', 'orders', 'schemes', 'containers', 'deposits',
+  'water', 'subscriptions', 'dispensers', 'commissions', 'expenses', 'accounting', 'sync', 'whatsapp',
+  'thermal_printing', 'gps', 'barcode', 'tax', 'multi_warehouse', 'credit_limits',
+];
+
+const allWorkflows = <String>['pre_sales', 'van_sales', 'counter_sales', 'direct_delivery'];
+
+class BusinessPreset {
+  final String key, name, nameUr;
+  final List<String> modules, workflows;
+  final List<String> units;
+  const BusinessPreset(this.key, this.name, this.nameUr, this.modules, this.workflows, this.units);
+}
+
+const _core = ['purchases', 'routes', 'vehicles', 'orders', 'expenses', 'accounting', 'sync', 'whatsapp',
+  'thermal_printing', 'barcode', 'credit_limits'];
+
+const businessPresets = <BusinessPreset>[
+  BusinessPreset('general', 'General Distribution', 'جنرل ڈسٹری بیوشن', [..._core, 'schemes', 'commissions'],
+      ['pre_sales', 'van_sales', 'counter_sales'], ['Piece', 'Pack', 'Carton', 'Box']),
+  BusinessPreset('fmcg', 'FMCG / Grocery', 'ایف ایم سی جی / کریانہ', [..._core, 'schemes', 'commissions', 'batches_expiry'],
+      ['pre_sales', 'van_sales'], ['Piece', 'Pack', 'Dozen', 'Carton']),
+  BusinessPreset('beverages', 'Soft Drinks & Beverages', 'مشروبات', [..._core, 'schemes', 'commissions', 'containers', 'deposits', 'batches_expiry'],
+      ['van_sales', 'pre_sales'], ['Bottle', 'Can', 'Crate', 'Carton']),
+  BusinessPreset('mineral_water', 'Mineral Water Home Delivery', 'منرل واٹر ہوم ڈیلیوری',
+      [..._core, 'containers', 'deposits', 'water', 'subscriptions', 'dispensers', 'commissions'],
+      ['van_sales', 'direct_delivery', 'pre_sales'], ['Bottle', 'Pack', 'Carton']),
+  BusinessPreset('dairy', 'Dairy & Milk', 'دودھ اور ڈیری', [..._core, 'containers', 'subscriptions', 'batches_expiry'],
+      ['direct_delivery', 'van_sales'], ['Litre', 'Kg', 'Pack', 'Crate']),
+  BusinessPreset('bakery', 'Bakery & Snacks', 'بیکری اور اسنیکس', [..._core, 'batches_expiry', 'schemes'],
+      ['van_sales', 'pre_sales'], ['Piece', 'Pack', 'Carton', 'Tray']),
+  BusinessPreset('pharma', 'Pharmaceutical Distribution', 'ادویات کی ڈسٹری بیوشن', [..._core, 'batches_expiry', 'schemes', 'tax'],
+      ['pre_sales', 'counter_sales'], ['Strip', 'Box', 'Bottle', 'Carton']),
+  BusinessPreset('gas', 'LPG Cylinders', 'ایل پی جی سلنڈر', [..._core, 'containers', 'deposits'],
+      ['direct_delivery', 'counter_sales', 'van_sales'], ['Cylinder', 'Kg']),
+  BusinessPreset('frozen', 'Frozen & Chilled Foods', 'فروزن فوڈز', [..._core, 'batches_expiry', 'schemes'],
+      ['pre_sales', 'van_sales'], ['Pack', 'Kg', 'Carton']),
+  BusinessPreset('cosmetics', 'Cosmetics & Personal Care', 'کاسمیٹکس', [..._core, 'schemes', 'commissions', 'batches_expiry'],
+      ['pre_sales', 'counter_sales'], ['Piece', 'Dozen', 'Box', 'Carton']),
+  BusinessPreset('custom', 'Custom / Other', 'دیگر', _core, ['counter_sales'], ['Piece', 'Carton']),
+];
+
+BusinessPreset presetFor(String key) =>
+    businessPresets.firstWhere((p) => p.key == key, orElse: () => businessPresets.last);
+
+class SetupInput {
+  String businessName, ownerName, phone;
+  String? address, city, ntn, strn, logoPath, whatsapp, email;
+  String businessType, language, numberPrefix;
+  String warehouseName;
+  String adminUsername, adminPassword;
+  String? adminPin;
+  List<String>? modules, workflows;
+  bool allowNegativeStock;
+  int defaultTaxBp;
+  SetupInput({
+    required this.businessName,
+    required this.ownerName,
+    required this.phone,
+    required this.businessType,
+    required this.adminUsername,
+    required this.adminPassword,
+    this.adminPin,
+    this.address,
+    this.city,
+    this.ntn,
+    this.strn,
+    this.logoPath,
+    this.whatsapp,
+    this.email,
+    this.language = 'en',
+    this.numberPrefix = '',
+    this.warehouseName = 'Main Warehouse',
+    this.modules,
+    this.workflows,
+    this.allowNegativeStock = false,
+    this.defaultTaxBp = 0,
+  });
+}
+
+/// First-run wizard and switchable features.
+class SetupService {
+  final Ctx ctx;
+  final UserService users;
+  final StockService stock;
+  SetupService(this.ctx, this.users, this.stock);
+  ZdmDatabase get db => ctx.db;
+
+  bool get isSetUp => db.setting('setup_done') == '1';
+
+  /// Runs once. Creates settings, the first warehouse and the owner login.
+  ({String ownerUserId, String warehouseId}) run(SetupInput s) {
+    require(!isSetUp, 'already_setup', 'Setup already completed');
+    require(s.businessName.trim().isNotEmpty, 'name_required', 'Business name required');
+    require(s.ownerName.trim().isNotEmpty, 'owner_required', 'Owner name required');
+    require(['en', 'ur'].contains(s.language), 'bad_language', 'Language must be English or Urdu');
+    require(RegExp(r'^[A-Z0-9]{0,4}$').hasMatch(s.numberPrefix), 'bad_prefix', 'Number prefix: up to 4 capital letters/digits');
+    final preset = presetFor(s.businessType);
+    final modules = (s.modules ?? preset.modules).where(allModules.contains).toSet().toList()..sort();
+    final workflows = (s.workflows ?? preset.workflows).where(allWorkflows.contains).toSet().toList();
+    require(workflows.isNotEmpty, 'workflow_required', 'Choose at least one sales workflow');
+    final sys = Actor.system();
+    return db.tx(() {
+      final settings = <String, String?>{
+        'business_name': s.businessName.trim(), 'owner_name': s.ownerName.trim(), 'phone': s.phone,
+        'whatsapp': s.whatsapp, 'email': s.email, 'address': s.address, 'city': s.city, 'ntn': s.ntn, 'strn': s.strn,
+        'logo_path': s.logoPath, 'business_type': preset.key, 'language': s.language, 'currency': 'PKR',
+        'timezone': 'Asia/Karachi', 'number_prefix': s.numberPrefix, 'modules': jsonEncode(modules),
+        'workflows': jsonEncode(workflows), 'allow_negative_stock': s.allowNegativeStock ? '1' : '0',
+        'default_tax_bp': '${s.defaultTaxBp}', 'costing_method': 'weighted_average',
+      };
+      for (final e in settings.entries) {
+        if (e.value != null) db.setSetting(e.key, e.value!);
+      }
+      users.seedRoles();
+      final uid = users.create(sys, username: s.adminUsername, displayName: s.ownerName.trim(), role: DefaultRoles.owner,
+          password: s.adminPassword, pin: s.adminPin);
+      final wh = stock.warehouses().isEmpty ? stock.createWarehouse(sys, s.warehouseName) : stock.warehouses().first['id'] as String;
+      db.setSetting('setup_done', '1');
+      db.setSetting('setup_at', ctx.now());
+      ctx.audit(sys, 'setup.complete', details: {'type': preset.key, 'modules': modules});
+      return (ownerUserId: uid, warehouseId: wh);
+    });
+  }
+
+  List<String> modules() => (jsonDecode(db.setting('modules') ?? '[]') as List).cast<String>();
+  List<String> workflows() => (jsonDecode(db.setting('workflows') ?? '[]') as List).cast<String>();
+  /// A module is usable when it is switched on and the license allows it.
+  bool moduleOn(String m) => modules().contains(m) && (ctx.licensedModules()?.contains(m) ?? true);
+  bool workflowOn(String w) => workflows().contains(w);
+
+  void setModule(Actor actor, String module, bool on) {
+    actor.require(Perm.settingsManage);
+    require(allModules.contains(module), 'bad_module', 'Unknown module');
+    final lic = ctx.licensedModules();
+    if (on && lic != null && !lic.contains(module)) {
+      throw ValidationError('module_not_licensed', 'Your license does not include this module');
+    }
+    final m = modules().toSet();
+    on ? m.add(module) : m.remove(module);
+    db.setSetting('modules', jsonEncode(m.toList()..sort()));
+    ctx.audit(actor, 'settings.module', details: {'module': module, 'on': on});
+  }
+
+  void setWorkflow(Actor actor, String workflow, bool on) {
+    actor.require(Perm.settingsManage);
+    require(allWorkflows.contains(workflow), 'bad_workflow', 'Unknown workflow');
+    final w = workflows().toSet();
+    on ? w.add(workflow) : w.remove(workflow);
+    require(w.isNotEmpty, 'workflow_required', 'At least one workflow must stay on');
+    db.setSetting('workflows', jsonEncode(w.toList()));
+    ctx.audit(actor, 'settings.workflow', details: {'workflow': workflow, 'on': on});
+  }
+
+  void setSetting(Actor actor, String key, String value) {
+    actor.require(Perm.settingsManage);
+    const editable = {
+      'business_name', 'owner_name', 'phone', 'whatsapp', 'email', 'address', 'city', 'ntn', 'strn', 'logo_path',
+      'language', 'allow_negative_stock', 'allow_extra_empties', 'default_tax_bp', 'invoice_footer', 'receipt_footer',
+      'print_size', 'backup_folder', 'backup_daily', 'theme',
+    };
+    require(editable.contains(key), 'not_editable', 'This setting cannot be changed here');
+    final old = db.setting(key);
+    db.setSetting(key, value);
+    ctx.audit(actor, 'settings.change', details: {'key': key, 'old': old, 'new': value});
+  }
+
+  Map<String, String?> company() => {
+        for (final k in ['business_name', 'owner_name', 'phone', 'whatsapp', 'email', 'address', 'city', 'ntn', 'strn',
+          'logo_path', 'business_type', 'language', 'invoice_footer', 'receipt_footer'])
+          k: db.setting(k),
+      };
+}

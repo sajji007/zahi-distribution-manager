@@ -1,0 +1,52 @@
+# Testing report
+
+All numbers below come from real test runs in the build environment on 12 December 2026 (Linux, Flutter 3.50.3, Dart 3.14.3, SQLite 3.54.1). Nothing here was run on Windows, on an Android phone, or on real printers.
+
+| Package / app | Command | Result |
+|---|---|---|
+| `packages/zdm_core` | `dart test` | **43 passed**, 0 failed |
+| `packages/zdm_license` | `dart test` | **8 passed**, 0 failed |
+| `packages/zdm_print` | `flutter test` | **6 passed**, 0 failed |
+| `apps/zdm_app` | `flutter analyze` / `flutter test` | no errors or warnings / **7 passed**, 0 failed |
+| `apps/zahi_license_generator` | `flutter analyze` / `flutter test` | no issues / **3 passed**, 0 failed |
+| **Total** | | **67 passed, 0 failed** |
+
+## What the tests cover
+**Business rules (zdm_core):**
+- Money math in paisa, rounding, parsing.
+- Every journal balances; trial balance, P&L, balance sheet and cash flow agree.
+- Products with units and cartons, opening stock, weighted-average cost, landed cost (10 @ Rs 100 + 10 @ Rs 120 + Rs 200 transport = 20 units worth Rs 2,400, supplier owed Rs 1,400 after part payment).
+- Stock never goes negative; FEFO batches; transfers; damaged/expired.
+- Orders: reservation, full and partial delivery (6 then 4, a third delivery refused), cancellation.
+- Credit limit blocks a salesman; owner override is recorded in the audit log.
+- Sales returns: good back to stock, damaged apart, cash refund, over-return refused.
+- Schemes: buy 10 get 1 (free goods cost Rs 60 posted to promotion cost, revenue Rs 1,200), overlapping schemes refused.
+- Vehicle loading, unloading and the **Rs 26,500 daily closing scenario** from the spec, including difference, explanation, approval and day lock.
+- Returnable bottles, security deposits as a liability, lost bottle charged (Rs 700), water packages and monthly bills.
+- Users, roles, permissions, login lockout, setup wizard.
+- Sync over a real local HTTP connection: pairing, encryption, repeated sync without double entry, conflicts, sync files, and **two phones selling offline at the same time** with one reply lost (vehicle stock ends at 30 and 5, two invoices with different number prefixes, trial balance still zero).
+- Backup: create, check, restore with safety copy; wrong code and changed file refused; password backups; keeping 30 automatic backups.
+- License activation inside the core (device limits, module limits).
+- Migrations: data kept on reopen; newer database refused.
+
+**Licensing (zdm_license):** signature check, tampered license refused, wrong device refused, expiry, trial, clock moved back, module and device limits, the command-line generator end to end.
+
+**Printing (zdm_print):** A4, 80 mm and 58 mm invoice, receipt and closing PDFs in English and Urdu (Urdu shaping checked visually).
+
+**App screens (zdm_app):**
+1. Setup wizard → recovery code → login (wrong password refused).
+2. All 16 owner screens open in English and in Urdu right-to-left.
+3. Add a product with opening stock through the form.
+4. Counter sale through the sale screen: stock 100 → 90, cash recorded.
+5. A paired phone (real local sync server) shows its vehicle stock and sends a closing.
+6. All 19 reports run on real data with no error; the balance sheet balances; Manage screen shows routes, staff, schemes and journals.
+7. Sales return through the screen: damaged packs kept out of stock, khata reduced from Rs 500 to Rs 350.
+
+**License Generator:** create key, issue and verify a license, bad input refused.
+
+## Not tested
+- Windows EXE, installer, APK and AAB have not been built (no Windows machine or Android SDK here).
+- No test on a real Android phone, a real Windows PC, a real Wi-Fi network, Windows Firewall, or real thermal/A4 printers.
+- Camera QR scanning and file sharing on real devices.
+- Google Drive upload (see GOOGLE_DRIVE_GUIDE.md).
+- Long-running use with large data (thousands of customers, a year of invoices).

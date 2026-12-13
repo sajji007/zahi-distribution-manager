@@ -1,0 +1,198 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:zdm_core/zdm_core.dart' hide Row;
+
+/// Public key of the Zahi Tech license signer, set at build time with
+/// --dart-define=ZDM_LICENSE_PUBLIC_KEY=... . Without it the build can only
+/// run the free trial. The private key is never part of the app.
+const licensePublicKey = String.fromEnvironment('ZDM_LICENSE_PUBLIC_KEY');
+
+/// Everything the screens share: the business core, who is logged in,
+/// language, theme and license state.
+class AppState extends ChangeNotifier {
+  ZdmCore core;
+  final String dataDir;
+  final String dbPath;
+  DeviceSync? _device;
+  OfficeSync? _office;
+  SyncServer? server;
+  int? serverPort;
+  Actor? actor;
+  DateTime _lastActivity = DateTime.now();
+  Timer? _timer;
+
+  AppState(this.core, {required this.dataDir, required this.dbPath}) {
+    _timer = Timer.periodic(const Duration(minutes: 1), (_) => _tick());
+  }
+
+  static Future<AppState> open(String dataDir, {Clock? clock}) async {
+    await Directory(dataDir).create(recursive: true);
+    final path = '$dataDir${Platform.pathSeparator}zdm_company.db';
+    final core = ZdmCore.open(ZdmDatabase.open(path), clock: clock, licensePublicKey: licensePublicKey);
+    final s = AppState(core, dataDir: dataDir, dbPath: path);
+    await s.refreshLicense();
+    return s;
+  }
+
+  /// For tests: an in-memory company.
+  static Future<AppState> memory({Clock? clock, String? publicKey}) async {
+    final core = ZdmCore.open(ZdmDatabase.memory(), clock: clock, licensePublicKey: publicKey ?? licensePublicKey);
+    final s = AppState(core, dataDir: Directory.systemTemp.path, dbPath: ':memory:');
+    await s.refreshLicense();
+    return s;
+  }
+
+  ZdmDatabase get db => core.db;
+  DeviceSync get device => _device ??= DeviceSync(core);
+  OfficeSync get office => _office ??= OfficeSync(core);
+
+  /// A phone paired with an office works through the sync outbox.
+  bool get isFieldDevice => device.paired;
+  bool get isSetUp => core.setup.isSetUp || isFieldDevice;
+
+  String get lang => db.setting('ui_lang') ?? db.setting('language') ?? 'en';
+  bool get rtl => lang == 'ur';
+  ThemeMode get themeMode => switch (db.setting('ui_theme')) {
+        'dark' => ThemeMode.dark,
+        'light' => ThemeMode.light,
+        _ => ThemeMode.system,
+      };
+
+  void setLang(String l) {
+    db.setSetting('ui_lang', l);
+    notifyListeners();
+  }
+
+  void setTheme(ThemeMode m) {
+    db.setSetting('ui_theme', m.name);
+    notifyListeners();
+  }
+
+  LicenseState get license => core.license.state;
+
+  Future<void> refreshLicense() async {
+    await core.refreshLicense();
+    notifyListeners();
+  }
+
+  bool can(String perm) => actor?.can(perm) ?? false;
+  bool moduleOn(String m) => isFieldDevice || core.setup.moduleOn(m);
+
+  Actor login(String username, String secret, {bool pin = false}) {
+    actor = core.users.login(username, secret, pin: pin, deviceId: isFieldDevice ? device.deviceId : core.ctx.deviceId);
+    _lastActivity = DateTime.now();
+    unawaited(refreshLicense());
+    unawaited(autoBackupIfDue());
+    notifyListeners();
+    return actor!;
+  }
+
+  void logout() {
+    actor = null;
+    notifyListeners();
+  }
+
+  /// Screens call this on any tap so the app locks itself only when idle.
+  void touch() => _lastActivity = DateTime.now();
+
+  int get autoLockMinutes => int.tryParse(db.setting('auto_lock_minutes') ?? '') ?? 15;
+
+  void _tick() {
+    if (actor != null && autoLockMinutes > 0 && DateTime.now().difference(_lastActivity).inMinutes >= autoLockMinutes) {
+      logout();
+    }
+    // License is re-checked every hour (trial end, expiry, clock changes).
+    if (DateTime.now().minute == 0) unawaited(refreshLicense());
+  }
+
+  Future<int> startServer() async {
+    server ??= SyncServer(office);
+    serverPort = await server!.start();
+    notifyListeners();
+    return serverPort!;
+  }
+
+  Future<void> stopServer() async {
+    await server?.stop();
+    serverPort = null;
+    notifyListeners();
+  }
+
+  /// After a restore the database file was replaced; open it again.
+  Future<void> reopen() async {
+    await stopServer();
+    server = null;
+    _device = null;
+    _office = null;
+    core.db.raw.dispose();
+    core = ZdmCore.open(ZdmDatabase.open(dbPath), licensePublicKey: licensePublicKey);
+    actor = null;
+    await refreshLicense();
+  }
+
+  void changed() => notifyListeners();
+
+  /// Where backups go: on Windows the E: drive if there is one (then D:,
+  /// then Documents); on a phone, the app's own folder (shared from there to
+  /// the customer's own Google Drive or Files).
+  Future<String> backupDir() async {
+    final custom = db.setting('backup_dir');
+    if (custom != null && custom.isNotEmpty) return custom;
+    final docs = Platform.isWindows
+        ? (Platform.environment['USERPROFILE'] == null ? dataDir : '${Platform.environment['USERPROFILE']}\\Documents')
+        : dataDir;
+    return BackupService.preferredDir(windows: Platform.isWindows, dirExists: (p) => Directory(p).existsSync(), documents: docs);
+  }
+
+  /// Daily automatic backup, encrypted with the recovery code. Runs after
+  /// login when the last good backup is more than a day old.
+  Future<BackupResult?> autoBackupIfDue() async {
+    if (actor == null || isFieldDevice || dbPath == ':memory:' || db.setting('backup_auto') == 'off') return null;
+    if (!core.setup.isSetUp || !core.backups.autoDue()) return null;
+    try {
+      final dir = await backupDir();
+      final r = await core.backups.create(actor!, dir, kind: 'auto');
+      await BackupService.prune(dir, keep: int.tryParse(db.setting('backup_keep') ?? '') ?? 30);
+      return r;
+    } catch (_) {
+      return null; // recorded in backup history by the core; shown on the Backup screen
+    }
+  }
+
+  /// Replaces the company data with a backup. A safety copy of the current
+  /// data is made first, so a wrong restore can be undone.
+  Future<String?> restoreFrom(String backupPath, String secret) async {
+    await stopServer();
+    server = null;
+    _device = null;
+    _office = null;
+    core.db.raw.dispose();
+    String? safety;
+    Object? error;
+    try {
+      safety = await BackupService.restore(backupPath: backupPath, secret: secret, dbPath: dbPath,
+          safetyDir: '$dataDir${Platform.pathSeparator}restore-safety');
+    } catch (e) {
+      error = e;
+    }
+    core = ZdmCore.open(ZdmDatabase.open(dbPath), licensePublicKey: licensePublicKey);
+    actor = null;
+    await refreshLicense();
+    if (error != null) throw error;
+    return safety;
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+}
+
+class AppScope extends InheritedNotifier<AppState> {
+  const AppScope({super.key, required AppState state, required super.child}) : super(notifier: state);
+  static AppState of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<AppScope>()!.notifier!;
+  static AppState read(BuildContext context) => context.getInheritedWidgetOfExactType<AppScope>()!.notifier!;
+}

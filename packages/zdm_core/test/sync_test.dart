@@ -1,0 +1,212 @@
+import 'dart:convert';
+
+import 'package:test/test.dart';
+import 'package:zdm_core/zdm_core.dart';
+import 'package:zdm_license/signing.dart' show LicenseSigner;
+
+import 'helpers.dart';
+
+class Field {
+  final ZdmCore core;
+  final DeviceSync sync;
+  Field(this.core) : sync = DeviceSync(core);
+  factory Field.create(FixedClock clock, String id) =>
+      Field(ZdmCore.open(ZdmDatabase.memory(), clock: clock, deviceId: id));
+}
+
+void main() {
+  PasswordHasher.iterations = 1000;
+  late World w;
+  late ZdmCore office;
+  late OfficeSync os;
+  late SyncServer server;
+  late SyncClient client;
+  late String product, unit, vehicle, staff, userId, cust, other;
+
+  late LicenseSigner signer;
+
+  setUp(() async {
+    // Test-only signing key (never a Zahi Tech key).
+    signer = LicenseSigner(await LicenseSigner.fromSeed(List<int>.filled(32, 7)));
+    w = World(licensePublicKey: await signer.publicKeyB64());
+    office = w.core;
+    os = OfficeSync(office);
+    product = w.product('Water 1.5L', costRs: 50, priceRs: 150);
+    unit = w.baseUnit(product);
+    w.opening(product, 200);
+    staff = office.staff.create(w.owner, name: 'Asif', kind: 'salesman');
+    userId = office.users.create(w.owner, username: 'asif', displayName: 'Asif', role: DefaultRoles.salesman,
+        pin: '4321', staffId: staff);
+    vehicle = office.vehicles.create(w.owner, number: 'LEA-77', salesmanId: staff);
+    final ld = office.vehicles.createLoading(w.owner, vehicleId: vehicle, warehouseId: w.warehouse,
+        lines: [LoadLine(product, unit, 50)]);
+    office.vehicles.confirmLoading(w.owner, ld);
+    cust = w.customer('Assigned Shop', salesmanId: staff, openingRs: 2000, mobile: '03005555555');
+    other = w.customer('Not Mine', mobile: '03006666666');
+    server = SyncServer(os);
+    final port = await server.start(port: 0, address: null);
+    client = SyncClient('127.0.0.1', port);
+  });
+
+  tearDown(() => server.stop());
+
+  Future<(Field, Actor)> pair() async {
+    final f = Field.create(w.clock, 'phone-1');
+    final qr = await os.startPairing(w.owner, deviceName: 'Asif phone', userId: userId, vehicleId: vehicle, host: '127.0.0.1');
+    final req = await f.sync.pairingRequest(jsonDecode(jsonEncode(qr)) as Map<String, Object?>);
+    final resp = await client.post('/zdm/pair', req);
+    await f.sync.finishPairing(qr, resp);
+    final actor = f.core.users.login('asif', '4321', pin: true, deviceId: f.sync.deviceId);
+    return (f, actor);
+  }
+
+  Future<Map<String, Object?>> lanSync(Field f) async =>
+      f.sync.handleReply(await client.post('/zdm/sync', await f.sync.buildMessage()));
+
+  test('pairing over Wi-Fi gives the phone its vehicle stock and only its customers', () async {
+    final (f, actor) = await pair();
+    expect(f.sync.available(product), 50);
+    expect(f.core.customers.listFor(actor).map((r) => r['id']), [cust]);
+    expect(f.sync.customerBalance(cust), w.rs(2000));
+    expect(os.devices().single['status'], 'active');
+  });
+
+  test('offline sale and recovery sync to the office exactly once', () async {
+    final (f, actor) = await pair();
+    final sale = f.sync.sell(actor, customerId: cust,
+        lines: [SaleLineInput(productId: product, unitId: unit, qty: 10)], payments: [PaymentInput('cash', w.rs(1000))]);
+    f.sync.receive(actor, customerId: cust, amount: w.rs(500));
+    expect(sale.total, w.rs(1500));
+    expect(f.sync.available(product), 40);
+    expect(f.sync.customerBalance(cust), w.rs(2000 + 500 - 500));
+    expect(() => f.sync.sell(actor, customerId: cust, lines: [SaleLineInput(productId: product, unitId: unit, qty: 41)]),
+        throwsA(isA<ValidationError>()));
+    expect(() => f.sync.receive(actor, customerId: other, amount: 100), throwsA(isA<ZdmException>()));
+
+    final r = await lanSync(f);
+    expect(r['applied'], 2);
+    expect(office.stock.onHand(product, office.vehicles.locationOf(vehicle)), 40);
+    expect(office.customers.balance(cust), w.rs(2000));
+    expect(office.sales.invoice(sale.id)['invoice_no'], startsWith('D1-'));
+    expect(f.sync.available(product), 40);
+
+    // Sending the same events again (e.g. lost reply) changes nothing.
+    f.core.db.exec("UPDATE outbox SET status = 'pending'");
+    final again = await lanSync(f);
+    expect(again['applied'], 2);
+    expect(office.stock.onHand(product, office.vehicles.locationOf(vehicle)), 40);
+    expect(office.db.intOf('SELECT COUNT(*) FROM invoices'), 1);
+    expect(office.db.intOf("SELECT COUNT(*) FROM receipts WHERE kind = 'recovery'"), 1);
+  });
+
+  test('replayed or tampered messages are rejected', () async {
+    final (f, actor) = await pair();
+    f.sync.receive(actor, customerId: cust, amount: w.rs(100));
+    final msg = await f.sync.buildMessage();
+    await client.post('/zdm/sync', msg);
+    await expectLater(client.post('/zdm/sync', msg), throwsA(predicate((e) => e is ZdmException && e.code == 'replay')));
+    final tampered = await f.sync.buildMessage();
+    final ct = base64Decode(tampered['ct'] as String)..[0] ^= 1;
+    tampered['ct'] = base64Encode(ct);
+    await expectLater(client.post('/zdm/sync', tampered), throwsA(predicate((e) => e is ZdmException && e.code == 'tampered')));
+    expect(office.db.intOf("SELECT COUNT(*) FROM receipts WHERE kind = 'recovery'"), 1);
+  });
+
+  test('wrong pairing code and revoked device are refused', () async {
+    final f = Field.create(w.clock, 'phone-x');
+    final qr = await os.startPairing(w.owner, deviceName: 'X', userId: userId, vehicleId: vehicle);
+    final req = await f.sync.pairingRequest(qr);
+    req['code'] = 'WRONGCODE';
+    await expectLater(client.post('/zdm/pair', req), throwsA(isA<ZdmException>()));
+    final (g, actor) = await pair();
+    os.revoke(w.owner, g.sync.deviceId!);
+    g.sync.receive(actor, customerId: cust, amount: 100);
+    await expectLater(lanSync(g), throwsA(predicate((e) => e is ZdmException && e.code == 'device_revoked')));
+  });
+
+  test('stock changed at office before sync → conflict, office decides', () async {
+    final (f, actor) = await pair();
+    f.sync.sell(actor, customerId: cust, lines: [SaleLineInput(productId: product, unitId: unit, qty: 10)],
+        payments: [PaymentInput('cash', w.rs(1500))]);
+    // Meanwhile the office unloads 45 bottles from the vehicle.
+    office.vehicles.unload(w.owner, vehicleId: vehicle, warehouseId: w.warehouse, lines: [(productId: product, baseQty: 45)]);
+    final r = await lanSync(f);
+    expect(r['conflicts'], 1);
+    expect(f.sync.pendingEvents().single['status'], 'conflict');
+    final c = os.conflicts().single;
+    expect(c['reason'], contains('insufficient_stock'));
+    expect(office.db.intOf('SELECT COUNT(*) FROM invoices'), 0);
+    // Office puts the stock back and retries: applied once.
+    final ld = office.vehicles.createLoading(w.owner, vehicleId: vehicle, warehouseId: w.warehouse, lines: [LoadLine(product, unit, 45)], kind: 'additional');
+    office.vehicles.confirmLoading(w.owner, ld);
+    expect(os.resolve(w.owner, c['id'] as String, retry: true)['status'], 'applied');
+    expect(office.db.intOf('SELECT COUNT(*) FROM invoices'), 1);
+    final r2 = await lanSync(f);
+    expect(r2['applied'], 1);
+    expect(f.sync.pendingEvents(), isEmpty);
+    expect(f.sync.available(product), 40);
+  });
+
+  test('file package: preview, import once, duplicate import ignored, reply package', () async {
+    final (f, actor) = await pair();
+    f.sync.sell(actor, customerId: cust, lines: [SaleLineInput(productId: product, unitId: unit, qty: 5)],
+        payments: [PaymentInput('cash', w.rs(750))]);
+    f.sync.expense(actor, categoryId: f.core.db.scalar<String>("SELECT id FROM expense_categories WHERE name = 'Fuel'")!, amount: w.rs(300));
+    final pkg = await f.sync.exportPackage();
+    final preview = await os.importPackage(pkg, preview: true);
+    expect(preview['events'], 2);
+    expect(preview['already_imported'], false);
+    expect(office.db.intOf('SELECT COUNT(*) FROM invoices'), 0);
+    final res = await os.importPackage(pkg);
+    expect((res['results'] as List).where((x) => (x as Map)['status'] == 'applied').length, 2);
+    final dup = await os.importPackage(pkg);
+    expect(dup['already_imported'], true);
+    expect(office.db.intOf('SELECT COUNT(*) FROM invoices'), 1);
+    expect(office.db.intOf("SELECT COUNT(*) FROM expenses WHERE status = 'pending'"), 1); // salesman can't self-approve
+    final back = await os.exportPackage(f.sync.deviceId!);
+    final r = await f.sync.importPackage(back);
+    expect(r['applied'], 2);
+    expect(await f.sync.importPackage(back), {'already_imported': true});
+    expect(f.sync.available(product), 45);
+  });
+
+  test('two phones sell offline at the same time; both sync once, each from its own vehicle', () async {
+    final now = w.clock.nowUtc();
+    await office.activateLicense(w.owner, await signer.sign(License(id: 'T1', customerName: 'Test', businessName: 'Test',
+        phone: '', plan: 'standard', machine: office.license.state.activationCode, maxDevices: 3, modules: const [],
+        issuedAt: now, expiresAt: now.add(const Duration(days: 30)))));
+    final (f1, a1) = await pair();
+    final staff2 = office.staff.create(w.owner, name: 'Bilal', kind: 'salesman');
+    final user2 = office.users.create(w.owner, username: 'bilal', displayName: 'Bilal', role: DefaultRoles.salesman,
+        pin: '9876', staffId: staff2);
+    final vehicle2 = office.vehicles.create(w.owner, number: 'LEB-12', salesmanId: staff2);
+    final ld = office.vehicles.createLoading(w.owner, vehicleId: vehicle2, warehouseId: w.warehouse, lines: [LoadLine(product, unit, 30)]);
+    office.vehicles.confirmLoading(w.owner, ld);
+    final cust2 = w.customer('Bilal Shop', salesmanId: staff2);
+    final f2 = Field.create(w.clock, 'phone-2');
+    final qr = await os.startPairing(w.owner, deviceName: 'Bilal phone', userId: user2, vehicleId: vehicle2, host: '127.0.0.1');
+    await f2.sync.finishPairing(qr, await client.post('/zdm/pair', await f2.sync.pairingRequest(qr)));
+    final a2 = f2.core.users.login('bilal', '9876', pin: true, deviceId: f2.sync.deviceId);
+
+    // Both offline at once.
+    final s1 = f1.sync.sell(a1, customerId: cust, lines: [SaleLineInput(productId: product, unitId: unit, qty: 20)],
+        payments: [PaymentInput('cash', w.rs(3000))]);
+    final s2 = f2.sync.sell(a2, customerId: cust2, lines: [SaleLineInput(productId: product, unitId: unit, qty: 25)]);
+    expect(f2.sync.available(product), 5);
+    expect(() => f2.sync.sell(a2, customerId: cust2, lines: [SaleLineInput(productId: product, unitId: unit, qty: 6)]),
+        throwsA(isA<ValidationError>()));
+
+    // Phone 2 syncs first, then phone 1; the first reply to phone 1 is lost.
+    await lanSync(f2);
+    await client.post('/zdm/sync', await f1.sync.buildMessage());
+    await lanSync(f1);
+    expect(office.stock.onHand(product, office.vehicles.locationOf(vehicle)), 30);
+    expect(office.stock.onHand(product, office.vehicles.locationOf(vehicle2)), 5);
+    expect(office.db.intOf('SELECT COUNT(*) FROM invoices'), 2);
+    final no1 = office.sales.invoice(s1.id)['invoice_no'] as String;
+    final no2 = office.sales.invoice(s2.id)['invoice_no'] as String;
+    expect(no1.split('-').first, isNot(no2.split('-').first));
+    expect(office.customers.balance(cust2), w.rs(25 * 150));
+    expect(office.ledger.trialBalance().fold<int>(0, (s, r) => s + (r['debit'] as int) - (r['credit'] as int)), 0);
+  });
+}

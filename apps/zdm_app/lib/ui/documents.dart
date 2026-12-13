@@ -1,0 +1,129 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/services.dart' show rootBundle;
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:printing/printing.dart';
+import 'package:url_launcher/url_launcher.dart';
+import 'package:zdm_core/zdm_core.dart' hide Row;
+import 'package:zdm_print/zdm_print.dart';
+
+import '../i18n.dart';
+import '../state.dart';
+import 'widgets.dart';
+
+PrintFonts? _fonts;
+
+Future<PrintFonts> loadFonts() async =>
+    _fonts ??= PrintFonts.fromBytes(await rootBundle.load('assets/fonts/NotoSans.ttf'),
+        await rootBundle.load('assets/fonts/NotoNaskhArabic.ttf'));
+
+Paper paperFromSetting(String? s) => Paper.values.firstWhere((p) => p.name == s, orElse: () => Paper.a4);
+
+/// Asks for paper size (A4, 80mm, 58mm), then prints or shares a PDF.
+Future<void> showDocument(BuildContext context, PrintDoc Function(String lang) build, {required String fileName}) async {
+  final app = AppScope.read(context);
+  var paper = paperFromSetting(app.db.setting('default_paper'));
+  var lang = app.lang;
+  final action = await showDialog<String>(
+    context: context,
+    builder: (c) => StatefulBuilder(
+      builder: (c, set) => AlertDialog(
+        title: Text(context.tr('print')),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          SegmentedButton<Paper>(
+            segments: const [
+              ButtonSegment(value: Paper.a4, label: Text('A4')),
+              ButtonSegment(value: Paper.roll80, label: Text('80mm')),
+              ButtonSegment(value: Paper.roll58, label: Text('58mm')),
+            ],
+            selected: {paper},
+            onSelectionChanged: (s) => set(() => paper = s.first),
+          ),
+          const SizedBox(height: 12),
+          SegmentedButton<String>(
+            segments: const [ButtonSegment(value: 'en', label: Text('English')), ButtonSegment(value: 'ur', label: Text('اردو'))],
+            selected: {lang},
+            onSelectionChanged: (s) => set(() => lang = s.first),
+          ),
+        ]),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: Text(context.tr('cancel'))),
+          OutlinedButton.icon(onPressed: () => Navigator.pop(c, 'share'), icon: const Icon(Icons.share), label: Text(context.tr('share'))),
+          FilledButton.icon(onPressed: () => Navigator.pop(c, 'print'), icon: const Icon(Icons.print), label: Text(context.tr('print'))),
+        ],
+      ),
+    ),
+  );
+  if (action == null || !context.mounted) return;
+  app.db.setSetting('default_paper', paper.name);
+  await guardedAsync(context, () async {
+    final bytes = await PdfRenderer.render(build(lang), paper, await loadFonts());
+    if (action == 'print') {
+      await Printing.layoutPdf(onLayout: (_) async => bytes, name: fileName, format: PdfRenderer.format(paper));
+    } else {
+      await Printing.sharePdf(bytes: bytes, filename: '$fileName.pdf');
+    }
+  });
+}
+
+/// Opens WhatsApp with the message filled in. The user checks it and taps
+/// Send there; nothing is sent automatically.
+Future<void> openWhatsApp(BuildContext context, String? phone, String text) async {
+  await guardedAsync(context, () async {
+    final uri = WhatsApp.link(phone ?? '', text);
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: Text(context.tr('whatsapp')),
+        content: SingleChildScrollView(child: SelectableText(text)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(context.tr('cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Open WhatsApp')),
+        ],
+      ),
+    );
+    if (ok == true && !await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+      throw ZdmException('whatsapp', 'WhatsApp could not be opened on this device');
+    }
+  });
+}
+
+bool get isPhone => Platform.isAndroid || Platform.isIOS;
+
+/// Saves a file the user asked for (CSV export, backup, sync package).
+/// On Windows a Save dialog opens; on a phone the share sheet opens, so the
+/// user can keep it in Files, Google Drive or send it to the office.
+/// Returns where it went, or null if the user cancelled.
+Future<String?> saveOrShareFile(BuildContext context, List<int> bytes, String fileName, {String? text}) async {
+  return guardedAsync<String?>(context, () async {
+    if (isPhone) {
+      final dir = await getTemporaryDirectory();
+      final f = File('${dir.path}${Platform.pathSeparator}$fileName');
+      await f.writeAsBytes(bytes, flush: true);
+      final r = await SharePlus.instance.share(ShareParams(files: [XFile(f.path)], text: text, subject: fileName));
+      return r.status == ShareResultStatus.dismissed ? null : 'shared';
+    }
+    final path = await FilePicker.platform.saveFile(fileName: fileName, bytes: Uint8List.fromList(bytes));
+    if (path == null) return null;
+    final f = File(path);
+    if (!await f.exists() || await f.length() != bytes.length) await f.writeAsBytes(bytes, flush: true);
+    return path;
+  });
+}
+
+/// Lets the user choose a file to open (sync package, backup, license).
+Future<({String name, Uint8List bytes, String? path})?> pickFile(BuildContext context, {List<String>? extensions}) async {
+  return guardedAsync<({String name, Uint8List bytes, String? path})?>(context, () async {
+    final r = await FilePicker.platform.pickFiles(
+        type: extensions == null ? FileType.any : FileType.custom, allowedExtensions: extensions, withData: true);
+    final f = r?.files.firstOrNull;
+    if (f == null) return null;
+    final bytes = f.bytes ?? (f.path == null ? null : await File(f.path!).readAsBytes());
+    if (bytes == null) throw ZdmException('file', 'The file could not be read');
+    return (name: f.name, bytes: bytes, path: f.path);
+  });
+}

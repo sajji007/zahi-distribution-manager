@@ -1,0 +1,141 @@
+# Builds Zahi Distribution Manager and the License Generator.
+# These builds have NOT been run yet: the first run on GitHub is the first
+# real check. Treat every artifact as unverified until it is installed and
+# tried on a real Windows PC and Android phone.
+#
+# Repository secrets (Settings > Secrets and variables > Actions):
+#   ZDM_LICENSE_PUBLIC_KEY     public key from the License Generator (not secret, but kept here so it is set once)
+#   ANDROID_KEYSTORE_BASE64    optional: base64 of Zahi Tech's upload keystore (.jks)
+#   ANDROID_KEYSTORE_PASSWORD  optional
+#   ANDROID_KEY_ALIAS          optional
+#   ANDROID_KEY_PASSWORD       optional
+# The private license signing key is never used here and must never be added.
+name: build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.3
+          cache: true
+      - name: Core business rules
+        working-directory: packages/zdm_core
+        run: dart pub get && dart test
+      - name: Licensing
+        working-directory: packages/zdm_license
+        run: dart pub get && dart test
+      - name: Printing
+        working-directory: packages/zdm_print
+        run: flutter pub get && flutter test
+      - name: App screens
+        working-directory: apps/zdm_app
+        run: flutter pub get && flutter analyze --no-fatal-infos && flutter test
+      - name: License Generator
+        working-directory: apps/zahi_license_generator
+        run: flutter pub get && flutter analyze --no-fatal-infos && flutter test
+
+  android:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.3
+          cache: true
+      - name: Release signing key (only if the secrets exist)
+        working-directory: apps/zdm_app/android
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KS" ]; then
+            echo "$KS" | base64 -d > upload-keystore.jks
+            printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' \
+              "$PWD/upload-keystore.jks" "$KS_PASS" "$KEY_ALIAS" "$KEY_PASS" > key.properties
+            echo "Signed with the Zahi Tech upload key."
+          else
+            echo "::warning::No ANDROID_KEYSTORE_BASE64 secret: APK/AAB are debug-signed (fine for testing, not for the Play Store)."
+          fi
+      - name: Build APK and App Bundle
+        working-directory: apps/zdm_app
+        env:
+          PUB: ${{ secrets.ZDM_LICENSE_PUBLIC_KEY }}
+        run: |
+          if [ -z "$PUB" ]; then echo "::warning::ZDM_LICENSE_PUBLIC_KEY not set: this build can only run the free trial."; fi
+          flutter pub get
+          flutter build apk --release --dart-define=ZDM_LICENSE_PUBLIC_KEY="$PUB"
+          flutter build appbundle --release --dart-define=ZDM_LICENSE_PUBLIC_KEY="$PUB"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zdm-android-UNVERIFIED
+          path: |
+            apps/zdm_app/build/app/outputs/flutter-apk/app-release.apk
+            apps/zdm_app/build/app/outputs/bundle/release/app-release.aab
+
+  windows:
+    needs: test
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.3
+          cache: true
+      - name: Build Zahi Distribution Manager (Windows)
+        working-directory: apps/zdm_app
+        shell: bash
+        env:
+          PUB: ${{ secrets.ZDM_LICENSE_PUBLIC_KEY }}
+        run: |
+          flutter pub get
+          flutter build windows --release --dart-define=ZDM_LICENSE_PUBLIC_KEY="$PUB"
+      - name: Build License Generator (Windows, for Zahi Tech only)
+        working-directory: apps/zahi_license_generator
+        run: |
+          flutter pub get
+          flutter build windows --release
+      - name: Installer (Inno Setup, free)
+        shell: pwsh
+        run: |
+          if (-not (Get-Command iscc -ErrorAction SilentlyContinue)) { choco install innosetup -y --no-progress }
+          $iscc = (Get-Command iscc -ErrorAction SilentlyContinue).Source
+          if (-not $iscc) { $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" }
+          & $iscc installer\zdm_setup.iss
+      - name: Zip portable copies
+        shell: pwsh
+        run: |
+          Compress-Archive -Path apps\zdm_app\build\windows\x64\runner\Release\* -DestinationPath ZDM-Windows-portable.zip
+          Compress-Archive -Path apps\zahi_license_generator\build\windows\x64\runner\Release\* -DestinationPath ZahiTech-LicenseGenerator.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zdm-windows-UNVERIFIED
+          path: |
+            installer/Output/ZDM-Setup-*.exe
+            ZDM-Windows-portable.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: zahitech-license-generator-INTERNAL
+          path: ZahiTech-LicenseGenerator.zip

@@ -1,0 +1,35 @@
+; Inno Setup script for Zahi Distribution Manager (Windows installer).
+; Built by .github/workflows/build.yml after `flutter build windows --release`.
+; Unverified until installed on a real Windows PC.
+#define AppName "Zahi Distribution Manager"
+#define AppVersion "1.0.0"
+#define Src "..\apps\zdm_app\build\windows\x64\runner\Release"
+
+[Setup]
+AppId={{6E4B6F0E-3C1B-4D7C-9B58-2D5A1C7E9F10}
+AppName={#AppName}
+AppVersion={#AppVersion}
+AppPublisher=Zahi Tech
+DefaultDirName={autopf}\Zahi Tech\Zahi Distribution Manager
+DefaultGroupName=Zahi Tech
+OutputBaseFilename=ZDM-Setup-{#AppVersion}
+Compression=lzma2
+SolidCompression=yes
+ArchitecturesInstallIn64BitMode=x64compatible
+ArchitecturesAllowed=x64compatible
+; Company data lives in the user's AppData and backups, never in the program
+; folder, so uninstalling or upgrading never deletes it.
+UninstallDisplayName={#AppName}
+
+[Files]
+Source: "{#Src}\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
+
+[Icons]
+Name: "{group}\{#AppName}"; Filename: "{app}\zdm_app.exe"
+Name: "{autodesktop}\{#AppName}"; Filename: "{app}\zdm_app.exe"; Tasks: desktopicon
+
+[Tasks]
+Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription: "Shortcuts:"
+
+[Run]
+Filename: "{app}\zdm_app.exe"; Description: "Start {#AppName}"; Flags: nowait postinstall skipifsilent
