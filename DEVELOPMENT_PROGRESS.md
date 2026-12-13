@@ -36,6 +36,7 @@ Product of Zahi Tech. Separate from Zahi Karigar (no shared code, data or keys).
 ## GitHub (13 Dec 2026)
 - Private repo sajji007/zahi-distribution-manager created with Sajjad's yes; code pushed to main.
 - Build run 49066336232 succeeded: tests, APK 86.7 MB, AAB 78.2 MB, Windows EXE, installer ZDM-Setup-1.0.0.exe, License Generator. First run failed (no unzip on Windows runner), fixed.
+- Update build run 49070163111 succeeded (commit 33186d4): tests, APK 87.6 MB, AAB 79.0 MB, Windows EXE, installer, License Generator. Run 49069100081 failed on Android (plugin lint crash on JDK 17), fixed with JDK 21.
 - Artifacts are UNVERIFIED (not installed on a device). No ZDM_LICENSE_PUBLIC_KEY secret yet (trial only); no Android keystore secrets (debug-signed).
 
 ## Not possible in this environment (this build machine)

@@ -11,7 +11,14 @@ All numbers below come from real test runs in the build environment on 13 Decemb
 | `apps/zahi_license_generator` | `flutter analyze` / `flutter test` | no issues / **3 passed**, 0 failed |
 | **Total** | | **72 passed, 0 failed** |
 
-## GitHub Actions run (13 December 2026)
+## GitHub Actions run, update build (13 December 2026)
+Run 49070163111 (https://github.com/sajji007/zahi-distribution-manager/actions/runs/49070163111), commit 33186d4:
+- **test** job: all 72 tests passed again.
+- **android** job: `app-release.apk` (87.6 MB) and `app-release.aab` (79.0 MB) built, debug-signed. The run before it (49069100081) failed on Android because the release lint check crashed inside the image_picker plugin on JDK 17; fixed by moving to JDK 21 and turning off that check for release builds.
+- **windows** job: `zdm_app.exe`, `zahi_license_generator.exe` and `ZDM-Setup-1.0.0.exe` built.
+- Still no license public key (trial only) and not installed on any device: UNVERIFIED.
+
+## GitHub Actions run, first build (13 December 2026)
 Private repository `sajji007/zahi-distribution-manager`, run 49066336232 (https://github.com/sajji007/zahi-distribution-manager/actions/runs/49066336232), Flutter 3.50.3:
 - **test** job (Ubuntu): all of the tests above ran again and passed.
 - **android** job: `app-release.apk` (86.7 MB) and `app-release.aab` (78.2 MB) built. Debug-signed (no release keystore secret yet).

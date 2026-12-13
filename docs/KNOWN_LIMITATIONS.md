@@ -5,7 +5,7 @@
 - Background backup on Android while the app is closed. The daily backup runs when someone logs in, and every hour while the app is open.
 
 ## Not verified
-- The Windows EXE, installer, APK and AAB were built on GitHub (13 Dec 2026) but have not been installed or tried on a real PC or phone.
+- The Windows EXE, installer, APK and AAB were built on GitHub (13 Dec 2026, latest run 49070163111) but have not been installed or tried on a real PC or phone.
 - These first builds have no license public key, so they run only as the 14-day trial; and the APK/AAB are debug-signed (not for the Play Store).
 - Not tried on real phones, a real Wi-Fi network, Windows Firewall, or real printers.
 - Phone camera (barcode scan and delivery photo) and GPS have not been tried on a real phone; in tests they are skipped because a test computer has no camera or GPS.
