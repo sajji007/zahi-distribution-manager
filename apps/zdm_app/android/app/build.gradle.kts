@@ -48,6 +48,12 @@ android {
         }
     }
 
+    // The lint check of release builds crashes inside a plugin's Java code
+    // (image_picker) on some JDKs; it is a check only, not part of the app.
+    lint {
+        checkReleaseBuilds = false
+    }
+
     buildTypes {
         release {
             signingConfig = if (keyFile.exists()) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
