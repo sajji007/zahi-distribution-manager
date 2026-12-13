@@ -3,6 +3,7 @@ import 'dart:convert';
 import '../core.dart';
 import '../db/database.dart';
 import '../parties/parties.dart';
+import '../sales/attachments.dart';
 import '../sales/sales.dart';
 import '../security/permissions.dart';
 import '../util/common.dart';
@@ -284,10 +285,14 @@ class OfficeSync {
     switch (type) {
       case 'invoice.create':
         final loc = vehicleLoc() ?? (p['location_id'] as String?) ?? (throw ValidationError('no_location', 'No stock location'));
-        return core.sales.createInvoice(actor, id: p['id'] as String, customerId: p['customer_id'] as String,
+        final iid = core.sales.createInvoice(actor, id: p['id'] as String, customerId: p['customer_id'] as String,
             kind: p['kind'] as String? ?? 'van', locationId: loc, lines: lines(), payments: pays(), emptiesCollected: empties(),
             invoiceDiscount: p['invoice_discount'] as int? ?? 0, notes: p['notes'] as String?, date: p['date'] as String?,
             invoiceNo: p['invoice_no'] as String?, deviceId: deviceId, creditApprover: approver);
+        core.attachments.addAll(actor, 'invoice', iid,
+            [for (final a in (p['attachments'] as List? ?? const [])) AttachmentInput.fromJson((a as Map).cast())]);
+        core.attachments.setLocation('invoice', iid, (p['lat'] as num?)?.toDouble(), (p['lng'] as num?)?.toDouble());
+        return iid;
       case 'order.create':
         return core.orders.create(actor, id: p['id'] as String, customerId: p['customer_id'] as String, lines: lines(),
             deliveryDate: p['delivery_date'] as String?, notes: p['notes'] as String?, orderNo: p['order_no'] as String?,
@@ -301,9 +306,11 @@ class OfficeSync {
         core.orders.deliveryFailed(actor, p['order_id'] as String, p['reason'] as String);
         return null;
       case 'receipt.create':
-        return core.sales.recordReceipt(actor, id: p['id'] as String, customerId: p['customer_id'] as String,
+        final rid = core.sales.recordReceipt(actor, id: p['id'] as String, customerId: p['customer_id'] as String,
             amount: p['amount'] as int, method: p['method'] as String, vehicleId: p['vehicle_id'] as String? ?? dev['vehicle_id'] as String?,
             ref: p['ref'] as String?, date: p['date'] as String?, deviceId: deviceId);
+        core.attachments.setLocation('receipt', rid, (p['lat'] as num?)?.toDouble(), (p['lng'] as num?)?.toDouble());
+        return rid;
       case 'expense.create':
         return core.expenses.create(actor, id: p['id'] as String, categoryId: p['category_id'] as String,
             amount: p['amount'] as int, method: p['method'] as String? ?? 'cash',

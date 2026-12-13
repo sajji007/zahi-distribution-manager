@@ -10,6 +10,7 @@ export 'src/inventory/products.dart';
 export 'src/inventory/stock.dart';
 export 'src/parties/parties.dart';
 export 'src/purchases/purchases.dart';
+export 'src/sales/attachments.dart';
 export 'src/sales/orders.dart';
 export 'src/sales/sales.dart';
 export 'src/sales/schemes.dart';

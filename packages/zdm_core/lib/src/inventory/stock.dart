@@ -416,6 +416,26 @@ class StockService {
     });
   }
 
+  /// Uses up [qty] base units of an order's active reservation for one
+  /// product (a partial delivery). The rest stays reserved for the next
+  /// delivery of the same order.
+  void consumeReservation(String orderId, String productId, int qty) {
+    var left = qty;
+    for (final r in db.query(
+        "SELECT id, qty FROM stock_reservations WHERE order_id = ? AND product_id = ? AND status = 'active' ORDER BY created_at, id",
+        [orderId, productId])) {
+      if (left <= 0) break;
+      final q = r['qty'] as int;
+      if (q <= left) {
+        db.exec("UPDATE stock_reservations SET status = 'consumed' WHERE id = ?", [r['id']]);
+        left -= q;
+      } else {
+        db.exec('UPDATE stock_reservations SET qty = ? WHERE id = ?', [q - left, r['id']]);
+        left = 0;
+      }
+    }
+  }
+
   void releaseReservations(String orderId, {String status = 'released'}) {
     db.exec("UPDATE stock_reservations SET status = ? WHERE order_id = ? AND status = 'active'", [status, orderId]);
   }

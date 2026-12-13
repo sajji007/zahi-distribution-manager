@@ -7,7 +7,7 @@
 /// * quantity columns are INTEGER base units of the product
 /// * dates are TEXT 'YYYY-MM-DD' (Asia/Karachi business date)
 /// * timestamps are TEXT ISO-8601 UTC
-const List<String> zdmMigrations = [_v1, _v2];
+const List<String> zdmMigrations = [_v1, _v2, _v3];
 
 const _v1 = r'''
 CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT);
@@ -379,4 +379,17 @@ CREATE TABLE m_vehicle_allocation (product_id TEXT PRIMARY KEY, qty INTEGER NOT 
 CREATE TABLE m_applied_events (event_id TEXT PRIMARY KEY);
 CREATE TABLE m_customer_balances (customer_id TEXT PRIMARY KEY, balance INTEGER NOT NULL,
   container_balance INTEGER NOT NULL DEFAULT 0);
+''';
+
+/// v3: proof of delivery (signature / photo kept in the database) and the
+/// GPS point where a sale or payment was made.
+const _v3 = r'''
+CREATE TABLE attachments (
+  id TEXT PRIMARY KEY, entity TEXT NOT NULL, entity_id TEXT NOT NULL, kind TEXT NOT NULL, mime TEXT NOT NULL,
+  data BLOB NOT NULL, created_at TEXT NOT NULL, created_by TEXT);
+CREATE INDEX ix_attachments_entity ON attachments(entity, entity_id);
+ALTER TABLE invoices ADD COLUMN lat REAL;
+ALTER TABLE invoices ADD COLUMN lng REAL;
+ALTER TABLE receipts ADD COLUMN lat REAL;
+ALTER TABLE receipts ADD COLUMN lng REAL;
 ''';

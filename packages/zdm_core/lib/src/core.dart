@@ -6,6 +6,7 @@ import 'inventory/products.dart';
 import 'inventory/stock.dart';
 import 'parties/parties.dart';
 import 'purchases/purchases.dart';
+import 'sales/attachments.dart';
 import 'sales/orders.dart';
 import 'sales/sales.dart';
 import 'sales/schemes.dart';
@@ -39,6 +40,7 @@ class ZdmCore {
   late final SchemeService schemes;
   late final SalesService sales;
   late final OrderService orders;
+  late final AttachmentService attachments;
   late final VehicleService vehicles;
   late final ExpenseService expenses;
   late final WaterService water;
@@ -80,6 +82,7 @@ class ZdmCore {
     reports = ReportService(ctx, ledger, stock, customers);
     printing = PrintService(ctx, vehicles, customers.balance);
     backups = BackupService(ctx);
+    attachments = AttachmentService(ctx);
     // Filled returnable containers (e.g. 19L bottles) follow product stock.
     stock.containerHook = (txnId, txnType, typeId, from, to, qty) => containers.move(
           txnId: txnId, txnType: 'stock_$txnType', typeId: typeId,

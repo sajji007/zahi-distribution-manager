@@ -17,24 +17,30 @@ Each section is in English, then in Roman Urdu. The app itself can be switched t
 - **Products → Add**: name, SKU or barcode, base unit (bottle, piece), extra units (carton = 12 bottles), purchase price, retail, wholesale and distributor price, minimum stock, opening stock.
 - **Stock**: see stock in every warehouse and vehicle, transfer between them, adjust with a reason, mark damaged or expired. Stock never goes below zero unless the owner turns that on in Settings.
 - Items with batches are sold first-expiry-first-out.
-- *Roman Urdu:* **Products** mein naya maal daalein, unit aur carton ka hisaab, rate aur opening stock. **Stock** mein har godown aur gaari ka stock nazar aata hai. Stock minus mein nahi jata.
+- **Stock → Stock count** (the tick-list button): pick the godown or vehicle, press **Start count**, type what is really on the shelf, then **Post count**. The difference is booked as missing or found stock with your reason. You can save and finish later.
+- **Barcode**: on Windows a USB barcode scanner types the code into the product search and picks the item at once (a carton barcode picks the carton). On the phone press the scan button in the product list.
+- *Roman Urdu:* **Products** mein naya maal daalein, unit aur carton ka hisaab, rate aur opening stock. **Stock** mein har godown aur gaari ka stock nazar aata hai. Stock minus mein nahi jata. **Stock count** se shelf ki asal ginti daalein, farq khud hisaab mein chala jata hai. Barcode scanner se maal foran mil jata hai.
 
 ## 4. Purchases / Khareed
 - **Purchases → New**: pick the supplier, add lines, add transport and other costs. These costs are spread over the items (landed cost).
 - Pay the supplier now or later. The supplier's balance shows what you owe.
-- *Roman Urdu:* Supplier chunein, maal aur kiraya waghera daalein. Kiraya maal ki qeemat mein shamil ho jata hai. Supplier ka baqaya alag nazar aata hai.
+- **Purchases → Purchase orders**: make an order to the supplier first. When the goods come, press **Receive**; the lines not yet received are filled in for you.
+- *Roman Urdu:* Supplier chunein, maal aur kiraya waghera daalein. Kiraya maal ki qeemat mein shamil ho jata hai. Supplier ka baqaya alag nazar aata hai. Pehle **Purchase order** banayein, maal aaye to **Receive** dabayein.
 
 ## 5. Customers and recovery / Gahak aur wasooli
 - **Customers**: name, shop, phone, route, credit limit, price type, opening balance.
 - Open a customer to see the khata (statement), receive payment, or prepare a balance reminder on WhatsApp.
 - A sale over the credit limit is stopped. The owner can allow it, and that is recorded.
+- **Special rates**: on the customer page, set a rate for one product just for this customer. It is used on every new sale to them.
+- **Map**: once a sale or payment was made with a location, the customer page has a **Map** button.
 - *Roman Urdu:* Gahak ka khata kholein, wasooli lein, ya WhatsApp par baqaya ki yaad-dihani tayyar karein. Credit limit se zyada udhaar par system rok deta hai; owner ijazat de sakta hai.
 
 ## 6. Sales, orders and delivery / Sale, order aur delivery
 - **Sale**: counter sale or van sale. Pick the customer, add items, cash, bank or wallet payment, empties collected. Schemes (buy 10 get 1, discounts) apply by themselves.
 - **Book order**: the salesman takes an order; the stock is reserved. **Orders** shows each order's state (Draft, Confirmed, Loaded, Delivered, Partly delivered, Cancelled).
+- **Proof of delivery**: under a sale, and when you press **Deliver** on an order, you can take the customer's **Signature**, a **Photo** of the goods, and on the phone **Add location**. All are optional. Location is asked only when you press the button. The office sees them on the customer page under **Delivery proof**.
 - **Returns**: open the customer, press **Returns**, pick the invoice, enter quantities and condition. Good stock goes back to stock, damaged or expired goes to its own place. Credit the khata, refund money or replace the goods.
-- *Roman Urdu:* **Sale** se seedhi bikri. **Book order** se order, jis ka maal reserve ho jata hai. Wapas aane wala maal gahak ke page par **Returns** se — achha maal stock mein, kharab maal alag.
+- *Roman Urdu:* **Sale** se seedhi bikri. **Book order** se order, jis ka maal reserve ho jata hai. Wapas aane wala maal gahak ke page par **Returns** se, achha maal stock mein, kharab maal alag. Delivery par gahak ka signature, photo aur location (sirf button dabane par) le sakte hain.
 
 ## 7. Vehicles, loading and daily closing / Gaari, loading aur din ka hisaab
 - **Vehicles → Load**: move stock from the warehouse to the vehicle. The driver and salesman sell from it.
@@ -63,6 +69,7 @@ Sales (by day, month, customer, salesman, route, vehicle, product, category), re
 
 ## 12. Printing and WhatsApp / Print aur WhatsApp
 - Invoices, receipts and closing sheets print on A4, 80 mm or 58 mm, in English or Urdu, or save as PDF.
+- **Settings → Company logo**: choose a PNG or JPEG under 512 KB. It prints at the top of every invoice and receipt.
 - WhatsApp: the app prepares the message and opens WhatsApp. **You check it and press send yourself.** Nothing is sent automatically.
 - *Roman Urdu:* WhatsApp ka message app tayyar karti hai, bhejna aap ne khud hai.
 
@@ -71,3 +78,7 @@ See [WIFI_SYNC_GUIDE.md](WIFI_SYNC_GUIDE.md).
 
 ## 14. Backup / Backup
 See [BACKUP_GUIDE.md](BACKUP_GUIDE.md).
+
+## 15. Keyboard shortcuts (Windows) / Keyboard shortcuts
+F1 Dashboard, F2 New sale, F3 Customers, F4 Products, F5 Stock, F6 Orders, F7 Reports, F8 Sync, F9 Backup, Ctrl+Shift+L log out. The key is shown next to each menu item.
+- *Roman Urdu:* F2 se nayi sale, F3 se gahak, F4 se maal. Har menu ke saath us ki key likhi hai.

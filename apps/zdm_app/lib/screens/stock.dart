@@ -5,6 +5,7 @@ import '../i18n.dart';
 import '../state.dart';
 import '../ui/lines.dart';
 import '../ui/widgets.dart';
+import 'stock_count.dart';
 
 class StockScreen extends StatefulWidget {
   const StockScreen({super.key});
@@ -28,6 +29,23 @@ class _StockScreenState extends State<StockScreen> {
         actions: [
           if (app.can(Perm.stockAdjust))
             IconButton(tooltip: context.tr('adjust'), icon: const Icon(Icons.tune), onPressed: () => _adjust(context)),
+          if (app.can(Perm.stockAdjust))
+            IconButton(
+              key: const Key('stock_count'),
+              tooltip: 'Stock count',
+              icon: const Icon(Icons.fact_check),
+              onPressed: () async {
+                final locs = [
+                  ...core.stock.warehouses(),
+                  for (final v in core.vehicles.all()) {'id': v['location_id'], 'name': '${context.tr('vehicle')} ${v['number']}'},
+                ];
+                final l = location != null ? {'id': location} : await pickRow(context, 'Count which place?', locs, (r) => r['name'] as String);
+                if (l != null && context.mounted) {
+                  await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => StockCountScreen(locationId: l['id'] as String)));
+                  setState(() {});
+                }
+              },
+            ),
           if (app.can(Perm.stockManage)) ...[
             IconButton(tooltip: 'Transfer', icon: const Icon(Icons.swap_horiz), onPressed: () => _transfer(context)),
             IconButton(tooltip: '${context.tr('add')} ${context.tr('warehouse')}', icon: const Icon(Icons.add_business), onPressed: () => _warehouse(context)),

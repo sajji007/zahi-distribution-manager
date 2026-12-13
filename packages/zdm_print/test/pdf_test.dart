@@ -10,7 +10,8 @@ void main() {
     ByteData.sublistView(File('assets/fonts/NotoSans.ttf').readAsBytesSync()),
     ByteData.sublistView(File('assets/fonts/NotoNaskhArabic.ttf').readAsBytesSync()),
   );
-  PrintDoc doc(String lang) => PrintDoc(
+  PrintDoc doc(String lang, {Uint8List? logo}) => PrintDoc(
+        logo: logo,
         lang: lang,
         businessName: 'Ali Water',
         businessLines: ['Ph: 03001234567'],
@@ -33,4 +34,14 @@ void main() {
       });
     }
   }
+
+  test('company logo prints at the top', () async {
+    final logo = File('../../apps/zdm_app/android/app/src/main/res/mipmap-mdpi/ic_launcher.png').readAsBytesSync();
+    final without = await PdfRenderer.render(doc('en'), Paper.a4, fonts);
+    final withLogo = await PdfRenderer.render(doc('en', logo: logo), Paper.a4, fonts);
+    expect(String.fromCharCodes(withLogo.sublist(0, 5)), '%PDF-');
+    expect(withLogo.length, greaterThan(without.length));
+    final out = Directory('build/test-pdf')..createSync(recursive: true);
+    File('${out.path}/invoice-logo.pdf').writeAsBytesSync(withLogo);
+  });
 }

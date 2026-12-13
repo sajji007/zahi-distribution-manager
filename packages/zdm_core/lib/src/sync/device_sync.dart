@@ -3,6 +3,7 @@ import 'dart:convert';
 import '../core.dart';
 import '../db/database.dart';
 import '../parties/parties.dart';
+import '../sales/attachments.dart';
 import '../sales/sales.dart';
 import '../security/permissions.dart';
 import '../util/common.dart';
@@ -114,7 +115,8 @@ class DeviceSync {
   /// Van sale on the phone. Checks vehicle stock and credit limit the same
   /// way the office will, then queues the invoice.
   ({String id, String invoiceNo, int total}) sell(Actor actor, {required String customerId, required List<SaleLineInput> lines,
-      List<PaymentInput> payments = const [], Map<String, int> empties = const {}, String? notes, String? id}) {
+      List<PaymentInput> payments = const [], Map<String, int> empties = const {}, String? notes, String? id,
+      List<AttachmentInput> attachments = const [], double? lat, double? lng}) {
     actor.require(Perm.salesCreate);
     final c = _customer(actor, customerId);
     final draft = core.sales.price(actor, customerId: customerId, lines: lines);
@@ -144,6 +146,8 @@ class DeviceSync {
       'id': id ?? Ids.newId(), 'customer_id': customerId, 'kind': 'van', 'vehicle_id': vehicleId,
       'lines': lines.map((l) => l.toJson()).toList(), 'payments': payments.map((p) => p.toJson()).toList(),
       'empties': empties, 'notes': notes, 'date': core.ctx.today(), 'invoice_no': no,
+      if (attachments.isNotEmpty) 'attachments': [for (final a in attachments) a.toJson()],
+      if (lat != null && lng != null) 'lat': lat, if (lat != null && lng != null) 'lng': lng,
     }, effect: {
       'stock': need, 'customer_id': customerId, 'balance': draft.total - paid, 'containers': containers,
       'cash': payments.where((p) => p.method == 'cash').fold<int>(0, (a, p) => a + p.amount),
@@ -153,14 +157,15 @@ class DeviceSync {
     return (id: iid, invoiceNo: no, total: draft.total);
   }
 
-  String receive(Actor actor, {required String customerId, required int amount, String method = 'cash', String? ref, String? id}) {
+  String receive(Actor actor, {required String customerId, required int amount, String method = 'cash', String? ref, String? id,
+      double? lat, double? lng}) {
     actor.require(Perm.recoveryCreate);
     _customer(actor, customerId);
     require(amount > 0, 'amount_positive', 'Amount must be more than zero');
     require(['cash', 'bank', 'cheque', 'jazzcash', 'easypaisa'].contains(method), 'bad_method', 'Invalid payment method');
     return _record(actor, 'receipt.create', {
       'id': id ?? Ids.newId(), 'customer_id': customerId, 'amount': amount, 'method': method, 'vehicle_id': vehicleId,
-      'ref': ref, 'date': core.ctx.today(),
+      'ref': ref, 'date': core.ctx.today(), if (lat != null && lng != null) 'lat': lat, if (lat != null && lng != null) 'lng': lng,
     }, effect: {'customer_id': customerId, 'balance': -amount, 'recovery': amount,
       'cash': method == 'cash' ? amount : 0, 'digital': method == 'cash' ? 0 : amount, 'date': core.ctx.today()});
   }

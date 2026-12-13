@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:test/test.dart';
 import 'package:zdm_core/zdm_core.dart';
@@ -97,6 +98,36 @@ void main() {
     expect(office.stock.onHand(product, office.vehicles.locationOf(vehicle)), 40);
     expect(office.db.intOf('SELECT COUNT(*) FROM invoices'), 1);
     expect(office.db.intOf("SELECT COUNT(*) FROM receipts WHERE kind = 'recovery'"), 1);
+  });
+
+  test('signature, photo and GPS point from the phone reach the office once', () async {
+    final (f, actor) = await pair();
+    final sig = Uint8List.fromList([137, 80, 78, 71, 1, 2, 3]);
+    final photo = Uint8List.fromList(List<int>.generate(3000, (i) => i % 251));
+    final sale = f.sync.sell(actor, customerId: cust, lines: [SaleLineInput(productId: product, unitId: unit, qty: 2)],
+        attachments: [AttachmentInput('signature', 'image/png', sig), AttachmentInput('photo', 'image/jpeg', photo)],
+        lat: 31.5204, lng: 74.3587);
+    final rcp = f.sync.receive(actor, customerId: cust, amount: w.rs(100), lat: 31.52, lng: 74.35);
+    expect((await lanSync(f))['applied'], 2);
+    final list = office.attachments.list('invoice', sale.id);
+    expect(list.map((r) => r['kind']), ['photo', 'signature']);
+    expect(office.attachments.data(list.last['id'] as String), sig);
+    expect(office.attachments.data(list.first['id'] as String), photo);
+    final inv = office.db.one('SELECT lat, lng FROM invoices WHERE id = ?', [sale.id])!;
+    expect(inv['lat'], closeTo(31.5204, 1e-9));
+    expect(inv['lng'], closeTo(74.3587, 1e-9));
+    expect(office.db.one('SELECT lat FROM receipts WHERE id = ?', [rcp])!['lat'], closeTo(31.52, 1e-9));
+    // The shop gets the first point; the later receipt point does not move it.
+    expect(office.customers.get(cust)['lat'], closeTo(31.5204, 1e-9));
+    // Re-sent events add nothing.
+    f.core.db.exec("UPDATE outbox SET status = 'pending'");
+    await lanSync(f);
+    expect(office.db.intOf('SELECT COUNT(*) FROM attachments'), 2);
+    // Bad input is refused.
+    expect(() => office.attachments.add(w.owner, 'invoice', sale.id, AttachmentInput('photo', 'application/pdf', sig)),
+        throwsA(isA<ValidationError>()));
+    expect(() => office.attachments.add(w.owner, 'invoice', 'nope', AttachmentInput('photo', 'image/jpeg', sig)),
+        throwsA(isA<ValidationError>()));
   });
 
   test('replayed or tampered messages are rejected', () async {

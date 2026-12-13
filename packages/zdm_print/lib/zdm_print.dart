@@ -83,6 +83,7 @@ class PdfRenderer {
     }
 
     final body = <pw.Widget>[
+      if (d.logo != null) pw.Center(child: pw.Image(pw.MemoryImage(d.logo!), height: small ? 36 : 56, fit: pw.BoxFit.contain)),
       pw.Center(child: pw.Text(d.businessName, style: pw.TextStyle(fontSize: base + (small ? 3 : 7), fontWeight: pw.FontWeight.bold, color: small ? null : blue))),
       for (final l in d.businessLines) pw.Center(child: pw.Text(l)),
       pw.SizedBox(height: 4),

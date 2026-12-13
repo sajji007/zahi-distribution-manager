@@ -18,7 +18,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
     final app = AppScope.of(context);
     final core = app.core;
     return DefaultTabController(
-      length: 2,
+      length: 3,
       child: PageFrame(
         title: context.tr('purchases'),
         fab: app.can(Perm.purchasesManage)
@@ -32,7 +32,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
                 label: Text(context.tr('add')))
             : null,
         body: Column(children: [
-          TabBar(tabs: [Tab(text: context.tr('purchases')), Tab(text: context.tr('suppliers'))]),
+          TabBar(tabs: [Tab(text: context.tr('purchases')), const Tab(text: 'Purchase orders'), Tab(text: context.tr('suppliers'))]),
           Expanded(
             child: TabBarView(children: [
               ListView(children: [
@@ -42,6 +42,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
                   money: const {'total', 'paid'},
                 ),
               ]),
+              _PurchaseOrders(onChanged: () => setState(() {})),
               ListView(children: [
                 if (app.can(Perm.suppliersManage))
                   Align(
@@ -157,7 +158,11 @@ Future<String?> addSupplier(BuildContext context) async {
 /// the stock cost (landed cost). The same supplier invoice number cannot be
 /// entered twice.
 class PurchaseForm extends StatefulWidget {
-  const PurchaseForm({super.key});
+  /// true: make a purchase order (nothing received, nothing owed yet).
+  final bool orderMode;
+  /// Receive goods against this purchase order.
+  final String? poId;
+  const PurchaseForm({super.key, this.orderMode = false, this.poId});
   @override
   State<PurchaseForm> createState() => _PurchaseFormState();
 }
@@ -173,10 +178,31 @@ class _PurchaseFormState extends State<PurchaseForm> {
   var method = 'cash';
   final lines = <QtyLine>[];
 
+  final expected = TextEditingController();
+
   @override
   void initState() {
     super.initState();
-    warehouseId = AppScope.read(context).core.stock.warehouses().firstOrNull?['id'] as String?;
+    final app = AppScope.read(context);
+    warehouseId = app.core.stock.warehouses().firstOrNull?['id'] as String?;
+    if (widget.poId != null) {
+      final po = app.db.one('SELECT * FROM purchase_orders WHERE id = ?', [widget.poId])!;
+      supplier = app.core.suppliers.get(po['supplier_id'] as String);
+      for (final l in app.db.query('SELECT * FROM purchase_order_lines WHERE po_id = ?', [widget.poId])) {
+        final leftBase = (l['base_qty'] as int) - (l['received_base_qty'] as int);
+        if (leftBase <= 0) continue;
+        final product = app.db.one('SELECT * FROM products WHERE id = ?', [l['product_id']])!;
+        var unit = app.db.one('SELECT * FROM product_units WHERE id = ?', [l['unit_id']])!;
+        var qty = leftBase ~/ (unit['factor'] as int);
+        var price = l['price'] as int;
+        if (leftBase % (unit['factor'] as int) != 0) {
+          price = price ~/ (unit['factor'] as int);
+          unit = app.db.one('SELECT * FROM product_units WHERE product_id = ? AND is_base = 1', [l['product_id']])!;
+          qty = leftBase;
+        }
+        lines.add(QtyLine(product, unit, qty: qty, price: price, poLineId: l['id'] as String));
+      }
+    }
   }
 
   int get goods => lines.fold(0, (a, l) => a + l.price * l.qty);
@@ -186,7 +212,11 @@ class _PurchaseFormState extends State<PurchaseForm> {
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     return Scaffold(
-      appBar: AppBar(title: Text('${context.tr('add')} ${context.tr('purchases')}')),
+      appBar: AppBar(title: Text(widget.orderMode
+          ? 'New purchase order'
+          : widget.poId != null
+              ? 'Receive goods against order'
+              : '${context.tr('add')} ${context.tr('purchases')}')),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         Card(
           child: ListTile(
@@ -208,12 +238,16 @@ class _PurchaseFormState extends State<PurchaseForm> {
             ),
           ),
         ),
-        TextField(controller: invoiceNo, decoration: InputDecoration(labelText: context.tr('supplier_invoice'))),
-        LocationPicker(value: warehouseId, onChanged: (v) => setState(() => warehouseId = v)),
+        if (widget.orderMode)
+          TextField(controller: expected, decoration: const InputDecoration(labelText: 'Expected date (YYYY-MM-DD, optional)'))
+        else ...[
+          TextField(key: const Key('supplier_invoice'), controller: invoiceNo, decoration: InputDecoration(labelText: context.tr('supplier_invoice'))),
+          LocationPicker(value: warehouseId, onChanged: (v) => setState(() => warehouseId = v)),
+        ],
         const SizedBox(height: 12),
-        LinesEditor(lines: lines, withPrice: true, withBatch: true, onChanged: () => setState(() {})),
+        LinesEditor(lines: lines, withPrice: true, withBatch: !widget.orderMode, onChanged: () => setState(() {})),
         const Divider(),
-        Wrap(spacing: 12, runSpacing: 8, children: [
+        if (!widget.orderMode) Wrap(spacing: 12, runSpacing: 8, children: [
           SizedBox(width: 180, child: MoneyField(controller: discount, label: 'Discount', onChanged: (_) => setState(() {}))),
           SizedBox(width: 180, child: MoneyField(controller: transport, label: 'Transport', onChanged: (_) => setState(() {}))),
           SizedBox(width: 180, child: MoneyField(controller: other, label: 'Other costs', onChanged: (_) => setState(() {}))),
@@ -225,11 +259,23 @@ class _PurchaseFormState extends State<PurchaseForm> {
           ),
         ]),
         const SizedBox(height: 12),
-        Text('Goods ${rs(goods)} • ${context.tr('total')} ${rs(total)} • Unpaid ${rs(total - paisa(paid))}',
+        Text(widget.orderMode ? 'Order value ${rs(goods)}' : 'Goods ${rs(goods)} • ${context.tr('total')} ${rs(total)} • Unpaid ${rs(total - paisa(paid))}',
             style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 16),
         FilledButton.icon(
+          key: const Key('save_purchase'),
           onPressed: () {
+            if (widget.orderMode) {
+              if (supplier == null) return toast(context, 'Choose the supplier', error: true);
+              final id = guarded(context, () => app.core.purchases.createPO(app.actor!, supplierId: supplier!['id'] as String,
+                  expectedDate: expected.text.trim().isEmpty ? null : expected.text.trim(),
+                  lines: [for (final l in lines) PurchaseLineInput(productId: l.productId, unitId: l.unitId, qty: l.qty, price: l.price)]));
+              if (id != null) {
+                toast(context, context.tr('saved'));
+                Navigator.pop(context);
+              }
+              return;
+            }
             if (supplier == null || warehouseId == null) {
               toast(context, 'Choose the supplier and warehouse', error: true);
               return;
@@ -238,8 +284,10 @@ class _PurchaseFormState extends State<PurchaseForm> {
                 supplierId: supplier!['id'] as String, supplierInvoiceNo: invoiceNo.text.trim(), warehouseId: warehouseId!,
                 lines: [
                   for (final l in lines)
-                    PurchaseLineInput(productId: l.productId, unitId: l.unitId, qty: l.qty, price: l.price, batchNo: l.batchNo, expiryDate: l.expiry),
+                    PurchaseLineInput(productId: l.productId, unitId: l.unitId, qty: l.qty, price: l.price, batchNo: l.batchNo,
+                        expiryDate: l.expiry, poLineId: l.poLineId),
                 ],
+                poId: widget.poId,
                 invoiceDiscount: paisa(discount), transport: paisa(transport), otherCosts: paisa(other), paid: paisa(paid), paidMethod: method));
             if (id != null) {
               toast(context, context.tr('saved'));
@@ -252,5 +300,68 @@ class _PurchaseFormState extends State<PurchaseForm> {
         ),
       ]),
     );
+  }
+}
+
+
+class _PurchaseOrders extends StatelessWidget {
+  final VoidCallback onChanged;
+  const _PurchaseOrders({required this.onChanged});
+  @override
+  Widget build(BuildContext context) {
+    final app = AppScope.of(context);
+    final pos = app.db.query('SELECT o.*, s.name supplier FROM purchase_orders o JOIN suppliers s ON s.id = o.supplier_id '
+        'ORDER BY o.date DESC, o.po_no DESC LIMIT 200');
+    return ListView(children: [
+      if (app.can(Perm.purchasesManage))
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: OutlinedButton.icon(
+              key: const Key('new_po'),
+              onPressed: () async {
+                await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const PurchaseForm(orderMode: true)));
+                onChanged();
+              },
+              icon: const Icon(Icons.post_add),
+              label: const Text('New purchase order'),
+            ),
+          ),
+        ),
+      if (pos.isEmpty) const Padding(padding: EdgeInsets.all(16), child: Text('No purchase orders yet.')),
+      for (final o in pos)
+        ListTile(
+          title: Text('${o['po_no']} • ${o['supplier']}'),
+          subtitle: Text('${o['date']}${o['expected_date'] != null ? ' • expected ${o['expected_date']}' : ''} • ${o['status']}'),
+          trailing: Wrap(crossAxisAlignment: WrapCrossAlignment.center, spacing: 4, children: [
+            Text(rs(o['total'])),
+            if (['open', 'partial'].contains(o['status']) && app.can(Perm.purchasesManage)) ...[
+              TextButton(
+                onPressed: () async {
+                  await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => PurchaseForm(poId: o['id'] as String)));
+                  onChanged();
+                },
+                child: const Text('Receive'),
+              ),
+              IconButton(
+                tooltip: context.tr('cancel'),
+                icon: const Icon(Icons.cancel_outlined),
+                onPressed: () async {
+                  if (await confirm(context, 'Cancel ${o['po_no']}?')) {
+                    if (context.mounted) {
+                      guarded(context, () {
+                        app.core.purchases.cancelPO(app.actor!, o['id'] as String);
+                        return true;
+                      });
+                    }
+                    onChanged();
+                  }
+                },
+              ),
+            ],
+          ]),
+        ),
+    ]);
   }
 }

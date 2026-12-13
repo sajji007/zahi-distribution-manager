@@ -4,6 +4,7 @@ import 'package:zdm_core/zdm_core.dart' hide Row;
 import '../i18n.dart';
 import '../state.dart';
 import '../ui/documents.dart';
+import '../ui/proof.dart';
 import '../ui/widgets.dart';
 import 'customers.dart' show customerBalance;
 
@@ -27,6 +28,12 @@ class SaleScreen extends StatefulWidget {
 }
 
 class _SaleScreenState extends State<SaleScreen> {
+  @override
+  void dispose() {
+    proof.dispose();
+    super.dispose();
+  }
+
   DbRow? customer;
   final lines = <_Line>[];
   String source = 'counter'; // counter = warehouse, van = vehicle
@@ -38,6 +45,7 @@ class _SaleScreenState extends State<SaleScreen> {
   String digitalMethod = 'jazzcash';
   final empties = <String, TextEditingController>{};
   final notes = TextEditingController();
+  final proof = Proof();
   bool saving = false;
 
   @override
@@ -86,11 +94,14 @@ class _SaleScreenState extends State<SaleScreen> {
     final app = AppScope.read(context);
     final p = await pickRow(context, context.tr('product'), app.core.products.all(activeOnly: true),
         (r) => app.lang == 'ur' && (r['name_ur'] as String? ?? '').isNotEmpty ? r['name_ur'] as String : r['name'] as String,
-        subtitle: (r) => '${r['sku']} • ${context.tr('stock')}: ${app.core.products.describeQty(r['id'] as String, availableBase(app, r['id'] as String))}');
+        subtitle: (r) => '${r['sku']} • ${context.tr('stock')}: ${app.core.products.describeQty(r['id'] as String, availableBase(app, r['id'] as String))}',
+        scan: productScan(app.core));
     if (p == null) return;
     final units = app.core.products.units(p['id'] as String);
-    // Default to the largest unit (e.g. carton) since distributors sell by carton.
-    final unit = units.reduce((a, b) => (b['factor'] as int) > (a['factor'] as int) ? b : a);
+    // A scanned barcode picks its own unit; otherwise default to the largest
+    // unit (e.g. carton) since distributors sell by carton.
+    final unit = units.where((u) => u['id'] == p['scan_unit_id']).firstOrNull ??
+        units.reduce((a, b) => (b['factor'] as int) > (a['factor'] as int) ? b : a);
     setState(() => lines.add(_Line(p, unit, 1)));
   }
 
@@ -122,7 +133,7 @@ class _SaleScreenState extends State<SaleScreen> {
       }
       if (app.isFieldDevice) {
         final r = guarded(context, () => app.device.sell(app.actor!, customerId: cid, lines: ls, payments: payments, empties: emp,
-            notes: notes.text.trim().isEmpty ? null : notes.text.trim()));
+            notes: notes.text.trim().isEmpty ? null : notes.text.trim(), attachments: proof.attachments, lat: proof.lat, lng: proof.lng));
         if (r == null) return;
         await _afterSale(c, invoiceNo: r.invoiceNo, total: r.total, paid: payments.fold(0, (a, p) => a + p.amount));
       } else {
@@ -135,6 +146,7 @@ class _SaleScreenState extends State<SaleScreen> {
             lines: ls, invoiceDiscount: paisa(discount), payments: payments, emptiesCollected: emp,
             notes: notes.text.trim().isEmpty ? null : notes.text.trim()));
         if (id == null) return;
+        if (!proof.isEmpty) guarded(context, () => proof.saveTo(app.core, app.actor!, 'invoice', id));
         final inv = app.db.one('SELECT invoice_no, total FROM invoices WHERE id = ?', [id])!;
         await _afterSale(c, invoiceId: id, invoiceNo: inv['invoice_no'] as String, total: inv['total'] as int,
             paid: payments.fold(0, (a, p) => a + p.amount));
@@ -151,6 +163,7 @@ class _SaleScreenState extends State<SaleScreen> {
       digital.clear();
       discount.clear();
       notes.clear();
+      proof.clear();
       for (final e in empties.values) {
         e.clear();
       }
@@ -322,6 +335,10 @@ class _SaleScreenState extends State<SaleScreen> {
         ],
         const SizedBox(height: 8),
         TextField(controller: notes, decoration: InputDecoration(labelText: context.tr('notes'))),
+        if (!widget.orderMode) ...[
+          const SizedBox(height: 8),
+          ProofSection(proof: proof),
+        ],
         const SizedBox(height: 16),
         if (d != null) _totals(context, d, bal),
         const SizedBox(height: 16),

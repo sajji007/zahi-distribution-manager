@@ -1,10 +1,13 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:zdm_core/zdm_core.dart' hide Row;
 
 import '../i18n.dart';
 import '../state.dart';
 import '../ui/documents.dart';
 import '../ui/widgets.dart';
+import '../ui/proof.dart';
+import 'customer_prices.dart';
 import 'returns.dart';
 import 'sale.dart';
 
@@ -224,6 +227,22 @@ class _CustomerDetailState extends State<CustomerDetail> {
               icon: const Icon(Icons.assignment_return),
               label: Text(context.tr('returns')),
             ),
+          if (c['lat'] != null && c['lng'] != null)
+            OutlinedButton.icon(
+              key: const Key('customer_map'),
+              onPressed: () => launchUrl(Uri.parse('https://www.google.com/maps/search/?api=1&query=${c['lat']},${c['lng']}'),
+                  mode: LaunchMode.externalApplication),
+              icon: const Icon(Icons.map),
+              label: const Text('Map'),
+            ),
+          if (app.can(Perm.productsManage) && !app.isFieldDevice)
+            OutlinedButton.icon(
+              key: const Key('customer_prices'),
+              onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => AppScope(state: app, child: CustomerPricesScreen(customerId: widget.customerId)))),
+              icon: const Icon(Icons.sell),
+              label: const Text('Special rates'),
+            ),
           OutlinedButton.icon(
             onPressed: () => openWhatsApp(context, c['whatsapp'] as String? ?? c['mobile'] as String?,
                 WhatsApp.render('reminder', app.lang, {'customer': c['name'], 'balance': bal, 'business': business})),
@@ -232,6 +251,7 @@ class _CustomerDetailState extends State<CustomerDetail> {
           ),
         ]),
         if (!app.isFieldDevice) ...[
+          ProofList(customerId: widget.customerId),
           const SizedBox(height: 20),
           Text('Statement', style: Theme.of(context).textTheme.titleMedium),
           RowsTable(
@@ -252,6 +272,7 @@ Future<void> receivePayment(BuildContext context, String customerId) async {
   final amount = TextEditingController();
   final ref = TextEditingController();
   var method = 'cash';
+  (double, double)? where;
   final form = GlobalKey<FormState>();
   final c = app.core.customers.get(customerId);
   final before = customerBalance(app, customerId);
@@ -277,6 +298,17 @@ Future<void> receivePayment(BuildContext context, String customerId) async {
               const SizedBox(height: 8),
               TextFormField(controller: ref, decoration: const InputDecoration(labelText: 'Reference / cheque no.')),
             ],
+            if (locationSupported) ...[
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: () async {
+                  final p = await currentLocation(d);
+                  if (p != null) set(() => where = p);
+                },
+                icon: Icon(where == null ? Icons.my_location : Icons.check_circle),
+                label: Text(where == null ? 'Add location' : 'Location added'),
+              ),
+            ],
           ]),
         ),
         actions: [
@@ -287,9 +319,14 @@ Future<void> receivePayment(BuildContext context, String customerId) async {
               if (!form.currentState!.validate()) return;
               final amt = paisa(amount);
               final r = guarded(d, () => app.isFieldDevice
-                  ? app.device.receive(app.actor!, customerId: customerId, amount: amt, method: method, ref: ref.text.trim().isEmpty ? null : ref.text.trim())
-                  : app.core.sales.recordReceipt(app.actor!, customerId: customerId, amount: amt, method: method,
-                      ref: ref.text.trim().isEmpty ? null : ref.text.trim()));
+                  ? app.device.receive(app.actor!, customerId: customerId, amount: amt, method: method,
+                      ref: ref.text.trim().isEmpty ? null : ref.text.trim(), lat: where?.$1, lng: where?.$2)
+                  : app.db.tx(() {
+                      final id = app.core.sales.recordReceipt(app.actor!, customerId: customerId, amount: amt, method: method,
+                          ref: ref.text.trim().isEmpty ? null : ref.text.trim());
+                      app.core.attachments.setLocation('receipt', id, where?.$1, where?.$2);
+                      return id;
+                    }));
               if (r != null) {
                 if (!app.isFieldDevice) app.db.setSetting('last_receipt_id', r);
                 Navigator.pop(d, amt);

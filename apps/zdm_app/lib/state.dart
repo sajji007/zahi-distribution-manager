@@ -105,6 +105,9 @@ class AppState extends ChangeNotifier {
     }
     // License is re-checked every hour (trial end, expiry, clock changes).
     if (DateTime.now().minute == 0) unawaited(refreshLicense());
+    // An office PC is often left open for days: check the daily backup
+    // every hour too, not only at login.
+    if (DateTime.now().minute == 30) unawaited(autoBackupIfDue());
   }
 
   Future<int> startServer() async {

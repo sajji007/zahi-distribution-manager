@@ -6,16 +6,16 @@ Key: **Implemented** = code written. **Tested** = automated tests ran and passed
 |---|---|---|---|---|
 | 1 | Setup wizard, company, modules | Implemented | Implemented | Tested (core + screen) |
 | 2 | Dashboard | Implemented | Implemented | Screen opens (tested); figures come from tested reports |
-| 3 | Products, units, cartons, prices, barcode field | Implemented | Implemented | Tested (core + screen). Customer-specific prices: core only, no screen |
+| 3 | Products, units, cartons, prices, barcode field | Implemented | Implemented | Tested (core + screen). Customer special rates: screen on the customer page, tested |
 | 4 | Customers, credit limits, khata | Implemented | Implemented | Tested |
 | 5 | Suppliers | Implemented | Implemented (in Purchases) | Tested (core) |
-| 6 | Purchases, landed cost, supplier payments | Implemented | Implemented | Tested (core). Purchase orders: core only, no screen |
-| 7 | Inventory: FEFO, transfers, adjustments, damaged/expired, no negative stock | Implemented | Implemented | Tested (core). Stock count: core only, no screen |
-| 8 | Routes, visit days, visit order | Implemented | Implemented (Manage) | Tested (core + screen shows). GPS: **Remaining** |
-| 9 | Orders (draft → delivered/cancelled), reservation, partial delivery | Implemented | Implemented | Tested (core) |
+| 6 | Purchases, landed cost, supplier payments | Implemented | Implemented | Tested (core). Purchase orders: own tab (create, receive, cancel), receive tested on screen |
+| 7 | Inventory: FEFO, transfers, adjustments, damaged/expired, no negative stock | Implemented | Implemented | Tested (core). Stock count screen (start, count, post): tested on screen |
+| 8 | Routes, visit days, visit order | Implemented | Implemented (Manage) | Tested (core + screen shows). GPS point on sale/payment (Android, only when the user taps): sync tested in core; real GPS not tried on a phone |
+| 9 | Orders (draft → delivered/cancelled), reservation, partial delivery | Implemented | Implemented | Tested (core). Undelivered part stays reserved after a partial delivery |
 | 10 | Pre-sales, van sales, counter sales | Implemented | Implemented | Tested (core + counter sale screen) |
 | 11 | Vehicles, loading, unloading | Implemented | Implemented | Tested (core) |
-| 12 | Delivery with signature/photo | Data fields implemented | Capture screen **Remaining** | Untested |
+| 12 | Delivery with signature/photo | Implemented (kept in the database, synced from phone) | Implemented (sale and order delivery) | Signature tested on screen; phone camera photo not tried on a real phone |
 | 13 | Recovery and receipts | Implemented | Implemented | Tested |
 | 14 | Returnable containers | Implemented | Implemented (Water) | Tested |
 | 15 | Mineral water: deposits as liability, packages, dispensers, monthly bills | Implemented | Implemented | Tested (core) |
@@ -36,6 +36,6 @@ Key: **Implemented** = code written. **Tested** = automated tests ran and passed
 | 30 | Offline licensing, trial, device/module limits, clock check | Implemented | Implemented | Tested |
 | 31 | License Generator (Windows, separate) | Implemented | Implemented | Tested; Windows EXE built on GitHub, not yet run |
 | 32 | English/Urdu, RTL, dark theme | Implemented | Implemented | Tested (all screens open in Urdu RTL) |
-| 33 | Keyboard shortcuts, barcode scanning in sale/product search, logo upload | — | — | **Remaining** |
+| 33 | Keyboard shortcuts, barcode scanning in sale/product search, logo upload | Implemented | Implemented | F-key shortcuts, USB-scanner barcode and logo tested; phone camera scan not tried on a real phone |
 | 34 | Future cloud interfaces | Sync and backup are behind interfaces | — | Design only |
 | 35 | Builds: Windows EXE, installer, APK, AAB | Built on GitHub Actions (13 Dec 2026) | — | Built, **not installed on a device yet** (unverified); trial-only and debug-signed until the public key and keystore are added |

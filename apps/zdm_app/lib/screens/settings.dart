@@ -3,6 +3,7 @@ import 'package:zdm_core/zdm_core.dart' hide Row;
 
 import '../i18n.dart';
 import '../state.dart';
+import '../ui/documents.dart' show pickFile;
 import '../ui/widgets.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -63,6 +64,36 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         if (manage) ...[
           _section(context, context.tr('company')),
+          Builder(builder: (context) {
+            final logo = companyLogo(app.db);
+            return ListTile(
+              key: const Key('company_logo'),
+              leading: logo == null ? const Icon(Icons.image_outlined) : Image.memory(logo, width: 48, height: 48, fit: BoxFit.contain),
+              title: const Text('Company logo'),
+              subtitle: Text(logo == null ? 'Printed at the top of invoices and receipts (PNG or JPEG, under 512 KB)' : 'Printed on invoices and receipts'),
+              trailing: Wrap(children: [
+                IconButton(
+                  tooltip: 'Choose logo',
+                  icon: const Icon(Icons.upload_file),
+                  onPressed: () async {
+                    final f = await pickFile(context, extensions: ['png', 'jpg', 'jpeg']);
+                    if (f == null || !context.mounted) return;
+                    guarded(context, () => core.setup.setLogo(app.actor!, f.bytes), success: 'Logo saved');
+                    setState(() {});
+                  },
+                ),
+                if (logo != null)
+                  IconButton(
+                    tooltip: 'Remove logo',
+                    icon: const Icon(Icons.delete_outline),
+                    onPressed: () {
+                      guarded(context, () => core.setup.setLogo(app.actor!, null));
+                      setState(() {});
+                    },
+                  ),
+              ]),
+            );
+          }),
           for (final k in ['business_name', 'owner_name', 'phone', 'whatsapp', 'address', 'city', 'ntn', 'strn', 'invoice_footer', 'receipt_footer'])
             ListTile(
               dense: true,

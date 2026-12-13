@@ -177,6 +177,23 @@ class SetupService {
     ctx.audit(actor, 'settings.change', details: {'key': key, 'old': old, 'new': value});
   }
 
+  /// Saves (or with null removes) the company logo printed on invoices and
+  /// receipts. Kept inside the database so it is in every backup.
+  void setLogo(Actor actor, List<int>? bytes) {
+    actor.require(Perm.settingsManage);
+    ctx.guardWrite();
+    if (bytes == null) {
+      db.setSetting('company_logo', null);
+    } else {
+      final png = bytes.length > 8 && bytes[0] == 0x89 && bytes[1] == 0x50 && bytes[2] == 0x4E && bytes[3] == 0x47;
+      final jpg = bytes.length > 3 && bytes[0] == 0xFF && bytes[1] == 0xD8;
+      require(png || jpg, 'bad_logo', 'Logo must be a PNG or JPEG picture');
+      require(bytes.length <= 512 * 1024, 'logo_too_big', 'Logo must be smaller than 512 KB');
+      db.setSetting('company_logo', base64Encode(bytes));
+    }
+    ctx.audit(actor, 'settings.logo', details: {'bytes': bytes?.length ?? 0});
+  }
+
   Map<String, String?> company() => {
         for (final k in ['business_name', 'owner_name', 'phone', 'whatsapp', 'email', 'address', 'city', 'ntn', 'strn',
           'logo_path', 'business_type', 'language', 'invoice_footer', 'receipt_footer'])

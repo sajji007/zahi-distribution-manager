@@ -40,7 +40,10 @@ void main() {
     c.orders.deliver(w.owner, o, locationId: w.warehouse, delivered: {line: 6});
     expect(c.orders.get(o)['status'], OrderStatus.partiallyDelivered);
     expect(c.stock.onHand(p, w.warehouse), 94);
+    // The 4 still owed stay reserved for this customer.
+    expect(c.stock.available(p, w.warehouse), 90);
     c.orders.deliver(w.owner, o, locationId: w.warehouse);
+    expect(c.stock.available(p, w.warehouse), 90);
     expect(c.orders.get(o)['status'], OrderStatus.delivered);
     expect(c.stock.onHand(p, w.warehouse), 90);
     expect(c.customers.balance(cust), w.rs(800));

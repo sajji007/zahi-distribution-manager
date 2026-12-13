@@ -3,6 +3,7 @@ import 'package:zdm_core/zdm_core.dart' hide Row;
 
 import '../i18n.dart';
 import '../state.dart';
+import '../ui/proof.dart';
 import '../ui/widgets.dart';
 import 'sale.dart';
 
@@ -105,12 +106,35 @@ class _OrdersScreenState extends State<OrdersScreen> {
           if (app.can(Perm.salesCreate) && [OrderStatus.approved, OrderStatus.packed, OrderStatus.loaded, OrderStatus.outForDelivery,
                 OrderStatus.partiallyDelivered].contains(st))
             FilledButton.tonal(
-              onPressed: () {
+              key: const Key('deliver_order'),
+              onPressed: () async {
                 final loc = o['vehicle_id'] != null && [OrderStatus.loaded, OrderStatus.outForDelivery, OrderStatus.partiallyDelivered].contains(st)
                     ? core.vehicles.locationOf(o['vehicle_id'] as String)
                     : core.stock.warehouses().first['id'] as String;
-                final r = guarded(c, () => core.orders.deliver(app.actor!, id, locationId: loc), success: 'Delivered. Invoice made.');
-                if (r != null) Navigator.pop(c);
+                final proof = Proof();
+                final go = await showDialog<bool>(
+                  context: c,
+                  builder: (d) => AlertDialog(
+                    title: Text(context.tr('deliver')),
+                    content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      const Text('Optional: customer signature, photo of the goods, location.'),
+                      const SizedBox(height: 8),
+                      ProofSection(proof: proof),
+                    ]),
+                    actions: [
+                      TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancel')),
+                      FilledButton(key: const Key('confirm_deliver'), onPressed: () => Navigator.pop(d, true), child: Text(context.tr('deliver'))),
+                    ],
+                  ),
+                );
+                if (go != true || !c.mounted) return;
+                final r = guarded(c, () => app.db.tx(() {
+                      final iid = core.orders.deliver(app.actor!, id, locationId: loc);
+                      proof.saveTo(core, app.actor!, 'invoice', iid);
+                      return iid;
+                    }), success: 'Delivered. Invoice made.');
+                proof.dispose();
+                if (r != null && c.mounted) Navigator.pop(c);
               },
               child: Text(context.tr('deliver')),
             ),

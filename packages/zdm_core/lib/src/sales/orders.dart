@@ -176,7 +176,18 @@ class OrderService {
           locationId: locationId, orderId: orderId, deliveryKey: key, lines: ls, payments: payments,
           emptiesCollected: emptiesCollected, signaturePath: signaturePath, photoPath: photoPath,
           creditApprover: creditApprover ?? (o['credit_override_by'] != null ? Actor.system() : null));
-      stock.releaseReservations(orderId, status: 'consumed');
+      // Only what was delivered leaves the reservation; the rest of a
+      // partly delivered order stays reserved.
+      final byProduct = <String, int>{};
+      for (final l in lines(orderId)) {
+        final now = db.intOf('SELECT COALESCE(SUM(base_qty),0) FROM invoice_lines WHERE invoice_id = ? AND order_line_id = ?',
+            [iid, l['id']]);
+        if (now > 0) byProduct[l['product_id'] as String] = (byProduct[l['product_id'] as String] ?? 0) + now;
+      }
+      byProduct.forEach((pid, q) => stock.consumeReservation(orderId, pid, q));
+      if (lines(orderId).every((l) => (l['delivered_base_qty'] as int) >= (l['base_qty'] as int))) {
+        stock.releaseReservations(orderId, status: 'consumed');
+      }
       return iid;
     });
   }

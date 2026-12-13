@@ -1,6 +1,5 @@
 -- Zahi Distribution Manager SQLite schema (generated from packages/zdm_core/lib/src/db/schema.dart)
 -- Migration 1
-
 CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE sequences (name TEXT PRIMARY KEY, next INTEGER NOT NULL);
 
@@ -363,9 +362,19 @@ CREATE TABLE backup_history (
   id TEXT PRIMARY KEY, at TEXT NOT NULL, kind TEXT NOT NULL, path TEXT, size INTEGER, sha256 TEXT,
   status TEXT NOT NULL, message TEXT);
 
--- Migration 2 (phone-side views of vehicle stock and customer balances)
-
+-- Migration 2
 CREATE TABLE m_vehicle_allocation (product_id TEXT PRIMARY KEY, qty INTEGER NOT NULL);
 CREATE TABLE m_applied_events (event_id TEXT PRIMARY KEY);
 CREATE TABLE m_customer_balances (customer_id TEXT PRIMARY KEY, balance INTEGER NOT NULL,
   container_balance INTEGER NOT NULL DEFAULT 0);
+
+-- Migration 3
+CREATE TABLE attachments (
+  id TEXT PRIMARY KEY, entity TEXT NOT NULL, entity_id TEXT NOT NULL, kind TEXT NOT NULL, mime TEXT NOT NULL,
+  data BLOB NOT NULL, created_at TEXT NOT NULL, created_by TEXT);
+CREATE INDEX ix_attachments_entity ON attachments(entity, entity_id);
+ALTER TABLE invoices ADD COLUMN lat REAL;
+ALTER TABLE invoices ADD COLUMN lng REAL;
+ALTER TABLE receipts ADD COLUMN lat REAL;
+ALTER TABLE receipts ADD COLUMN lng REAL;
+

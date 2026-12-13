@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zdm_core/zdm_core.dart' hide Row;
 
@@ -39,6 +40,20 @@ class Shell extends StatefulWidget {
   @override
   State<Shell> createState() => _ShellState();
 }
+
+/// Windows keyboard shortcuts: F1 dashboard, F2 new sale, F3 customers,
+/// F4 products, F5 stock, F6 orders, F7 reports, F8 sync, F9 backup.
+const shellShortcuts = <String, LogicalKeyboardKey>{
+  'dashboard': LogicalKeyboardKey.f1,
+  'new_sale': LogicalKeyboardKey.f2,
+  'customers': LogicalKeyboardKey.f3,
+  'products': LogicalKeyboardKey.f4,
+  'stock': LogicalKeyboardKey.f5,
+  'orders': LogicalKeyboardKey.f6,
+  'reports': LogicalKeyboardKey.f7,
+  'sync': LogicalKeyboardKey.f8,
+  'backup': LogicalKeyboardKey.f9,
+};
 
 class _ShellState extends State<Shell> {
   int index = 0;
@@ -99,6 +114,9 @@ class _ShellState extends State<Shell> {
           key: Key('nav_${dests[i].key}'),
           leading: Icon(dests[i].icon),
           title: Text(context.tr(dests[i].key)),
+          trailing: wide && shellShortcuts[dests[i].key] != null
+              ? Text(shellShortcuts[dests[i].key]!.keyLabel, style: Theme.of(context).textTheme.labelSmall)
+              : null,
           selected: i == index,
           onTap: () {
             setState(() => index = i);
@@ -114,7 +132,17 @@ class _ShellState extends State<Shell> {
       Expanded(child: page),
     ]);
     if (wide) {
-      return Scaffold(body: Row(children: [SizedBox(width: 250, child: Material(elevation: 1, child: menu)), Expanded(child: body)]));
+      return CallbackShortcuts(
+        bindings: {
+          for (var i = 0; i < dests.length; i++)
+            if (shellShortcuts[dests[i].key] != null) SingleActivator(shellShortcuts[dests[i].key]!): () => setState(() => index = i),
+          const SingleActivator(LogicalKeyboardKey.keyL, control: true, shift: true): app.logout,
+        },
+        child: Focus(
+          autofocus: true,
+          child: Scaffold(body: Row(children: [SizedBox(width: 250, child: Material(elevation: 1, child: menu)), Expanded(child: body)])),
+        ),
+      );
     }
     return Scaffold(
       key: _scaffold,

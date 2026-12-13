@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import '../context.dart';
 import '../db/database.dart';
@@ -25,6 +26,17 @@ class PrintKV {
 /// Paper-independent printed document. The PDF renderer (A4, 80mm, 58mm)
 /// and the plain-text thermal renderer both draw from this, so every
 /// format shows the same figures.
+/// The logo saved in Settings, or null.
+Uint8List? companyLogo(ZdmDatabase db) {
+  final b = db.setting('company_logo');
+  if (b == null || b.isEmpty) return null;
+  try {
+    return base64Decode(b);
+  } catch (_) {
+    return null;
+  }
+}
+
 class PrintDoc {
   final String lang; // en or ur
   final String businessName;
@@ -35,8 +47,11 @@ class PrintDoc {
   final List<PrintLine> lines;
   final List<PrintKV> totals;
   final List<String> footer;
+  /// Company logo (PNG or JPEG) shown at the top of printed pages.
+  final Uint8List? logo;
   const PrintDoc({required this.lang, required this.businessName, required this.businessLines, required this.title,
-      required this.meta, this.columns = const [], this.lines = const [], this.totals = const [], this.footer = const []});
+      required this.meta, this.columns = const [], this.lines = const [], this.totals = const [], this.footer = const [],
+      this.logo});
   bool get rtl => lang == 'ur';
 }
 
@@ -154,6 +169,7 @@ class PrintService {
       lang: lang,
       businessName: bn,
       businessLines: bl,
+      logo: companyLogo(db),
       title: _l(cash ? 'cash_memo' : 'invoice', lang),
       meta: [
         PrintKV(_l('no', lang), inv['invoice_no'] as String),
@@ -188,6 +204,7 @@ class PrintService {
       lang: lang,
       businessName: bn,
       businessLines: bl,
+      logo: companyLogo(db),
       title: _l('receipt', lang),
       meta: [
         PrintKV(_l('no', lang), r['receipt_no'] as String),
@@ -223,6 +240,7 @@ class PrintService {
       lang: lang,
       businessName: bn,
       businessLines: bl,
+      logo: companyLogo(db),
       title: _l('closing', lang),
       meta: [
         PrintKV(_l('vehicle', lang), '${c['vehicle_no']}'),

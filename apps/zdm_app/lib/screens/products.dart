@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:zdm_core/zdm_core.dart' hide Row;
 
@@ -13,6 +15,7 @@ class ProductsScreen extends StatefulWidget {
 
 class _ProductsScreenState extends State<ProductsScreen> {
   String q = '';
+  final search = TextEditingController();
 
   @override
   Widget build(BuildContext context) {
@@ -35,7 +38,23 @@ class _ProductsScreenState extends State<ProductsScreen> {
       body: Column(children: [
         Padding(
           padding: const EdgeInsets.all(12),
-          child: TextField(decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: context.tr('search')), onChanged: (v) => setState(() => q = v)),
+          child: TextField(
+            controller: search,
+            decoration: InputDecoration(
+              prefixIcon: const Icon(Icons.search),
+              hintText: context.tr('search'),
+              suffixIcon: Platform.isAndroid
+                  ? IconButton(
+                      tooltip: context.tr('barcode'),
+                      icon: const Icon(Icons.qr_code_scanner),
+                      onPressed: () async {
+                        final code = await scanBarcode(context);
+                        if (code != null) setState(() => q = search.text = code);
+                      })
+                  : null,
+            ),
+            onChanged: (v) => setState(() => q = v),
+          ),
         ),
         Expanded(
           child: rows.isEmpty

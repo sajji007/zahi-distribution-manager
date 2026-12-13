@@ -1,4 +1,7 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:zdm_core/zdm_core.dart' hide Row;
 
 import '../i18n.dart';
@@ -103,8 +106,10 @@ class IntField extends StatelessWidget {
 }
 
 /// Searchable list in a dialog, for choosing a customer, product, etc.
+/// With [scan], a barcode typed by a USB scanner (it types and presses
+/// Enter) or read with the phone camera picks the matching row at once.
 Future<DbRow?> pickRow(BuildContext context, String title, List<DbRow> rows, String Function(DbRow) label,
-    {String Function(DbRow)? subtitle}) {
+    {String Function(DbRow)? subtitle, DbRow? Function(String code)? scan}) {
   return showDialog<DbRow>(
     context: context,
     builder: (c) {
@@ -112,15 +117,42 @@ Future<DbRow?> pickRow(BuildContext context, String title, List<DbRow> rows, Str
       return StatefulBuilder(builder: (c, set) {
         final shown = rows.where((r) => '${label(r)} ${subtitle?.call(r) ?? ''}'.toLowerCase().contains(q.toLowerCase())).take(200).toList();
         return AlertDialog(
-          title: Text(title),
+          title: Row(children: [
+            Expanded(child: Text(title)),
+            if (scan != null && Platform.isAndroid)
+              IconButton(
+                key: const Key('scan_barcode'),
+                tooltip: context.tr('barcode'),
+                icon: const Icon(Icons.qr_code_scanner),
+                onPressed: () async {
+                  final code = await scanBarcode(c);
+                  if (code == null || !c.mounted) return;
+                  final hit = scan(code);
+                  if (hit != null) {
+                    Navigator.pop(c, hit);
+                  } else {
+                    toast(c, 'No product with barcode $code', error: true);
+                  }
+                },
+              ),
+          ]),
           content: SizedBox(
             width: 480,
             height: 460,
             child: Column(children: [
               TextField(
+                  key: const Key('pick_search'),
                   autofocus: true,
                   decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: context.tr('search')),
-                  onChanged: (v) => set(() => q = v)),
+                  onChanged: (v) => set(() => q = v),
+                  onSubmitted: (v) {
+                    final hit = scan == null || v.trim().isEmpty ? null : scan(v.trim());
+                    if (hit != null) {
+                      Navigator.pop(c, hit);
+                    } else if (shown.length == 1) {
+                      Navigator.pop(c, shown.first);
+                    }
+                  }),
               const SizedBox(height: 8),
               Expanded(
                 child: shown.isEmpty
@@ -234,3 +266,34 @@ class ShellMenu extends InheritedWidget {
   @override
   bool updateShouldNotify(ShellMenu old) => false;
 }
+
+/// Opens the phone camera and returns the first barcode it reads.
+Future<String?> scanBarcode(BuildContext context) => showDialog<String>(
+      context: context,
+      builder: (d) {
+        var done = false;
+        return AlertDialog(
+          title: const Text('Scan barcode'),
+          content: SizedBox(
+            width: 320,
+            height: 320,
+            child: MobileScanner(onDetect: (cap) {
+              final v = cap.barcodes.firstOrNull?.rawValue;
+              if (v != null && !done) {
+                done = true;
+                Navigator.pop(d, v);
+              }
+            }),
+          ),
+          actions: [TextButton(onPressed: () => Navigator.pop(d), child: Text(context.tr('cancel')))],
+        );
+      },
+    );
+
+/// Barcode lookup for [pickRow]: the product row, with the unit the code
+/// belongs to (e.g. the carton barcode picks the carton) under `scan_unit_id`.
+DbRow? Function(String) productScan(ZdmCore core) => (code) {
+      final hit = core.products.byBarcode(code);
+      if (hit == null || hit.product['active'] != 1) return null;
+      return {...hit.product, 'scan_unit_id': hit.unit['id']};
+    };

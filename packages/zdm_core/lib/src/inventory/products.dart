@@ -199,9 +199,9 @@ class ProductService {
 
   /// Price of one [unitId] for [customerId]. Order: customer-specific price,
   /// explicit unit price (retail tier only), tier price per base unit × factor.
-  int priceFor(String productId, String unitId, {String? customerId}) {
+  int priceFor(String productId, String unitId, {String? customerId, bool special = true}) {
     final u = unit(unitId);
-    if (customerId != null) {
+    if (customerId != null && special) {
       final cp = db.one('SELECT price FROM customer_prices WHERE customer_id = ? AND product_id = ? AND unit_id = ?',
           [customerId, productId, unitId]);
       if (cp != null) return cp['price'] as int;
@@ -230,6 +230,19 @@ class ProductService {
         [customerId, productId, unitId, price]);
     ctx.audit(actor, 'price.customer', entity: 'customer', entityId: customerId,
         details: {'product': productId, 'unit': unitId, 'price': price});
+  }
+
+  /// Customer-specific prices with product and unit names, for the price list screen.
+  List<Row> customerPrices(String customerId) => db.query(
+      'SELECT cp.*, p.name AS product, u.name AS unit FROM customer_prices cp JOIN products p ON p.id = cp.product_id '
+      'JOIN product_units u ON u.id = cp.unit_id WHERE cp.customer_id = ? ORDER BY p.name, u.factor', [customerId]);
+
+  void removeCustomerPrice(Actor actor, String customerId, String productId, String unitId) {
+    actor.require(Perm.productsManage);
+    ctx.guardWrite();
+    db.exec('DELETE FROM customer_prices WHERE customer_id = ? AND product_id = ? AND unit_id = ?', [customerId, productId, unitId]);
+    ctx.audit(actor, 'price.customer_removed', entity: 'customer', entityId: customerId,
+        details: {'product': productId, 'unit': unitId});
   }
 
   void setSupplierPrice(Actor actor, String supplierId, String productId, String unitId, int price) {

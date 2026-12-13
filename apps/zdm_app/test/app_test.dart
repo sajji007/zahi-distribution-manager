@@ -1,10 +1,12 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zdm_app/app.dart';
 import 'package:zdm_app/screens/backup.dart';
+import 'package:zdm_app/screens/customer_prices.dart';
 import 'package:zdm_app/screens/customers.dart';
 import 'package:zdm_app/screens/dashboard.dart';
 import 'package:zdm_app/screens/expenses.dart';
@@ -18,7 +20,9 @@ import 'package:zdm_app/screens/returns.dart';
 import 'package:zdm_app/screens/reports.dart';
 import 'package:zdm_app/screens/sale.dart';
 import 'package:zdm_app/screens/settings.dart';
+import 'package:zdm_app/screens/shell.dart';
 import 'package:zdm_app/screens/stock.dart';
+import 'package:zdm_app/screens/stock_count.dart';
 import 'package:zdm_app/screens/sync.dart';
 import 'package:zdm_app/screens/vehicles.dart';
 import 'package:zdm_app/screens/water.dart';
@@ -316,5 +320,135 @@ void main() {
     expect(core.stock.onHand(pid, wh), 90); // damaged packs do not go back to sellable stock
     expect(core.stock.onHand(pid, core.stock.systemLocation('damaged')), 3);
     expect(customerBalance(s, cid), Money.fromRupees(350));
+  });
+
+  testWidgets('purchase order is received from its tab, stock count posts the shortage, special rate is used on sale', (tester) async {
+    await big(tester);
+    final s = await newState(tester, setUp: true);
+    final actor = s.login('owner', 'secret123');
+    final core = s.core;
+    final pid = core.products.create(actor, ProductInput(name: 'Juice Box', sku: 'JB', baseUnit: 'Piece',
+        purchasePrice: Money.fromRupees(30), retailPrice: Money.fromRupees(50), wholesalePrice: Money.fromRupees(50), distributorPrice: Money.fromRupees(50)));
+    final unit = s.db.query('SELECT id FROM product_units WHERE product_id = ? AND is_base = 1', [pid]).single['id'] as String;
+    final wh = s.db.query('SELECT id FROM locations WHERE type = ?', ['warehouse']).first['id'] as String;
+    final sup = core.suppliers.create(actor, name: 'Fresh Foods');
+    final po = core.purchases.createPO(actor, supplierId: sup,
+        lines: [PurchaseLineInput(productId: pid, unitId: unit, qty: 100, price: Money.fromRupees(30))]);
+
+    // Receive the order from the Purchase orders tab.
+    await tester.pumpWidget(host(s, const PurchasesScreen()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Purchase orders'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Fresh Foods'), findsOneWidget);
+    await tester.tap(find.text('Receive'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('supplier_invoice')), 'FF-991');
+    await tester.ensureVisible(find.byKey(const Key('save_purchase')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('save_purchase')));
+    await tester.pumpAndSettle();
+    expect(core.stock.onHand(pid, wh), 100);
+    expect(s.db.one('SELECT status FROM purchase_orders WHERE id = ?', [po])!['status'], 'received');
+
+    // Stock count: 97 on the shelf, 100 in the books.
+    await tester.pumpWidget(host(s, StockCountScreen(locationId: wh)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('start_count')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(Key('count_$pid')), '97');
+    await tester.pumpAndSettle();
+    expect(find.textContaining('difference -3'), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const Key('post_count')));
+    await tester.tap(find.byKey(const Key('post_count')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Yes').last);
+    await tester.pumpAndSettle();
+    expect(core.stock.onHand(pid, wh), 97);
+    expect(s.db.one("SELECT status FROM stock_counts")!['status'], 'posted');
+
+    // Special rate Rs 45 for this customer.
+    final cid = core.customers.create(actor, CustomerInput(name: 'Bilal Store'));
+    await tester.pumpWidget(host(s, CustomerPricesScreen(customerId: cid)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('add_customer_price')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Juice Box').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('customer_price_amount')), '45');
+    await tester.tap(find.byKey(const Key('save_customer_price')));
+    await tester.pumpAndSettle();
+    expect(find.text(Money.format(Money.fromRupees(45))), findsOneWidget);
+    expect(core.products.priceFor(pid, unit, customerId: cid), Money.fromRupees(45));
+    final inv = core.sales.createInvoice(actor, customerId: cid, kind: 'counter', locationId: wh,
+        lines: [SaleLineInput(productId: pid, unitId: unit, qty: 2)]);
+    expect(core.sales.invoice(inv)['total'], Money.fromRupees(90));
+  });
+
+  testWidgets('barcode typed by a scanner adds its unit, and the signature is saved with the sale', (tester) async {
+    await big(tester);
+    final s = await newState(tester, setUp: true);
+    final actor = s.login('owner', 'secret123');
+    final core = s.core;
+    final pid = core.products.create(actor, ProductInput(name: 'Juice Box', sku: 'JB', baseUnit: 'Piece', barcode: '8964000111',
+        purchasePrice: Money.fromRupees(30), retailPrice: Money.fromRupees(50), wholesalePrice: Money.fromRupees(50), distributorPrice: Money.fromRupees(50),
+        units: [const UnitDef('Carton', 24, barcode: '8964000999')]));
+    final wh = s.db.query('SELECT id FROM locations WHERE type = ?', ['warehouse']).first['id'] as String;
+    core.stock.openingStock(actor, productId: pid, locationId: wh, baseQty: 240, unitCost: Money.fromRupees(30));
+    final cid = core.customers.create(actor, CustomerInput(name: 'Bilal Store'));
+
+    await tester.pumpWidget(host(s, SaleScreen(customerId: cid)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('add_line')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('pick_search')), '8964000111');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(find.text('Piece (1)'), findsOneWidget); // the piece barcode picked the piece, not the carton
+
+    await tester.ensureVisible(find.byKey(const Key('proof_signature')));
+    await tester.tap(find.byKey(const Key('proof_signature')));
+    await tester.pumpAndSettle();
+    final pad = tester.getCenter(find.byKey(const Key('signature_pad')));
+    await tester.dragFrom(pad - const Offset(100, 0), const Offset(200, 30));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('signature_done')));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
+    await tester.pumpAndSettle();
+    expect(find.text('Signed'), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const Key('save_sale')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('save_sale')));
+    await tester.pumpAndSettle();
+
+    final inv = s.db.query('SELECT * FROM invoices').single;
+    expect(core.stock.onHand(pid, wh), 239);
+    final att = core.attachments.list('invoice', inv['id'] as String).single;
+    expect(att['kind'], 'signature');
+    final png = core.attachments.data(att['id'] as String)!;
+    expect(png.sublist(1, 4), [80, 78, 71]); // "PNG"
+  });
+
+  testWidgets('company logo prints on documents, and F3 opens customers on Windows', (tester) async {
+    await big(tester);
+    final s = await newState(tester, setUp: true);
+    final actor = s.login('owner', 'secret123');
+    final logo = File('android/app/src/main/res/mipmap-mdpi/ic_launcher.png').readAsBytesSync();
+    expect(() => s.core.setup.setLogo(actor, [1, 2, 3, 4, 5, 6, 7, 8, 9]), throwsA(isA<ValidationError>()));
+    s.core.setup.setLogo(actor, logo);
+    expect(companyLogo(s.db), logo);
+    await tester.pumpWidget(host(s, const SettingsScreen()));
+    await tester.pumpAndSettle();
+    expect(find.text('Company logo'), findsOneWidget);
+    expect(find.text('Printed on invoices and receipts'), findsOneWidget);
+
+    await tester.pumpWidget(host(s, const Shell()));
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.f3);
+    await tester.pumpAndSettle();
+    expect(find.byType(CustomersScreen), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.f4);
+    await tester.pumpAndSettle();
+    expect(find.byType(ProductsScreen), findsOneWidget);
   });
 }

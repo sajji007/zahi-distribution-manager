@@ -13,7 +13,8 @@ class QtyLine {
   int price; // per unit, paisa (purchases only)
   String? batchNo;
   String? expiry;
-  QtyLine(this.product, this.unit, {this.qty = 1, this.price = 0});
+  String? poLineId; // when receiving against a purchase order
+  QtyLine(this.product, this.unit, {this.qty = 1, this.price = 0, this.poLineId});
   String get productId => product['id'] as String;
   String get unitId => unit['id'] as String;
   int get baseQty => qty * (unit['factor'] as int);
@@ -41,10 +42,11 @@ class _LinesEditorState extends State<LinesEditor> {
   Future<void> _add() async {
     final app = AppScope.read(context);
     final p = await pickRow(context, context.tr('product'), app.core.products.all(activeOnly: true), (r) => r['name'] as String,
-        subtitle: (r) => '${r['sku']}');
+        subtitle: (r) => '${r['sku']}', scan: productScan(app.core));
     if (p == null) return;
     final units = app.core.products.units(p['id'] as String);
-    final unit = units.reduce((a, b) => (b['factor'] as int) > (a['factor'] as int) ? b : a);
+    final unit = units.where((u) => u['id'] == p['scan_unit_id']).firstOrNull ??
+        units.reduce((a, b) => (b['factor'] as int) > (a['factor'] as int) ? b : a);
     final price = widget.withPrice ? (unit['purchase_price'] as int?) ?? (p['purchase_price'] as int) * (unit['factor'] as int) : 0;
     widget.lines.add(QtyLine(p, unit, price: price));
     _changed();

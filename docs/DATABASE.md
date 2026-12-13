@@ -18,4 +18,5 @@ The full SQL is in [schema.sql](schema.sql). The source of truth is `packages/zd
 - On open, each missing migration runs inside a transaction, then `user_version` goes up by one. If one fails, nothing from it is kept.
 - A database made by a newer version of ZDM (higher `user_version`) is refused, so an old program can never damage newer data.
 - Rule for future versions: only **add** migrations at the end; never change one that has shipped.
+- Migration 1: the full business schema. Migration 2: phone cache tables. Migration 3: `attachments` (signature and photo kept as BLOBs, so they are in every backup) and `lat`/`lng` on invoices and receipts.
 - Tested: reopening keeps all data; a database from a newer version is refused.
