@@ -20,6 +20,7 @@ Future<void> loadFonts() async {
 
   await load('Poppins', [for (final w in ['Regular', 'Medium', 'SemiBold', 'Bold', 'ExtraBold']) 'assets/fonts/Poppins-$w.ttf']);
   await load('NotoSans', ['../zdm_app/assets/fonts/NotoSans.ttf']);
+  await load('Consolas', ['/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf']);
   await load('MaterialIcons', ['/opt/sdk/flutter/bin/cache/artifacts/material_fonts/MaterialIcons-Regular.otf']);
 }
 
@@ -65,6 +66,8 @@ void main() {
       }
     });
     await tester.pump(const Duration(seconds: 5));
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pumpAndSettle();
     await expectLater(find.byType(GeneratorApp), matchesGoldenFile('out/issue.png'));
     await tester.tap(find.byKey(const Key('tab_1')));
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
