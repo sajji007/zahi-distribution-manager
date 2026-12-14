@@ -4,12 +4,21 @@ All numbers below come from real test runs in the build environment on 13 Decemb
 
 | Package / app | Command | Result |
 |---|---|---|
-| `packages/zdm_core` | `dart test` | **44 passed**, 0 failed |
+| `packages/zdm_core` | `dart test` | **45 passed**, 0 failed |
 | `packages/zdm_license` | `dart test` | **8 passed**, 0 failed |
 | `packages/zdm_print` | `flutter test` | **7 passed**, 0 failed |
-| `apps/zdm_app` | `flutter analyze` / `flutter test` | no errors or warnings / **10 passed**, 0 failed |
+| `apps/zdm_app` | `flutter analyze` / `flutter test` | no errors or warnings / **11 passed**, 0 failed |
 | `apps/zahi_license_generator` | `flutter analyze` / `flutter test` | no issues / **3 passed**, 0 failed |
-| **Total** | | **72 passed, 0 failed** |
+| **Total** | | **74 passed, 0 failed** |
+
+Numbers above are for version 1.1.0 (14 December 2026). The new app test opens every menu screen with the real theme and fonts at a PC size (1400×900) and a phone size (400×860), in English and Urdu.
+
+## GitHub Actions run, version 1.1.0 new interface (14 December 2026)
+Run 49218437567 (https://github.com/sajji007/zahi-distribution-manager/actions/runs/49218437567), commit 6b0d88b:
+- **test** job: all 74 tests passed.
+- **android** job: APK and AAB built (artifact `zdm-android-UNVERIFIED`, 121.7 MB zipped), debug-signed.
+- **windows** job: app EXE, installer `ZDM-Setup-1.1.0.exe`, portable zip (artifact `zdm-windows-UNVERIFIED`, 34.5 MB) and License Generator (artifact `zahitech-license-generator-INTERNAL`, 12.1 MB).
+- Still no license public key (trial only) and not installed on any device: UNVERIFIED.
 
 ## GitHub Actions run, update build (13 December 2026)
 Run 49070163111 (https://github.com/sajji007/zahi-distribution-manager/actions/runs/49070163111), commit 33186d4:
