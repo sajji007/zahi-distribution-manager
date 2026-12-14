@@ -4,6 +4,7 @@ import 'package:zdm_core/zdm_core.dart' hide Row;
 
 import '../i18n.dart';
 import '../state.dart';
+import '../ui/zui.dart';
 import '../ui/documents.dart';
 import '../ui/widgets.dart';
 import '../ui/proof.dart';
@@ -21,48 +22,110 @@ class CustomersScreen extends StatefulWidget {
 
 class _CustomersScreenState extends State<CustomersScreen> {
   String q = '';
+  String filter = 'all'; // all | due | clear
+
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
-    final rows = app.core.customers.listFor(app.actor!, q: q);
+    final all = app.core.customers.listFor(app.actor!, q: q);
+    final bals = {for (final r in all) r['id'] as String: customerBalance(app, r['id'] as String)};
+    final rows = all.where((r) {
+      final b = bals[r['id']]!;
+      return filter == 'all' || (filter == 'due' ? b > 0 : b <= 0);
+    }).toList();
+    final due = bals.values.where((b) => b > 0);
+    final wide = MediaQuery.sizeOf(context).width >= 900;
+    Future<void> add() async {
+      if (await showCustomerForm(context)) setState(() {});
+    }
+
+    final canAdd = app.can(Perm.customersManage);
     return PageFrame(
       title: context.tr('customers'),
-      fab: app.can(Perm.customersManage)
+      actions: [
+        if (canAdd && wide)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 10),
+            child: GradientButton(
+                key: const Key('add_customer'), label: '${context.tr('add')} ${context.tr('customer')}', icon: Icons.person_add_alt_1_rounded,
+                expand: false, height: 44, onPressed: add),
+          ),
+      ],
+      fab: canAdd && !wide
           ? FloatingActionButton.extended(
-              key: const Key('add_customer'),
-              onPressed: () async {
-                if (await showCustomerForm(context)) setState(() {});
-              },
-              icon: const Icon(Icons.person_add),
-              label: Text(context.tr('add')))
+              key: const Key('add_customer'), onPressed: add, icon: const Icon(Icons.person_add_alt_1_rounded), label: Text(context.tr('add')))
           : null,
-      body: Column(children: [
-        Padding(
-          padding: const EdgeInsets.all(12),
-          child: TextField(decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: context.tr('search')), onChanged: (v) => setState(() => q = v)),
+      body: ListView(padding: EdgeInsets.fromLTRB(wide ? 20 : 16, 4, wide ? 20 : 16, 90), children: [
+        HeroBanner(
+          label: '${context.tr('receivables')} • ${context.tr('udhaar')}',
+          value: rs(due.fold<int>(0, (a, b) => a + b)),
+          minis: [
+            (context.tr('customers'), '${all.length}'),
+            (context.tr('udhaar'), '${due.length}'),
+          ],
         ),
-        Expanded(
-          child: rows.isEmpty
-              ? Center(child: Text(context.tr('no_data')))
-              : ListView.separated(
-                  itemCount: rows.length,
-                  separatorBuilder: (_, _) => const Divider(height: 1),
-                  itemBuilder: (c, i) {
-                    final r = rows[i];
-                    final bal = customerBalance(app, r['id'] as String);
-                    return ListTile(
-                      leading: CircleAvatar(child: Text((r['name'] as String).characters.first.toUpperCase())),
-                      title: Text(r['name'] as String),
-                      subtitle: Text([r['code'], r['shop_name'], r['mobile']].where((e) => e != null && '$e'.isNotEmpty).join(' • ')),
-                      trailing: Text(rs(bal), style: TextStyle(color: bal > 0 ? Colors.red.shade700 : null, fontWeight: FontWeight.bold)),
-                      onTap: () async {
-                        await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => CustomerDetail(customerId: r['id'] as String)));
-                        setState(() {});
-                      },
-                    );
+        const SizedBox(height: 14),
+        TextField(
+          decoration: InputDecoration(prefixIcon: const Icon(Icons.search_rounded), hintText: context.tr('search')),
+          onChanged: (v) => setState(() => q = v),
+        ),
+        const SizedBox(height: 12),
+        Wrap(spacing: 8, children: [
+          ZPill(context.tr('all'), selected: filter == 'all', onTap: () => setState(() => filter = 'all')),
+          ZPill(context.tr('udhaar'), selected: filter == 'due', onTap: () => setState(() => filter = 'due')),
+          ZPill('Clear', selected: filter == 'clear', onTap: () => setState(() => filter = 'clear')),
+        ]),
+        const SizedBox(height: 12),
+        if (rows.isEmpty) EmptyState(context.tr('no_data'), icon: Icons.people_outline_rounded),
+        LayoutBuilder(builder: (context, c) {
+          final cols = c.maxWidth >= 1100 ? 3 : c.maxWidth >= 700 ? 2 : 1;
+          final w = (c.maxWidth - (cols - 1) * 12) / cols;
+          return Wrap(spacing: 12, runSpacing: 10, children: [
+            for (final r in rows)
+              SizedBox(
+                width: w,
+                child: _CustomerCard(
+                  r: r,
+                  balance: bals[r['id']]!,
+                  onTap: () async {
+                    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => CustomerDetail(customerId: r['id'] as String)));
+                    setState(() {});
                   },
                 ),
+              ),
+          ]);
+        }),
+      ]),
+    );
+  }
+}
+
+class _CustomerCard extends StatelessWidget {
+  final DbRow r;
+  final int balance;
+  final VoidCallback onTap;
+  const _CustomerCard({required this.r, required this.balance, required this.onTap});
+  @override
+  Widget build(BuildContext context) {
+    final sub = [r['code'], r['shop_name'], r['mobile']].where((e) => e != null && '$e'.isNotEmpty).join(' • ');
+    return ZCard(
+      padding: const EdgeInsets.all(12),
+      onTap: onTap,
+      child: Row(children: [
+        LetterAvatar(r['name'] as String, size: 48),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(r['name'] as String, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+            Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Z.sub(context), fontSize: 12.5)),
+          ]),
         ),
+        const SizedBox(width: 8),
+        Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          Text(rs(balance), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: balance > 0 ? Z.o2 : Z.accent(context))),
+          const SizedBox(height: 3),
+          StatusBadge(balance > 0 ? context.tr('udhaar') : balance < 0 ? 'Advance' : 'Clear', color: balance > 0 ? Z.o2 : Z.g2),
+        ]),
       ]),
     );
   }
@@ -82,7 +145,7 @@ Future<bool> showCustomerForm(BuildContext context) async {
   final ok = await showDialog<bool>(
     context: context,
     builder: (c) => StatefulBuilder(
-      builder: (c, set) => AlertDialog(
+      builder: (c, set) => ZDialog(
         title: Text('${context.tr('add')} ${context.tr('customer')}'),
         content: SizedBox(
           width: 480,
@@ -92,17 +155,17 @@ Future<bool> showCustomerForm(BuildContext context) async {
               child: Column(children: [
                 TextFormField(key: const Key('c_name'), controller: name, decoration: InputDecoration(labelText: context.tr('name')),
                     validator: (v) => (v ?? '').trim().isEmpty ? context.tr('name') : null),
-                const SizedBox(height: 8),
+                const SizedBox(height: 12),
                 TextFormField(controller: shop, decoration: const InputDecoration(labelText: 'Shop name')),
-                const SizedBox(height: 8),
+                const SizedBox(height: 12),
                 TextFormField(key: const Key('c_mobile'), controller: mobile, keyboardType: TextInputType.phone, decoration: InputDecoration(labelText: context.tr('mobile')),
                     validator: (v) => (v ?? '').trim().isEmpty || WhatsApp.normalize(v) != null ? null : 'Example: 03001234567'),
-                const SizedBox(height: 8),
+                const SizedBox(height: 12),
                 TextFormField(controller: address, decoration: InputDecoration(labelText: context.tr('address'))),
-                const SizedBox(height: 8),
+                const SizedBox(height: 12),
                 MoneyField(controller: limit, label: '${context.tr('credit_limit')} (0 = none)'),
                 if (!app.isFieldDevice) ...[
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 12),
                   MoneyField(key: const Key('c_opening'), controller: opening, label: context.tr('opening_balance')),
                   if (salesmen.isNotEmpty)
                     DropdownButtonFormField<String?>(
@@ -120,7 +183,7 @@ Future<bool> showCustomerForm(BuildContext context) async {
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(context.tr('cancel'))),
+          OutlinedButton(onPressed: () => Navigator.pop(c, false), child: Text(context.tr('cancel'))),
           FilledButton(
             key: const Key('c_save'),
             onPressed: () async {
@@ -145,6 +208,7 @@ Future<bool> showCustomerForm(BuildContext context) async {
                   return;
                 }
                 if (!c.mounted || !await confirm(c, '${e.message}\n\nSave anyway?')) return;
+                if (!c.mounted) return;
                 r = guarded(c, () => app.isFieldDevice
                     ? app.device.addCustomer(app.actor!, input, allowDuplicate: true)
                     : app.core.customers.create(app.actor!, input, openingBalance: paisa(opening), allowDuplicate: true));
@@ -187,73 +251,86 @@ class _CustomerDetailState extends State<CustomerDetail> {
             "SELECT t.name, SUM(b.qty) AS qty FROM container_balances b JOIN container_types t ON t.id = b.container_type_id "
             "WHERE b.holder_type = 'customer' AND b.holder_id = ? GROUP BY t.id HAVING SUM(b.qty) <> 0", [widget.customerId]);
     final business = core.db.setting('business_name') ?? '';
-    return Scaffold(
-      appBar: AppBar(title: Text(c['name'] as String)),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          StatCard(label: context.tr('balance'), value: rs(bal), icon: Icons.account_balance_wallet, color: bal > 0 ? Colors.red : Colors.green),
-          StatCard(label: context.tr('credit_limit'), value: (c['credit_limit'] as int) == 0 ? '-' : rs(c['credit_limit']), icon: Icons.speed),
-          if (containers != null && containers != 0) StatCard(label: 'Bottles', value: '$containers', icon: Icons.water_drop),
-          for (final h in held) StatCard(label: h['name'] as String, value: '${h['qty']}', icon: Icons.water_drop),
-        ]),
-        const SizedBox(height: 8),
-        Text([c['code'], c['mobile'], c['address']].where((e) => e != null && '$e'.isNotEmpty).join(' • ')),
-        const SizedBox(height: 16),
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          if (app.can(Perm.salesCreate))
-            FilledButton.icon(
-              onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => SaleScreen(customerId: widget.customerId))),
-              icon: const Icon(Icons.point_of_sale),
-              label: Text(context.tr('new_sale')),
+    final info = [c['code'], c['mobile'], c['address']].where((e) => e != null && '$e'.isNotEmpty).join(' • ');
+    final actions = <(String, IconData, int, String, VoidCallback)>[
+      if (app.can(Perm.salesCreate))
+        ('sale_for_customer', Icons.add_shopping_cart_rounded, 2, context.tr('new_sale'),
+            () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => SaleScreen(customerId: widget.customerId)))),
+      if (app.can(Perm.recoveryCreate))
+        ('receive_payment', Icons.payments_rounded, 0, context.tr('recovery'), () async {
+          await receivePayment(context, widget.customerId);
+          setState(() {});
+        }),
+      if (app.can(Perm.salesReturn))
+        ('sales_return', Icons.assignment_return_rounded, 6, context.tr('returns'), () async {
+          await Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) => AppScope(state: app, child: SalesReturnScreen(customerId: widget.customerId))));
+          setState(() {});
+        }),
+      ('customer_whatsapp', Icons.chat_rounded, 5, context.tr('whatsapp'),
+          () => openWhatsApp(context, c['whatsapp'] as String? ?? c['mobile'] as String?,
+              WhatsApp.render('reminder', app.lang, {'customer': c['name'], 'balance': bal, 'business': business}))),
+      if (app.can(Perm.productsManage) && !app.isFieldDevice)
+        ('customer_prices', Icons.sell_rounded, 4, 'Special rates',
+            () => Navigator.of(context).push(MaterialPageRoute<void>(
+                builder: (_) => AppScope(state: app, child: CustomerPricesScreen(customerId: widget.customerId))))),
+      if (c['lat'] != null && c['lng'] != null)
+        ('customer_map', Icons.map_rounded, 1, 'Map',
+            () => launchUrl(Uri.parse('https://www.google.com/maps/search/?api=1&query=${c['lat']},${c['lng']}'), mode: LaunchMode.externalApplication)),
+    ];
+    final wide = MediaQuery.sizeOf(context).width >= 900;
+    return PageFrame(
+      title: context.tr('khata'),
+      body: ListView(padding: EdgeInsets.fromLTRB(wide ? 20 : 16, 4, wide ? 20 : 16, 24), children: [
+        ZCard(
+          padding: const EdgeInsets.all(16),
+          child: Row(children: [
+            LetterAvatar(c['name'] as String, size: 58),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(c['name'] as String, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 19)),
+                if (info.isNotEmpty) Text(info, style: TextStyle(color: Z.sub(context), fontSize: 12.5)),
+              ]),
             ),
-          if (app.can(Perm.recoveryCreate))
-            FilledButton.tonalIcon(
-              key: const Key('receive_payment'),
-              onPressed: () async {
-                await receivePayment(context, widget.customerId);
-                setState(() {});
-              },
-              icon: const Icon(Icons.payments),
-              label: Text(context.tr('recovery')),
-            ),
-          if (app.can(Perm.salesReturn))
-            OutlinedButton.icon(
-              key: const Key('sales_return'),
-              onPressed: () async {
-                await Navigator.of(context).push(MaterialPageRoute<void>(
-                    builder: (_) => AppScope(state: app, child: SalesReturnScreen(customerId: widget.customerId))));
-                setState(() {});
-              },
-              icon: const Icon(Icons.assignment_return),
-              label: Text(context.tr('returns')),
-            ),
-          if (c['lat'] != null && c['lng'] != null)
-            OutlinedButton.icon(
-              key: const Key('customer_map'),
-              onPressed: () => launchUrl(Uri.parse('https://www.google.com/maps/search/?api=1&query=${c['lat']},${c['lng']}'),
-                  mode: LaunchMode.externalApplication),
-              icon: const Icon(Icons.map),
-              label: const Text('Map'),
-            ),
-          if (app.can(Perm.productsManage) && !app.isFieldDevice)
-            OutlinedButton.icon(
-              key: const Key('customer_prices'),
-              onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                  builder: (_) => AppScope(state: app, child: CustomerPricesScreen(customerId: widget.customerId)))),
-              icon: const Icon(Icons.sell),
-              label: const Text('Special rates'),
-            ),
-          OutlinedButton.icon(
-            onPressed: () => openWhatsApp(context, c['whatsapp'] as String? ?? c['mobile'] as String?,
-                WhatsApp.render('reminder', app.lang, {'customer': c['name'], 'balance': bal, 'business': business})),
-            icon: const Icon(Icons.chat),
-            label: Text(context.tr('whatsapp')),
-          ),
-        ]),
+          ]),
+        ),
+        const SizedBox(height: 14),
+        HeroBanner(
+          label: context.tr('balance'),
+          value: rs(bal),
+          colors: bal > 0 ? Z.orange : Z.green,
+          minis: [
+            (context.tr('credit_limit'), (c['credit_limit'] as int) == 0 ? '-' : rs(c['credit_limit'])),
+            if (containers != null && containers != 0) ('Bottles', '$containers'),
+            for (final h in held) (h['name'] as String, '${h['qty']}'),
+          ],
+        ),
+        const SizedBox(height: 12),
+        LayoutBuilder(builder: (context, cons) {
+          final cols = cons.maxWidth > 700 ? 6 : 3;
+          final w = (cons.maxWidth - (cols - 1) * 10) / cols;
+          return Wrap(spacing: 10, runSpacing: 10, children: [
+            for (final a in actions)
+              SizedBox(
+                width: w,
+                child: ZCard(
+                  key: Key(a.$1),
+                  padding: const EdgeInsets.fromLTRB(6, 14, 6, 12),
+                  margin: const EdgeInsets.only(top: 10),
+                  onTap: a.$5,
+                  child: Column(children: [
+                    Chip3D(icon: a.$2, colors: Z.chip(a.$3), size: 46),
+                    const SizedBox(height: 12),
+                    Text(a.$4, textAlign: TextAlign.center, maxLines: 2, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5)),
+                  ]),
+                ),
+              ),
+          ]);
+        }),
         if (!app.isFieldDevice) ...[
           ProofList(customerId: widget.customerId),
-          const SizedBox(height: 20),
-          Text('Statement', style: Theme.of(context).textTheme.titleMedium),
+          SectionTitle('Statement'),
           RowsTable(
             rows: core.customers.statement(widget.customerId).reversed.take(200).toList(),
             columns: const ['date', 'entry_no', 'memo', 'debit', 'credit', 'balance'],
@@ -279,27 +356,33 @@ Future<void> receivePayment(BuildContext context, String customerId) async {
   final saved = await showDialog<int>(
     context: context,
     builder: (d) => StatefulBuilder(
-      builder: (d, set) => AlertDialog(
+      builder: (d, set) => ZDialog(
         title: Text('${context.tr('recovery')} — ${c['name']}'),
         content: Form(
           key: form,
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Text('${context.tr('balance')}: ${rs(before)}'),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(color: Z.softOf(d), borderRadius: BorderRadius.circular(16)),
+              child: Text('${context.tr('balance')}: ${rs(before)}', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: Z.accent(d))),
+            ),
             const SizedBox(height: 12),
             MoneyField(key: const Key('r_amount'), controller: amount, label: context.tr('amount'), required: true),
-            const SizedBox(height: 8),
-            DropdownButtonFormField<String>(
-              initialValue: method,
-              decoration: InputDecoration(labelText: context.tr('method')),
-              items: [for (final m in ['cash', 'bank', 'jazzcash', 'easypaisa', 'cheque']) DropdownMenuItem(value: m, child: Text(PrintLabels.of(m, app.lang)))],
-              onChanged: (v) => set(() => method = v!),
+            const SizedBox(height: 12),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Wrap(spacing: 8, runSpacing: 8, children: [
+                for (final m in ['cash', 'bank', 'jazzcash', 'easypaisa', 'cheque'])
+                  ZPill(PrintLabels.of(m, app.lang), selected: method == m, onTap: () => set(() => method = m)),
+              ]),
             ),
             if (method != 'cash') ...[
-              const SizedBox(height: 8),
+              const SizedBox(height: 12),
               TextFormField(controller: ref, decoration: const InputDecoration(labelText: 'Reference / cheque no.')),
             ],
             if (locationSupported) ...[
-              const SizedBox(height: 8),
+              const SizedBox(height: 12),
               OutlinedButton.icon(
                 onPressed: () async {
                   final p = await currentLocation(d);
@@ -312,7 +395,7 @@ Future<void> receivePayment(BuildContext context, String customerId) async {
           ]),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(d), child: Text(context.tr('cancel'))),
+          OutlinedButton(onPressed: () => Navigator.pop(d), child: Text(context.tr('cancel'))),
           FilledButton(
             key: const Key('r_save'),
             onPressed: () {

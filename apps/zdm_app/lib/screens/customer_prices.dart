@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:zdm_core/zdm_core.dart' hide Row;
 
 import '../state.dart';
+import '../ui/zui.dart';
 import '../ui/widgets.dart';
 
 /// Special rates for one customer. A rate set here wins over the price tier
@@ -70,7 +71,7 @@ class _CustomerPricesScreenState extends State<CustomerPricesScreen> {
     final form = GlobalKey<FormState>();
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => StatefulBuilder(builder: (ctx, set) => AlertDialog(
+      builder: (ctx) => StatefulBuilder(builder: (ctx, set) => ZDialog(
             title: Text(core.products.get(pid!)['name'] as String),
             content: Form(
               key: form,
@@ -85,7 +86,7 @@ class _CustomerPricesScreenState extends State<CustomerPricesScreen> {
               ]),
             ),
             actions: [
-              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+              OutlinedButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
               FilledButton(
                   key: const Key('save_customer_price'),
                   onPressed: () {

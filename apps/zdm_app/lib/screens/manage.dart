@@ -3,6 +3,7 @@ import 'package:zdm_core/zdm_core.dart' hide Row;
 
 import '../i18n.dart';
 import '../state.dart';
+import '../ui/zui.dart';
 import '../ui/widgets.dart';
 
 /// Office setup that changes less often: routes, staff, schemes and the
@@ -19,13 +20,13 @@ class ManageScreen extends StatelessWidget {
       if (app.can(Perm.schemesManage)) ('Schemes', const _SchemesTab()),
       if (app.can(Perm.accountingView)) ('Accounts', const _AccountsTab()),
     ];
-    if (tabs.isEmpty) return PageFrame(title: 'Manage', body: Center(child: Text(context.tr('no_data'))));
+    if (tabs.isEmpty) return PageFrame(title: 'Manage', body: EmptyState(context.tr('no_data'), icon: Icons.inbox_outlined));
     return DefaultTabController(
       length: tabs.length,
       child: PageFrame(
         title: 'Manage',
         body: Column(children: [
-          TabBar(isScrollable: true, tabs: [for (final t in tabs) Tab(text: t.$1)]),
+          Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 8), child: TabBar(isScrollable: true, tabAlignment: TabAlignment.start, tabs: [for (final t in tabs) Tab(text: t.$1)])),
           Expanded(child: TabBarView(children: [for (final t in tabs) t.$2])),
         ]),
       ),
@@ -65,7 +66,7 @@ class _RoutesTabState extends State<_RoutesTab> {
           icon: const Icon(Icons.add_road),
           label: const Text('Route')),
       body: routes.isEmpty
-          ? Center(child: Text(context.tr('no_data')))
+          ? EmptyState(context.tr('no_data'), icon: Icons.inbox_outlined)
           : ListView(children: [
               for (final r in routes)
                 ListTile(
@@ -96,7 +97,7 @@ class _RoutesTabState extends State<_RoutesTab> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => StatefulBuilder(
-        builder: (c, set) => AlertDialog(
+        builder: (c, set) => ZDialog(
           title: const Text('New route'),
           content: SizedBox(
             width: 460,
@@ -131,7 +132,7 @@ class _RoutesTabState extends State<_RoutesTab> {
             ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(c, false), child: Text(context.tr('cancel'))),
+            OutlinedButton(onPressed: () => Navigator.pop(c, false), child: Text(context.tr('cancel'))),
             FilledButton(
               onPressed: () {
                 final r = guarded(c, () => core.routes.createRoute(app.actor!, name: name.text, salesmanId: salesman, vehicleId: vehicle,
@@ -235,7 +236,7 @@ class _StaffTabState extends State<_StaffTab> {
           icon: const Icon(Icons.person_add),
           label: const Text('Staff')),
       body: staff.isEmpty
-          ? Center(child: Text(context.tr('no_data')))
+          ? EmptyState(context.tr('no_data'), icon: Icons.inbox_outlined)
           : ListView(children: [
               for (final s in staff)
                 ListTile(
@@ -277,7 +278,7 @@ class _StaffTabState extends State<_StaffTab> {
       final r = core.commissions.compute(sid, from: '$month-01', to: today);
       final ok = await showDialog<bool>(
         context: context,
-        builder: (c) => AlertDialog(
+        builder: (c) => ZDialog(
           title: Text('${s['name']}: commission $month'),
           content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
             for (final e in r.entries)
@@ -286,7 +287,7 @@ class _StaffTabState extends State<_StaffTab> {
             const Text('Returns and cancelled invoices are taken out before commission.'),
           ]),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(c, false), child: Text(context.tr('cancel'))),
+            OutlinedButton(onPressed: () => Navigator.pop(c, false), child: Text(context.tr('cancel'))),
             if (r['total']! > 0) FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Record as payable')),
           ],
         ),
@@ -302,7 +303,7 @@ class _StaffTabState extends State<_StaffTab> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => StatefulBuilder(
-        builder: (c, set) => AlertDialog(
+        builder: (c, set) => ZDialog(
           title: Text('${s['name']}: ${v.replaceAll('_', ' ')}'),
           content: Column(mainAxisSize: MainAxisSize.min, children: [
             MoneyField(controller: amount, label: context.tr('amount'), required: true),
@@ -314,7 +315,7 @@ class _StaffTabState extends State<_StaffTab> {
             ),
           ]),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(c, false), child: Text(context.tr('cancel'))),
+            OutlinedButton(onPressed: () => Navigator.pop(c, false), child: Text(context.tr('cancel'))),
             FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(context.tr('save'))),
           ],
         ),
@@ -339,7 +340,7 @@ class _StaffTabState extends State<_StaffTab> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => StatefulBuilder(
-        builder: (c, set) => AlertDialog(
+        builder: (c, set) => ZDialog(
           title: const Text('New staff member'),
           content: SizedBox(
             width: 420,
@@ -361,7 +362,7 @@ class _StaffTabState extends State<_StaffTab> {
             ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(c, false), child: Text(context.tr('cancel'))),
+            OutlinedButton(onPressed: () => Navigator.pop(c, false), child: Text(context.tr('cancel'))),
             FilledButton(
               onPressed: () {
                 final r = guarded(c, () => app.core.staff.create(app.actor!, name: name.text, kind: kind, phone: phone.text.trim().isEmpty ? null : phone.text.trim(),
@@ -406,7 +407,7 @@ class _SchemesTabState extends State<_SchemesTab> {
           icon: const Icon(Icons.local_offer),
           label: const Text('Scheme')),
       body: rows.isEmpty
-          ? Center(child: Text(context.tr('no_data')))
+          ? EmptyState(context.tr('no_data'), icon: Icons.inbox_outlined)
           : ListView(children: [
               for (final s in rows)
                 ListTile(
@@ -445,7 +446,7 @@ class _SchemesTabState extends State<_SchemesTab> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => StatefulBuilder(
-        builder: (c, set) => AlertDialog(
+        builder: (c, set) => ZDialog(
           title: const Text('New scheme'),
           content: SizedBox(
             width: 440,
@@ -485,7 +486,7 @@ class _SchemesTabState extends State<_SchemesTab> {
             ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(c, false), child: Text(context.tr('cancel'))),
+            OutlinedButton(onPressed: () => Navigator.pop(c, false), child: Text(context.tr('cancel'))),
             FilledButton(
               onPressed: () {
                 final v = type == 'percent'
@@ -570,11 +571,11 @@ class _AccountsTabState extends State<_AccountsTab> {
                   final reason = TextEditingController();
                   final ok = await showDialog<bool>(
                     context: context,
-                    builder: (c) => AlertDialog(
+                    builder: (c) => ZDialog(
                       title: Text('Reverse ${e['entry_no']}?'),
                       content: TextField(controller: reason, decoration: const InputDecoration(labelText: 'Reason')),
                       actions: [
-                        TextButton(onPressed: () => Navigator.pop(c, false), child: Text(context.tr('cancel'))),
+                        OutlinedButton(onPressed: () => Navigator.pop(c, false), child: Text(context.tr('cancel'))),
                         FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Reverse')),
                       ],
                     ),
@@ -600,7 +601,7 @@ class _AccountsTabState extends State<_AccountsTab> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => StatefulBuilder(
-        builder: (c, set) => AlertDialog(
+        builder: (c, set) => ZDialog(
           title: const Text('Journal entry'),
           content: SizedBox(
             width: 460,
@@ -629,7 +630,7 @@ class _AccountsTabState extends State<_AccountsTab> {
             ]),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(c, false), child: Text(context.tr('cancel'))),
+            OutlinedButton(onPressed: () => Navigator.pop(c, false), child: Text(context.tr('cancel'))),
             FilledButton(
               onPressed: () {
                 if (dr == null || cr == null) return toast(c, 'Choose both accounts', error: true);
@@ -655,7 +656,7 @@ class _AccountsTabState extends State<_AccountsTab> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => StatefulBuilder(
-        builder: (c, set) => AlertDialog(
+        builder: (c, set) => ZDialog(
           title: const Text('New account'),
           content: Column(mainAxisSize: MainAxisSize.min, children: [
             TextField(controller: code, decoration: const InputDecoration(labelText: 'Code (e.g. 6550)')),
@@ -668,7 +669,7 @@ class _AccountsTabState extends State<_AccountsTab> {
             ),
           ]),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(c, false), child: Text(context.tr('cancel'))),
+            OutlinedButton(onPressed: () => Navigator.pop(c, false), child: Text(context.tr('cancel'))),
             FilledButton(
               onPressed: () {
                 final r = guarded(c, () => app.core.ledger.createAccount(app.actor!, code: code.text.trim(), name: name.text.trim(), type: type));

@@ -3,6 +3,7 @@ import 'package:zdm_core/zdm_core.dart' hide Row;
 
 import '../i18n.dart';
 import '../state.dart';
+import '../ui/zui.dart';
 import '../ui/widgets.dart';
 
 class ExpensesScreen extends StatefulWidget {
@@ -31,18 +32,19 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
           : null,
       body: Column(children: [
         Padding(
-          padding: const EdgeInsets.all(8),
-          child: Wrap(spacing: 6, children: [
+          padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
+          child: Wrap(spacing: 6, runSpacing: 6, children: [
             for (final s in [null, 'pending', 'posted', 'rejected'])
-              ChoiceChip(label: Text(s == null ? 'All' : s == 'posted' ? 'Approved' : s), selected: status == s, onSelected: (_) => setState(() => status = s)),
+              ChoiceChip(label: Text(s == null ? 'All' : s == 'posted' ? 'Approved' : s[0].toUpperCase() + s.substring(1)), selected: status == s, onSelected: (_) => setState(() => status = s)),
           ]),
         ),
         Expanded(
           child: rows.isEmpty
-              ? Center(child: Text(context.tr('no_data')))
-              : ListView(children: [
+              ? EmptyState(context.tr('no_data'), icon: Icons.inbox_outlined)
+              : ListView(padding: const EdgeInsets.fromLTRB(12, 0, 12, 90), children: [
                   for (final e in rows)
-                    ListTile(
+                    ZCard(margin: const EdgeInsets.only(bottom: 10), padding: const EdgeInsets.symmetric(vertical: 4), child: ListTile(
+                      leading: Chip3D(icon: Icons.receipt_long_rounded, colors: Z.chip(Z.hash('${e['category']}')), size: 42),
                       title: Text('${e['category']} • ${rs(e['amount'])}'),
                       subtitle: Text('${e['date']} • ${e['expense_no']} • ${e['status']}${e['description'] == null ? '' : '\n${e['description']}'}'),
                       trailing: e['status'] == 'pending' && app.can(Perm.expensesApprove)
@@ -69,7 +71,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                                   }),
                             ])
                           : null,
-                    ),
+                    )),
                 ]),
         ),
       ]),
@@ -95,7 +97,7 @@ Future<bool> expenseForm(BuildContext context) async {
   final ok = await showDialog<bool>(
     context: context,
     builder: (c) => StatefulBuilder(
-      builder: (c, set) => AlertDialog(
+      builder: (c, set) => ZDialog(
         title: Text('${context.tr('add')} ${context.tr('expenses')}'),
         content: Form(
           key: form,
@@ -135,7 +137,7 @@ Future<bool> expenseForm(BuildContext context) async {
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(context.tr('cancel'))),
+          OutlinedButton(onPressed: () => Navigator.pop(c, false), child: Text(context.tr('cancel'))),
           FilledButton(
             key: const Key('e_save'),
             onPressed: () {

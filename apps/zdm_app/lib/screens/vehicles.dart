@@ -3,6 +3,7 @@ import 'package:zdm_core/zdm_core.dart' hide Row;
 
 import '../i18n.dart';
 import '../state.dart';
+import '../ui/zui.dart';
 import '../ui/documents.dart';
 import '../ui/lines.dart';
 import '../ui/widgets.dart';
@@ -30,7 +31,7 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
               label: Text(context.tr('add')))
           : null,
       body: list.isEmpty
-          ? Center(child: Text(context.tr('no_data')))
+          ? EmptyState(context.tr('no_data'), icon: Icons.inbox_outlined)
           : ListView(children: [
               for (final v in list)
                 ListTile(
@@ -62,7 +63,7 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => StatefulBuilder(
-        builder: (c, set) => AlertDialog(
+        builder: (c, set) => ZDialog(
           title: Text('${context.tr('add')} ${context.tr('vehicle')}'),
           content: SizedBox(
             width: 420,
@@ -84,7 +85,7 @@ class _VehiclesScreenState extends State<VehiclesScreen> {
             ]),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(c, false), child: Text(context.tr('cancel'))),
+            OutlinedButton(onPressed: () => Navigator.pop(c, false), child: Text(context.tr('cancel'))),
             FilledButton(
               key: const Key('v_save'),
               onPressed: () => Navigator.pop(c, guarded(c, () => app.core.vehicles.create(app.actor!, number: number.text.trim(),
@@ -121,11 +122,11 @@ class _VehicleDetailState extends State<VehicleDetail> {
       child: Scaffold(
         appBar: AppBar(
           title: Text('${context.tr('vehicle')} ${v['number']}'),
-          bottom: TabBar(tabs: [Tab(text: context.tr('stock')), Tab(text: context.tr('loading')), Tab(text: context.tr('closing'))]),
+          bottom: PreferredSize(preferredSize: const Size.fromHeight(56), child: Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 8), child: TabBar(isScrollable: true, tabAlignment: TabAlignment.start, tabs: [Tab(text: context.tr('stock')), Tab(text: context.tr('loading')), Tab(text: context.tr('closing'))]))),
         ),
         body: TabBarView(children: [
           ListView(padding: const EdgeInsets.all(12), children: [
-            if (stock.isEmpty) Padding(padding: const EdgeInsets.all(24), child: Center(child: Text(context.tr('no_data')))),
+            if (stock.isEmpty) EmptyState(context.tr('no_data'), icon: Icons.inbox_outlined),
             for (final s in stock)
               ListTile(title: Text(s['name'] as String), trailing: Text(core.products.describeQty(s['product_id'] as String, s['qty'] as int))),
             if (stock.isNotEmpty && app.can(Perm.loadingManage))
@@ -186,7 +187,7 @@ class _VehicleDetailState extends State<VehicleDetail> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => StatefulBuilder(
-        builder: (c, set) => AlertDialog(
+        builder: (c, set) => ZDialog(
           title: Text(context.tr('loading')),
           content: SizedBox(
             width: 640,
@@ -204,7 +205,7 @@ class _VehicleDetailState extends State<VehicleDetail> {
             ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(c, false), child: Text(context.tr('cancel'))),
+            OutlinedButton(onPressed: () => Navigator.pop(c, false), child: Text(context.tr('cancel'))),
             FilledButton(
               key: const Key('loading_save'),
               onPressed: wh == null
@@ -233,7 +234,7 @@ class _VehicleDetailState extends State<VehicleDetail> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => StatefulBuilder(
-        builder: (c, set) => AlertDialog(
+        builder: (c, set) => ZDialog(
           title: Text(context.tr('unload')),
           content: SizedBox(
             width: 520,
@@ -245,7 +246,7 @@ class _VehicleDetailState extends State<VehicleDetail> {
             ),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(c, false), child: Text(context.tr('cancel'))),
+            OutlinedButton(onPressed: () => Navigator.pop(c, false), child: Text(context.tr('cancel'))),
             FilledButton(
               onPressed: wh == null
                   ? null

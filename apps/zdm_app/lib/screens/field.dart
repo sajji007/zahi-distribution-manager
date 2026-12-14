@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../i18n.dart';
 import '../state.dart';
 import '../ui/widgets.dart';
+import '../ui/zui.dart';
 import 'expenses.dart';
 
 /// Phone screens for salesmen and drivers. Everything here is recorded on
@@ -82,7 +83,7 @@ class _FieldExpenseScreenState extends State<FieldExpenseScreen> {
         label: Text(context.tr('add')),
       ),
       body: rows.isEmpty
-          ? Center(child: Text(context.tr('no_data')))
+          ? EmptyState(context.tr('no_data'), icon: Icons.inbox_outlined)
           : ListView(children: [
               for (final r in rows)
                 ListTile(

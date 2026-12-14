@@ -5,6 +5,7 @@ import '../i18n.dart';
 import '../state.dart';
 import '../ui/documents.dart';
 import '../ui/widgets.dart';
+import '../ui/zui.dart';
 
 class _Report {
   final String key;
@@ -153,6 +154,12 @@ class _ReportsScreenState extends State<ReportsScreen> {
         'difference', 'recovery', 'commission', 'expense', 'bal', 'deposit', 'net', 'discount', 'tax', 'current', 'd30', 'd60', 'd90', 'over90', 'held', 'gross',
       ].any((m) => col == m || col.endsWith('_$m') || col.startsWith('${m}_'));
 
+  static String _head(String c) {
+    if (c == 'grp') return 'Group';
+    final t = c.replaceAll('_', ' ');
+    return t.isEmpty ? t : t[0].toUpperCase() + t.substring(1);
+  }
+
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
@@ -161,6 +168,9 @@ class _ReportsScreenState extends State<ReportsScreen> {
     String? error;
     try {
       rows = _rows(app);
+      if (group == 'day' || group == 'month' || group == 'week') {
+        rows = [...rows]..sort((a, b) => '${b['grp']}'.compareTo('${a['grp']}'));
+      }
     } catch (e) {
       error = errorText(e);
     }
@@ -180,7 +190,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
           ),
       ],
       body: ListView(padding: const EdgeInsets.all(12), children: [
-        Wrap(spacing: 12, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+        ZCard(padding: const EdgeInsets.fromLTRB(16, 8, 16, 12), child: Wrap(spacing: 12, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
           DropdownButton<_Report>(
             value: report,
             items: [for (final r in allowed) DropdownMenuItem(value: r, child: Text(r.title))],
@@ -199,7 +209,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
             _DateButton(label: 'From', value: from, onChanged: (d) => setState(() => from = d)),
             _DateButton(label: 'To', value: to, onChanged: (d) => setState(() => to = d)),
           ],
-        ]),
+        ])),
         const SizedBox(height: 8),
         if (error != null) Text(error, key: const Key('report_error'), style: TextStyle(color: Theme.of(context).colorScheme.error)),
         if (error == null)
@@ -207,7 +217,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
             rows: rows,
             columns: cols,
             money: money,
-            headers: {for (final c in cols) c: c.replaceAll('_', ' ')},
+            headers: {for (final c in cols) c: _head(c)},
           ),
       ]),
     );

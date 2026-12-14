@@ -2,7 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zdm_core/zdm_core.dart' hide Row;
 
-import '../ui/widgets.dart' show ShellMenu;
+import '../ui/zui.dart';
 
 import '../i18n.dart';
 import '../state.dart';
@@ -94,44 +94,29 @@ class _ShellState extends State<Shell> {
     ];
   }
 
+  /// -1 shows the "More" page on phones.
+  bool _more = false;
+
+  void _go(List<_Dest> dests, String key) {
+    final i = dests.indexWhere((d) => d.key == key);
+    if (i >= 0) {
+      setState(() {
+        index = i;
+        _more = false;
+      });
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     final dests = _dests(app);
     if (index >= dests.length) index = 0;
     final wide = MediaQuery.sizeOf(context).width >= 900;
-    final menu = ListView(children: [
-      DrawerHeader(
-        decoration: BoxDecoration(color: Theme.of(context).colorScheme.primary),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisAlignment: MainAxisAlignment.end, children: [
-          Text(app.db.setting('business_name') ?? context.tr('app_name'),
-              style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold)),
-          Text('${app.actor!.displayName} • ${app.actor!.roleName}', style: const TextStyle(color: Colors.white70)),
-        ]),
-      ),
-      for (var i = 0; i < dests.length; i++)
-        ListTile(
-          key: Key('nav_${dests[i].key}'),
-          leading: Icon(dests[i].icon),
-          title: Text(context.tr(dests[i].key)),
-          trailing: wide && shellShortcuts[dests[i].key] != null
-              ? Text(shellShortcuts[dests[i].key]!.keyLabel, style: Theme.of(context).textTheme.labelSmall)
-              : null,
-          selected: i == index,
-          onTap: () {
-            setState(() => index = i);
-            if (!wide) Navigator.of(context).maybePop();
-          },
-        ),
-      const Divider(),
-      ListTile(leading: const Icon(Icons.logout), title: Text(context.tr('logout')), onTap: app.logout),
-    ]);
     final page = KeyedSubtree(key: ValueKey(dests[index].key), child: dests[index].page());
-    final body = Column(children: [
-      _LicenseBanner(state: app.license),
-      Expanded(child: page),
-    ]);
+    final nav = ShellNav(go: (k) => _go(dests, k), has: (k) => dests.any((d) => d.key == k), child: page);
     if (wide) {
+      final body = Column(children: [_LicenseBanner(state: app.license), Expanded(child: nav)]);
       return CallbackShortcuts(
         bindings: {
           for (var i = 0; i < dests.length; i++)
@@ -140,16 +125,347 @@ class _ShellState extends State<Shell> {
         },
         child: Focus(
           autofocus: true,
-          child: Scaffold(body: Row(children: [SizedBox(width: 250, child: Material(elevation: 1, child: menu)), Expanded(child: body)])),
+          child: Scaffold(
+            body: Row(children: [
+              SizedBox(width: 256, child: _Sidebar(dests: dests, index: index, onPick: (i) => setState(() => index = i))),
+              Expanded(child: body),
+            ]),
+          ),
         ),
       );
     }
-    return Scaffold(
-      key: _scaffold,
-      drawer: Drawer(child: menu),
-      body: ShellMenu(open: () => _scaffold.currentState?.openDrawer(), child: body),
+
+    // Phone: bottom bar with the main pages, a big orange New Sale button
+    // in the middle, and everything else on the More page.
+    final mainKeys = app.isFieldDevice ? const ['dashboard', 'customers', 'book_order'] : const ['dashboard', 'products', 'customers'];
+    final tabs = [for (final k in mainKeys) if (dests.any((d) => d.key == k)) dests.firstWhere((d) => d.key == k)];
+    final sale = dests.where((d) => d.key == 'new_sale').firstOrNull;
+    final current = dests[index].key;
+    final body = _more
+        ? _MorePage(
+            dests: dests,
+            onPick: (i) => setState(() {
+              index = i;
+              _more = false;
+            }),
+          )
+        : nav;
+    return PopScope(
+      canPop: !_more && index == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) {
+          setState(() {
+            _more = false;
+            index = 0;
+          });
+        }
+      },
+      child: Scaffold(
+        key: _scaffold,
+        body: Column(children: [
+          _LicenseBanner(state: app.license),
+          Expanded(child: AnimatedSwitcher(duration: const Duration(milliseconds: 220), child: KeyedSubtree(key: ValueKey(_more ? '_more' : current), child: body))),
+        ]),
+        bottomNavigationBar: _BottomBar(
+          items: [
+            for (final t in tabs)
+              _NavItem(t.key, t.icon, context.tr(t.key == 'dashboard' && !app.isFieldDevice ? 'home' : t.key), !_more && current == t.key,
+                  () => _go(dests, t.key)),
+            _NavItem('more', Icons.grid_view_rounded, context.tr('more'), _more || !tabs.any((t) => t.key == current) && current != 'new_sale',
+                () => setState(() => _more = true)),
+          ],
+          fab: sale == null
+              ? null
+              : _NavItem('new_sale', Icons.add_shopping_cart_rounded, context.tr('new_sale'), !_more && current == 'new_sale', () => _go(dests, 'new_sale')),
+        ),
+      ),
     );
   }
+}
+
+/// Lets a page open another page of the main frame (for example the
+/// dashboard's quick buttons). Outside the frame it does nothing.
+class ShellNav extends InheritedWidget {
+  final void Function(String key) go;
+  final bool Function(String key) has;
+  const ShellNav({super.key, required this.go, required this.has, required super.child});
+  static ShellNav? of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<ShellNav>();
+  @override
+  bool updateShouldNotify(ShellNav old) => false;
+}
+
+class _Sidebar extends StatelessWidget {
+  final List<_Dest> dests;
+  final int index;
+  final ValueChanged<int> onPick;
+  const _Sidebar({required this.dests, required this.index, required this.onPick});
+
+  @override
+  Widget build(BuildContext context) {
+    final app = AppScope.of(context);
+    final logo = companyLogo(app.db);
+    return Container(
+      decoration: BoxDecoration(color: Z.card(context), boxShadow: Z.shadow(context, strength: .7)),
+      child: SafeArea(
+        child: Column(children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 18, 16, 10),
+            child: Row(children: [
+              logo == null
+                  ? const AppLogo(size: 44)
+                  : ClipRRect(borderRadius: BorderRadius.circular(14), child: Image.memory(logo, width: 44, height: 44, fit: BoxFit.contain)),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(app.db.setting('business_name') ?? context.tr('app_name'),
+                      maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5)),
+                  Text('Zahi Distribution', style: TextStyle(color: Z.sub(context), fontSize: 11.5)),
+                ]),
+              ),
+            ]),
+          ),
+          Expanded(
+            child: ListView(padding: const EdgeInsets.fromLTRB(12, 6, 12, 6), children: [
+              for (var i = 0; i < dests.length; i++) _item(context, i),
+            ]),
+          ),
+          Container(
+            margin: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+            padding: const EdgeInsets.all(10),
+            decoration: BoxDecoration(color: Z.softOf(context), borderRadius: BorderRadius.circular(18)),
+            child: Row(children: [
+              LetterAvatar(app.actor!.displayName, size: 38),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(app.actor!.displayName, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
+                  Text(app.actor!.roleName, style: TextStyle(color: Z.sub(context), fontSize: 11.5)),
+                ]),
+              ),
+              IconButton(
+                key: const Key('nav_logout'),
+                tooltip: '${context.tr('logout')} (Ctrl+Shift+L)',
+                onPressed: app.logout,
+                icon: Icon(Icons.logout_rounded, color: Z.accent(context)),
+              ),
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  Widget _item(BuildContext context, int i) {
+    final d = dests[i];
+    final on = i == index;
+    final key = shellShortcuts[d.key];
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Container(
+        decoration: on
+            ? BoxDecoration(
+                gradient: Z.grad(Z.green),
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: [BoxShadow(color: Z.g2.withValues(alpha: .4), blurRadius: 16, spreadRadius: -6, offset: const Offset(0, 8))],
+              )
+            : null,
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            key: Key('nav_${d.key}'),
+            borderRadius: BorderRadius.circular(16),
+            onTap: () => onPick(i),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              child: Row(children: [
+                Icon(d.icon, size: 21, color: on ? Colors.white : Z.sub(context)),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(context.tr(d.key),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontWeight: on ? FontWeight.w700 : FontWeight.w500, color: on ? Colors.white : Z.text(context))),
+                ),
+                if (key != null) KeyHint(key.keyLabel, color: on ? Colors.white : null),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _NavItem {
+  final String key;
+  final IconData icon;
+  final String label;
+  final bool on;
+  final VoidCallback tap;
+  const _NavItem(this.key, this.icon, this.label, this.on, this.tap);
+}
+
+class _BottomBar extends StatelessWidget {
+  final List<_NavItem> items;
+  final _NavItem? fab;
+  const _BottomBar({required this.items, this.fab});
+
+  @override
+  Widget build(BuildContext context) {
+    final all = <Widget>[for (final it in items) Expanded(child: _tab(context, it))];
+    if (fab != null) all.insert(all.length ~/ 2, const Expanded(child: SizedBox()));
+    return SafeArea(
+      top: false,
+      child: SizedBox(
+        height: 100,
+        child: Stack(clipBehavior: Clip.none, children: [
+          Positioned(
+            left: 12,
+            right: 12,
+            bottom: 10,
+            height: 70,
+            child: Container(
+              decoration: BoxDecoration(color: Z.card(context), borderRadius: BorderRadius.circular(26), boxShadow: Z.shadow(context, strength: 1.4)),
+              child: Row(children: all),
+            ),
+          ),
+          if (fab != null) Positioned(left: 0, right: 0, top: 0, child: Center(child: _fab(context, fab!))),
+        ]),
+      ),
+    );
+  }
+
+  Widget _tab(BuildContext context, _NavItem it) => InkWell(
+        key: Key('nav_${it.key}'),
+        borderRadius: BorderRadius.circular(20),
+        onTap: it.tap,
+        child: SizedBox(
+          height: 70,
+          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+              decoration: BoxDecoration(color: it.on ? Z.softOf(context) : Colors.transparent, borderRadius: BorderRadius.circular(999)),
+              child: Icon(it.icon, size: 23, color: it.on ? Z.accent(context) : Z.sub(context)),
+            ),
+            const SizedBox(height: 3),
+            Text(it.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 11, fontWeight: it.on ? FontWeight.w700 : FontWeight.w500, color: it.on ? Z.accent(context) : Z.sub(context))),
+          ]),
+        ),
+      );
+
+  Widget _fab(BuildContext context, _NavItem it) => GestureDetector(
+        key: Key('nav_${it.key}'),
+        onTap: it.tap,
+        child: SizedBox(
+          width: 84,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Container(
+              decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: Z.bgOf(context), width: 5)),
+              child: Chip3D(icon: it.icon, colors: Z.orange, size: 58, radius: 29, iconSize: 27),
+            ),
+            const SizedBox(height: 2),
+            Text(it.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: it.on ? Z.o2 : Z.sub(context))),
+          ]),
+        ),
+      );
+}
+
+/// Phone "More" page: every other part of the app as big coloured tiles.
+class _MorePage extends StatelessWidget {
+  final List<_Dest> dests;
+  final ValueChanged<int> onPick;
+  const _MorePage({required this.dests, required this.onPick});
+
+  @override
+  Widget build(BuildContext context) {
+    final app = AppScope.of(context);
+    return Scaffold(
+      body: SafeArea(
+        bottom: false,
+        child: ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 24), children: [
+          Text(context.tr('more'), style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
+          const SizedBox(height: 12),
+          ZCard(
+            gradient: Z.grad(Z.green),
+            child: Row(children: [
+              LetterAvatar(app.actor!.displayName, size: 52, colors: Z.orange),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(app.actor!.displayName, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 17)),
+                  Text('${app.actor!.roleName} • ${app.db.setting('business_name') ?? ''}',
+                      maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 12.5)),
+                ]),
+              ),
+            ]),
+          ),
+          const SizedBox(height: 16),
+          LayoutBuilder(builder: (context, c) {
+            final cols = c.maxWidth > 520 ? 4 : 3;
+            final w = (c.maxWidth - (cols - 1) * 12) / cols;
+            return Wrap(spacing: 12, runSpacing: 12, children: [
+              for (var i = 0; i < dests.length; i++)
+                SizedBox(
+                  width: w,
+                  child: ZCard(
+                    key: Key('more_${dests[i].key}'),
+                    padding: const EdgeInsets.fromLTRB(8, 16, 8, 12),
+                    onTap: () => onPick(i),
+                    child: Column(children: [
+                      Chip3D(icon: dests[i].icon, colors: Z.chip(i), size: 50),
+                      const SizedBox(height: 9),
+                      Text(context.tr(dests[i].key),
+                          textAlign: TextAlign.center, maxLines: 2, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5)),
+                    ]),
+                  ),
+                ),
+            ]);
+          }),
+          const SizedBox(height: 16),
+          ZCard(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: ZRow(
+              key: const Key('more_logout'),
+              leading: Chip3D(icon: Icons.logout_rounded, colors: Z.chip(6), size: 40),
+              title: context.tr('logout'),
+              divider: false,
+              onTap: app.logout,
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+/// The ZDM app mark: a green 3D tile with a box and an orange arrow.
+class AppLogo extends StatelessWidget {
+  final double size;
+  const AppLogo({super.key, this.size = 56});
+  @override
+  Widget build(BuildContext context) => Chip3D(
+        size: size,
+        child: Stack(alignment: Alignment.center, children: [
+          Icon(Icons.inventory_2_rounded, color: Colors.white, size: size * .52),
+          Positioned(
+            right: size * .1,
+            bottom: size * .1,
+            child: Container(
+              width: size * .3,
+              height: size * .3,
+              decoration: BoxDecoration(gradient: Z.grad(Z.orange), shape: BoxShape.circle, border: Border.all(color: Colors.white, width: size * .03)),
+              child: Icon(Icons.arrow_forward_rounded, color: Colors.white, size: size * .2),
+            ),
+          ),
+        ]),
+      );
 }
 
 class _LicenseBanner extends StatelessWidget {
@@ -158,20 +474,24 @@ class _LicenseBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!state.readOnly && !state.expiringSoon && state.status != LicenseStatus.trial) return const SizedBox.shrink();
-    final cs = Theme.of(context).colorScheme;
     final bad = state.readOnly;
-    return Material(
-      color: bad ? cs.errorContainer : cs.secondaryContainer,
-      child: SafeArea(
-        bottom: false,
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          child: Row(children: [
-            Icon(bad ? Icons.lock : Icons.info_outline, size: 18),
-            const SizedBox(width: 8),
-            Expanded(child: Text(bad ? '${context.tr('read_only')}: ${state.message}' : state.message)),
-          ]),
+    return SafeArea(
+      bottom: false,
+      child: Container(
+        margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        decoration: BoxDecoration(
+          color: bad ? const Color(0xFFFEE2E2) : const Color(0xFFFFEDD5),
+          borderRadius: BorderRadius.circular(16),
         ),
+        child: Row(children: [
+          Icon(bad ? Icons.lock : Icons.info_outline, size: 18, color: bad ? Z.red : Z.o2),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(bad ? '${context.tr('read_only')}: ${state.message}' : state.message,
+                style: TextStyle(color: bad ? const Color(0xFF991B1B) : const Color(0xFF9A3412), fontWeight: FontWeight.w600, fontSize: 13)),
+          ),
+        ]),
       ),
     );
   }

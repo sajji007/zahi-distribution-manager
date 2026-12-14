@@ -50,7 +50,14 @@ class _LicenseScreenState extends State<LicenseScreen> {
         const SizedBox(height: 12),
         Text(context.tr('activation_code'), style: Theme.of(context).textTheme.titleMedium),
         Row(children: [
-          SelectableText(st.activationCode, key: const Key('activation_code'), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold, letterSpacing: 2)),
+          Flexible(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerStart,
+              child: SelectableText(st.activationCode,
+                  key: const Key('activation_code'), style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold, letterSpacing: 2)),
+            ),
+          ),
           IconButton(
             tooltip: 'Copy',
             icon: const Icon(Icons.copy),

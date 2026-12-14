@@ -13,6 +13,7 @@ import 'package:zdm_print/zdm_print.dart';
 
 import '../i18n.dart';
 import '../state.dart';
+import '../ui/zui.dart';
 import 'widgets.dart';
 
 PrintFonts? _fonts;
@@ -31,7 +32,7 @@ Future<void> showDocument(BuildContext context, PrintDoc Function(String lang) b
   final action = await showDialog<String>(
     context: context,
     builder: (c) => StatefulBuilder(
-      builder: (c, set) => AlertDialog(
+      builder: (c, set) => ZDialog(
         title: Text(context.tr('print')),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           SegmentedButton<Paper>(
@@ -51,7 +52,7 @@ Future<void> showDocument(BuildContext context, PrintDoc Function(String lang) b
           ),
         ]),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c), child: Text(context.tr('cancel'))),
+          OutlinedButton(onPressed: () => Navigator.pop(c), child: Text(context.tr('cancel'))),
           OutlinedButton.icon(onPressed: () => Navigator.pop(c, 'share'), icon: const Icon(Icons.share), label: Text(context.tr('share'))),
           FilledButton.icon(onPressed: () => Navigator.pop(c, 'print'), icon: const Icon(Icons.print), label: Text(context.tr('print'))),
         ],
@@ -77,11 +78,11 @@ Future<void> openWhatsApp(BuildContext context, String? phone, String text) asyn
     final uri = WhatsApp.link(phone ?? '', text);
     final ok = await showDialog<bool>(
       context: context,
-      builder: (c) => AlertDialog(
+      builder: (c) => ZDialog(
         title: Text(context.tr('whatsapp')),
         content: SingleChildScrollView(child: SelectableText(text)),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c, false), child: Text(context.tr('cancel'))),
+          OutlinedButton(onPressed: () => Navigator.pop(c, false), child: Text(context.tr('cancel'))),
           FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Open WhatsApp')),
         ],
       ),

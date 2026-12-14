@@ -5,6 +5,7 @@ import 'package:zdm_core/zdm_core.dart' hide Row;
 
 import '../i18n.dart';
 import '../state.dart';
+import '../ui/zui.dart';
 import '../ui/documents.dart';
 import '../ui/widgets.dart';
 
@@ -42,7 +43,9 @@ class _BackupScreenState extends State<BackupScreen> {
     if (r == null) return;
     toast(context, 'Backup saved and checked: ${r.path.split(Platform.pathSeparator).last}');
     if (isPhone) {
-      await saveOrShareFile(context, await File(r.path).readAsBytes(), r.path.split(Platform.pathSeparator).last,
+      final bytes = await File(r.path).readAsBytes();
+      if (!mounted) return;
+      await saveOrShareFile(context, bytes, r.path.split(Platform.pathSeparator).last,
           text: 'Zahi Distribution Manager backup');
     }
   }
@@ -123,7 +126,7 @@ class _BackupScreenState extends State<BackupScreen> {
     final code = app.core.backups.recoveryCode();
     await showDialog<void>(
       context: context,
-      builder: (c) => AlertDialog(
+      builder: (c) => ZDialog(
         title: Text(context.tr('recovery_code')),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           SelectableText(code, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold, letterSpacing: 1.5)),
@@ -161,11 +164,11 @@ Future<String?> _askSecret(BuildContext context, String title) async {
   final t = TextEditingController();
   return showDialog<String>(
     context: context,
-    builder: (c) => AlertDialog(
+    builder: (c) => ZDialog(
       title: Text(title),
       content: TextField(controller: t, obscureText: true, autofocus: true),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(c), child: Text(context.tr('cancel'))),
+        OutlinedButton(onPressed: () => Navigator.pop(c), child: Text(context.tr('cancel'))),
         FilledButton(onPressed: () => Navigator.pop(c, t.text.trim().isEmpty ? null : t.text.trim()), child: Text(context.tr('next'))),
       ],
     ),
@@ -176,11 +179,11 @@ Future<String?> _askText(BuildContext context, String title, String initial) asy
   final t = TextEditingController(text: initial);
   return showDialog<String>(
     context: context,
-    builder: (c) => AlertDialog(
+    builder: (c) => ZDialog(
       title: Text(title),
       content: TextField(controller: t, autofocus: true),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(c), child: Text(context.tr('cancel'))),
+        OutlinedButton(onPressed: () => Navigator.pop(c), child: Text(context.tr('cancel'))),
         FilledButton(onPressed: () => Navigator.pop(c, t.text.trim()), child: Text(context.tr('save'))),
       ],
     ),

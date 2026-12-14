@@ -7,6 +7,11 @@ Each section is in English, then in Roman Urdu. The app itself can be switched t
 - Write down the **backup recovery code** that is shown once.
 - *Roman Urdu:* Pehli dafa wizard mein karobar ka naam, malik ka naam, phone, admin ka username aur password, aur godown ka naam likhein. Jo **backup recovery code** dikhaya jaye, use kaghaz par likh kar sambhal lein.
 
+## 1a. Moving around / App mein chalna
+- **Phone:** the bottom menu has Home, Products, the big orange **New Sale** button, Customers and **More**. More shows every other screen as big tiles, and your name with the Log out button.
+- **Windows:** the green menu on the left; the F-key for each screen is shown next to it.
+- *Roman Urdu:* **Phone** par neeche menu hai: Home, Products, beech mein bara orange **New Sale** button, Customers aur **More**. More mein baqi sab screens bare tiles ki shakal mein hain. **Windows** par baen taraf hara menu hai, har screen ke saath us ki F-key likhi hai.
+
 ## 2. Login and users / Login aur users
 - Each person has their own username and password, and a role: Owner, Administrator, Manager, Accountant, Warehouse Keeper, Salesman, Delivery Driver, Cashier.
 - The role decides what they can see. A salesman cannot see profit or change prices unless allowed.
@@ -17,6 +22,7 @@ Each section is in English, then in Roman Urdu. The app itself can be switched t
 - **Products → Add**: name, SKU or barcode, base unit (bottle, piece), extra units (carton = 12 bottles), purchase price, retail, wholesale and distributor price, minimum stock, opening stock.
 - **Stock**: see stock in every warehouse and vehicle, transfer between them, adjust with a reason, mark damaged or expired. Stock never goes below zero unless the owner turns that on in Settings.
 - Items with batches are sold first-expiry-first-out.
+- **Product photo:** open a product and tap the picture box to take a photo or choose one (on Windows, choose a file). *Roman Urdu:* product khol kar tasveer wale dabbe ko dabayein aur photo lein ya chunein.
 - **Stock → Stock count** (the tick-list button): pick the godown or vehicle, press **Start count**, type what is really on the shelf, then **Post count**. The difference is booked as missing or found stock with your reason. You can save and finish later.
 - **Barcode**: on Windows a USB barcode scanner types the code into the product search and picks the item at once (a carton barcode picks the carton). On the phone press the scan button in the product list.
 - *Roman Urdu:* **Products** mein naya maal daalein, unit aur carton ka hisaab, rate aur opening stock. **Stock** mein har godown aur gaari ka stock nazar aata hai. Stock minus mein nahi jata. **Stock count** se shelf ki asal ginti daalein, farq khud hisaab mein chala jata hai. Barcode scanner se maal foran mil jata hai.

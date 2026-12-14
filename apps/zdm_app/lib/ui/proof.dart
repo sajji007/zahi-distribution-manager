@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:zdm_core/zdm_core.dart' hide Row;
 
 import '../state.dart';
+import '../ui/zui.dart';
 import 'widgets.dart';
 
 /// Optional proof kept with a sale or delivery: customer signature, a photo
@@ -152,7 +153,7 @@ class _SignatureDialogState extends State<SignatureDialog> {
   static const size = Size(420, 200);
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
+  Widget build(BuildContext context) => ZDialog(
         title: const Text('Customer signature'),
         content: Container(
           width: size.width,
@@ -167,7 +168,7 @@ class _SignatureDialogState extends State<SignatureDialog> {
         ),
         actions: [
           TextButton(onPressed: () => setState(strokes.clear), child: const Text('Clear')),
-          TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
+          OutlinedButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
           FilledButton(
             key: const Key('signature_done'),
             onPressed: strokes.isEmpty
@@ -243,7 +244,7 @@ class ProofList extends StatelessWidget {
           subtitle: Text('${r['kinds']}'),
           onTap: () => showDialog<void>(
             context: context,
-            builder: (d) => AlertDialog(
+            builder: (d) => ZDialog(
               title: Text('${r['invoice_no']}'),
               content: SingleChildScrollView(
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -254,7 +255,7 @@ class ProofList extends StatelessWidget {
                   ],
                 ]),
               ),
-              actions: [TextButton(onPressed: () => Navigator.pop(d), child: const Text('Close'))],
+              actions: [OutlinedButton(onPressed: () => Navigator.pop(d), child: const Text('Close'))],
             ),
           ),
         ),

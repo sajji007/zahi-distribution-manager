@@ -7,6 +7,7 @@ import 'package:zdm_core/zdm_core.dart' hide Row;
 
 import '../i18n.dart';
 import '../state.dart';
+import '../ui/zui.dart';
 import '../ui/documents.dart';
 import '../ui/widgets.dart';
 
@@ -165,7 +166,7 @@ class _OfficeSyncViewState extends State<_OfficeSyncView> {
     final go = await showDialog<bool>(
       context: context,
       builder: (c) => StatefulBuilder(
-        builder: (c, set) => AlertDialog(
+        builder: (c, set) => ZDialog(
           title: Text(context.tr('pair_device')),
           content: SizedBox(
             width: 420,
@@ -186,7 +187,7 @@ class _OfficeSyncViewState extends State<_OfficeSyncView> {
             ]),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(c, false), child: Text(context.tr('cancel'))),
+            OutlinedButton(onPressed: () => Navigator.pop(c, false), child: Text(context.tr('cancel'))),
             FilledButton(onPressed: userId == null ? null : () => Navigator.pop(c, true), child: Text(context.tr('next'))),
           ],
         ),
@@ -203,7 +204,7 @@ class _OfficeSyncViewState extends State<_OfficeSyncView> {
     final text = jsonEncode(qr);
     await showDialog<void>(
       context: context,
-      builder: (c) => AlertDialog(
+      builder: (c) => ZDialog(
         title: const Text('Scan on the phone'),
         content: SizedBox(
           width: 320,

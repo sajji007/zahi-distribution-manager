@@ -3,6 +3,7 @@ import 'package:zdm_core/zdm_core.dart' hide Row;
 
 import '../i18n.dart';
 import '../state.dart';
+import '../ui/zui.dart';
 import '../ui/proof.dart';
 import '../ui/widgets.dart';
 import 'sale.dart';
@@ -40,25 +41,40 @@ class _OrdersScreenState extends State<OrdersScreen> {
           child: Wrap(spacing: 6, children: [
             ChoiceChip(label: const Text('All'), selected: status == null, onSelected: (_) => setState(() => status = null)),
             for (final s in OrderStatus.all)
-              ChoiceChip(label: Text(s.replaceAll('_', ' ')), selected: status == s, onSelected: (_) => setState(() => status = s)),
+              ChoiceChip(label: Text(s[0].toUpperCase() + s.substring(1).replaceAll('_', ' ')), selected: status == s, onSelected: (_) => setState(() => status = s)),
           ]),
         ),
         Expanded(
           child: rows.isEmpty
-              ? Center(child: Text(context.tr('no_data')))
-              : ListView.separated(
+              ? EmptyState(context.tr('no_data'), icon: Icons.inbox_outlined)
+              : ListView.builder(
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 90),
                   itemCount: rows.length,
-                  separatorBuilder: (_, _) => const Divider(height: 1),
                   itemBuilder: (c, i) {
                     final o = rows[i];
-                    return ListTile(
-                      title: Text('${o['order_no']} • ${o['customer_name']}'),
-                      subtitle: Text('${o['date']} • ${(o['status'] as String).replaceAll('_', ' ')}'),
-                      trailing: Text(rs(o['total'])),
+                    final st = (o['status'] as String).replaceAll('_', ' ');
+                    return ZCard(
+                      margin: const EdgeInsets.only(bottom: 10),
+                      padding: const EdgeInsets.all(12),
                       onTap: () async {
                         await _detail(context, o);
                         setState(() {});
                       },
+                      child: Row(children: [
+                        LetterAvatar('${o['customer_name']}', size: 44),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text('${o['customer_name']}', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                            Text('${o['order_no']} • ${o['date']}', style: TextStyle(color: Z.sub(context), fontSize: 12.5)),
+                          ]),
+                        ),
+                        Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                          Text(rs(o['total']), style: const TextStyle(fontWeight: FontWeight.w800, color: Z.g2)),
+                          const SizedBox(height: 4),
+                          StatusBadge(st[0].toUpperCase() + st.substring(1), color: st == 'cancelled' ? Colors.red : st == 'delivered' ? Z.g2 : Z.o2),
+                        ]),
+                      ]),
                     );
                   },
                 ),
@@ -75,7 +91,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
     final lines = core.orders.lines(id);
     await showDialog<void>(
       context: context,
-      builder: (c) => AlertDialog(
+      builder: (c) => ZDialog(
         title: Text('${o['order_no']} • ${o['customer_name']}'),
         content: SizedBox(
           width: 560,
@@ -114,7 +130,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                 final proof = Proof();
                 final go = await showDialog<bool>(
                   context: c,
-                  builder: (d) => AlertDialog(
+                  builder: (d) => ZDialog(
                     title: Text(context.tr('deliver')),
                     content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
                       const Text('Optional: customer signature, photo of the goods, location.'),
@@ -122,7 +138,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                       ProofSection(proof: proof),
                     ]),
                     actions: [
-                      TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancel')),
+                      OutlinedButton(onPressed: () => Navigator.pop(d, false), child: const Text('Cancel')),
                       FilledButton(key: const Key('confirm_deliver'), onPressed: () => Navigator.pop(d, true), child: Text(context.tr('deliver'))),
                     ],
                   ),
@@ -168,7 +184,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
               },
               child: Text(context.tr('cancel')),
             ),
-          TextButton(onPressed: () => Navigator.pop(c), child: Text(context.tr('close'))),
+          OutlinedButton(onPressed: () => Navigator.pop(c), child: Text(context.tr('close'))),
         ],
       ),
     );
@@ -179,11 +195,11 @@ Future<String?> _askReason(BuildContext context, String title) async {
   final t = TextEditingController();
   return showDialog<String>(
     context: context,
-    builder: (c) => AlertDialog(
+    builder: (c) => ZDialog(
       title: Text(title),
       content: TextField(controller: t, autofocus: true, decoration: InputDecoration(labelText: context.tr('reason'))),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(c), child: Text(context.tr('cancel'))),
+        OutlinedButton(onPressed: () => Navigator.pop(c), child: Text(context.tr('cancel'))),
         FilledButton(onPressed: () => Navigator.pop(c, t.text.trim().isEmpty ? null : t.text.trim()), child: Text(context.tr('save'))),
       ],
     ),

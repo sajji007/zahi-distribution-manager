@@ -1,5 +1,17 @@
 # Release notes
 
+## 1.1.0 (14 December 2026, new look, unverified on devices)
+- New interface, design "Hara Bazaar": green and orange colours, Poppins font, soft cards and 3D icons, like a shopping app. It starts from the very first screen (setup and login).
+- Phone: bottom menu with Home, Products, a big orange New Sale button, Customers and More (all other screens as big tiles). Windows: green side menu with the F-key next to each item.
+- Dashboard: today's sales, recovery, expenses and cash, a 7-day sales chart, quick buttons and today's top products.
+- Products: picture cards with stock badges and category filters; a product photo can be added (phone camera or gallery, or a file on Windows). Photos stay on the office PC and are not sent to phones.
+- New sale: on a wide Windows screen the products are on the left and the cart on the right; tap a product to add it, +/- to change quantity; adding the same product again increases its quantity.
+- Customers: receivables summary, Udhaar filter, and a khata page with big action buttons. Stock: value summary and a card per product with a low-stock bar.
+- All pop-up forms are full-screen on the phone and cards on Windows.
+- License Generator: same new look, plan buttons, quick "1 month / 1 year / Lifetime" buttons, a summary before making the license, search and Active / Ending soon counts on issued licenses.
+- New app icons: green "Z" for the app, orange shield for the License Generator, also on the Windows installer.
+- Fixed: Purchases and vehicle detail screens could crash with the new tab style (found by a new test that opens every screen with the real theme on PC and phone sizes, in English and Urdu).
+
 ## 1.0.0 update (13 December 2026, unverified on devices)
 - After a partial delivery the rest of the order stays reserved, so it cannot be sold to someone else by mistake.
 - New screens: purchase orders (create, receive, cancel), stock count, and special rates per customer.

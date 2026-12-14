@@ -61,6 +61,37 @@ class AttachmentService {
 
   Uint8List? data(String id) => db.one('SELECT data FROM attachments WHERE id = ?', [id])?['data'] as Uint8List?;
 
+  /// Largest product picture kept (the app shrinks pictures before saving).
+  static const productPhotoMax = 400 * 1024;
+
+  /// Sets (or replaces) the picture shown on a product's card. Product
+  /// pictures stay on the computer or phone where they were added; they are
+  /// not sent to field phones, so syncing stays quick.
+  void setProductPhoto(Actor actor, String productId, String mime, Uint8List data) {
+    require(actor.can(Perm.productsManage), 'permission', 'Not allowed');
+    ctx.guardWrite();
+    require(mimes.contains(mime), 'bad_mime', 'Only PNG or JPEG pictures');
+    require(data.isNotEmpty && data.length <= productPhotoMax, 'too_big', 'Product picture must be smaller than 400 KB');
+    require(db.one('SELECT 1 FROM products WHERE id = ?', [productId]) != null, 'not_found', 'Product not found');
+    db.exec('INSERT OR REPLACE INTO attachments(id, entity, entity_id, kind, mime, data, created_at, created_by) VALUES (?,?,?,?,?,?,?,?)',
+        ['product:$productId:photo', 'product', productId, 'photo', mime, data, ctx.now(), actor.userId]);
+    ctx.audit(actor, 'product.photo', entity: 'product', entityId: productId, details: {'bytes': data.length});
+  }
+
+  void removeProductPhoto(Actor actor, String productId) {
+    require(actor.can(Perm.productsManage), 'permission', 'Not allowed');
+    ctx.guardWrite();
+    db.exec("DELETE FROM attachments WHERE id = ?", ['product:$productId:photo']);
+    ctx.audit(actor, 'product.photo_remove', entity: 'product', entityId: productId);
+  }
+
+  Uint8List? productPhoto(String productId) =>
+      db.one("SELECT data FROM attachments WHERE id = ?", ['product:$productId:photo'])?['data'] as Uint8List?;
+
+  /// Ids of products that have a picture (one quick query for a grid).
+  Set<String> productsWithPhoto() =>
+      {for (final r in db.query("SELECT entity_id FROM attachments WHERE entity = 'product' AND kind = 'photo'")) r['entity_id'] as String};
+
   /// Where the sale or payment was made (from the phone's GPS, only when the
   /// user allowed location). Set once; a later value does not overwrite it.
   void setLocation(String entity, String entityId, double? lat, double? lng) {

@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import '../i18n.dart';
 import '../state.dart';
 import '../ui/widgets.dart';
+import '../ui/zui.dart';
+import 'shell.dart' show ShellNav;
 
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
@@ -11,44 +13,180 @@ class DashboardScreen extends StatefulWidget {
 }
 
 class _DashboardScreenState extends State<DashboardScreen> {
+  String _greeting(BuildContext context) {
+    final h = DateTime.now().hour;
+    return context.tr(h < 12 ? 'good_morning' : h < 17 ? 'good_afternoon' : 'good_evening');
+  }
+
+  /// Daily sales totals for the 7 days ending on [date].
+  List<(String, int)> _week(AppState app, String date) {
+    final end = DateTime.parse(date);
+    final days = [for (var i = 6; i >= 0; i--) end.subtract(Duration(days: i))];
+    String iso(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+    final rows = app.core.reports.sales(app.actor!, groupBy: 'day', from: iso(days.first), to: iso(days.last));
+    final by = {for (final r in rows) '${r['grp']}': (r['amount'] as int?) ?? 0};
+    const names = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    return [for (final d in days) (names[d.weekday - 1], by[iso(d)] ?? 0)];
+  }
+
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     final d = app.core.reports.dashboard(app.actor!);
+    final nav = ShellNav.of(context);
+    void go(String k) => nav?.go(k);
     int n(String k) => (d[k] as int?) ?? 0;
-    final cards = <Widget>[
-      StatCard(label: context.tr('today_sales'), value: rs(d['sales_today']), icon: Icons.point_of_sale),
-      StatCard(label: context.tr('today_recovery'), value: rs(d['recovery_today']), icon: Icons.payments),
-      StatCard(label: context.tr('today_expenses'), value: rs(d['expenses_today']), icon: Icons.receipt_long),
-      if (d.containsKey('cash_in_hand')) StatCard(label: context.tr('cash_in_hand'), value: rs(d['cash_in_hand']), icon: Icons.account_balance_wallet),
-      if (d.containsKey('receivables')) StatCard(label: context.tr('receivables'), value: rs(d['receivables']), icon: Icons.call_received),
-      if (d.containsKey('payables')) StatCard(label: context.tr('payables'), value: rs(d['payables']), icon: Icons.call_made),
-      if (d.containsKey('inventory_value')) StatCard(label: context.tr('stock_value'), value: rs(d['inventory_value']), icon: Icons.inventory),
-      if (d.containsKey('net_profit_month')) StatCard(label: context.tr('net_profit_month'), value: rs(d['net_profit_month']), icon: Icons.trending_up),
-      StatCard(label: context.tr('pending_orders'), value: '${n('orders_pending')}', icon: Icons.assignment),
-      StatCard(label: context.tr('pending_closings'), value: '${n('closings_pending')}', icon: Icons.fact_check,
-          color: n('closings_pending') > 0 ? Colors.orange : null),
-      StatCard(label: context.tr('low_stock'), value: '${n('low_stock_items')}', icon: Icons.warning_amber,
-          color: n('low_stock_items') > 0 ? Colors.orange : null),
+    final wide = MediaQuery.sizeOf(context).width >= 900;
+
+    final actions = <(String, IconData, int)>[
+      ('new_sale', Icons.add_shopping_cart_rounded, 2),
+      ('customers', Icons.people_alt_rounded, 0),
+      ('products', Icons.inventory_2_rounded, 1),
+      ('stock', Icons.warehouse_rounded, 5),
+      ('orders', Icons.assignment_rounded, 4),
+      ('purchases', Icons.shopping_bag_rounded, 3),
+      ('expenses', Icons.receipt_long_rounded, 6),
+      ('reports', Icons.bar_chart_rounded, 7),
+    ].where((a) => nav?.has(a.$1) ?? false).toList();
+
+    final stats = <Widget>[
+      if (d.containsKey('receivables'))
+        _stat(context, 'receivables', rs(d['receivables']), Icons.call_received_rounded, 1, wide, () => go('customers')),
+      if (d.containsKey('payables')) _stat(context, 'payables', rs(d['payables']), Icons.call_made_rounded, 3, wide, () => go('purchases')),
+      if (d.containsKey('inventory_value')) _stat(context, 'stock_value', rs(d['inventory_value']), Icons.inventory_rounded, 5, wide, () => go('stock')),
+      if (d.containsKey('net_profit_month')) _stat(context, 'net_profit_month', rs(d['net_profit_month']), Icons.trending_up_rounded, 0, wide, () => go('reports')),
+      _stat(context, 'pending_orders', '${n('orders_pending')}', Icons.assignment_rounded, 4, wide, () => go('orders')),
+      _stat(context, 'pending_closings', '${n('closings_pending')}', Icons.fact_check_rounded, n('closings_pending') > 0 ? 2 : 7, wide, () => go('vehicles')),
+      _stat(context, 'low_stock', '${n('low_stock_items')}', Icons.warning_amber_rounded, n('low_stock_items') > 0 ? 6 : 7, wide, () => go('stock')),
       if (app.moduleOn('containers'))
-        StatCard(label: context.tr('bottles_with_customers'), value: '${n('containers_with_customers')}', icon: Icons.water_drop),
-      if (n('sync_conflicts') > 0)
-        StatCard(label: context.tr('conflicts'), value: '${n('sync_conflicts')}', icon: Icons.sync_problem, color: Colors.red),
+        _stat(context, 'bottles_with_customers', '${n('containers_with_customers')}', Icons.water_drop_rounded, 5, wide, () => go('water')),
+      if (n('sync_conflicts') > 0) _stat(context, 'conflicts', '${n('sync_conflicts')}', Icons.sync_problem_rounded, 6, wide, () => go('sync')),
     ];
     final top = (d['top_products_today'] as List).cast<Map<String, Object?>>();
-    return PageFrame(
-      title: context.tr('dashboard'),
-      actions: [IconButton(onPressed: () => setState(() {}), icon: const Icon(Icons.refresh))],
-      body: ListView(padding: const EdgeInsets.all(16), children: [
-        Text('${app.db.setting('business_name') ?? ''} — ${d['date']}', style: Theme.of(context).textTheme.titleMedium),
+    final week = _week(app, '${d['date']}');
+
+    final header = Row(children: [
+      Expanded(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('${_greeting(context)}, ${app.actor!.displayName} 👋',
+              maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Z.sub(context), fontSize: 13.5, fontWeight: FontWeight.w500)),
+          Text(app.db.setting('business_name') ?? context.tr('dashboard'),
+              maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+        ]),
+      ),
+      SquareIconButton(icon: Icons.refresh_rounded, tooltip: 'Refresh', onTap: () => setState(() {})),
+    ]);
+
+    final hero = HeroBanner(
+      label: '${context.tr('today_sales')} • ${d['date']}',
+      value: rs(d['sales_today']),
+      badge: const Icon(Icons.trending_up_rounded, color: Colors.white),
+      minis: [
+        (context.tr('recovery'), rs(d['recovery_today'])),
+        (context.tr('expenses'), rs(d['expenses_today'])),
+        if (d.containsKey('cash_in_hand')) (context.tr('cash_in_hand'), rs(d['cash_in_hand'])),
+      ],
+    );
+
+    final quick = actions.isEmpty
+        ? const SizedBox.shrink()
+        : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            SectionTitle(context.tr('quick_actions')),
+            LayoutBuilder(builder: (context, c) {
+              final cols = c.maxWidth > 700 ? 8 : 4;
+              final w = (c.maxWidth - (cols - 1) * 10) / cols;
+              return Wrap(spacing: 10, runSpacing: 14, children: [
+                for (final a in actions)
+                  SizedBox(
+                    width: w,
+                    child: InkWell(
+                      key: Key('quick_${a.$1}'),
+                      borderRadius: BorderRadius.circular(18),
+                      onTap: () => go(a.$1),
+                      child: Column(children: [
+                        Chip3D(icon: a.$2, colors: Z.chip(a.$3), size: wide ? 58 : 54),
+                        const SizedBox(height: 7),
+                        Text(context.tr(a.$1),
+                            textAlign: TextAlign.center, maxLines: 2, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                      ]),
+                    ),
+                  ),
+              ]);
+            }),
+          ]);
+
+    final chart = ZCard(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(context.tr('last_7_days'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5)),
         const SizedBox(height: 12),
-        Wrap(spacing: 8, runSpacing: 8, children: cards),
-        const SizedBox(height: 20),
-        if (top.isNotEmpty) ...[
-          Text('Top products today', style: Theme.of(context).textTheme.titleMedium),
-          RowsTable(rows: top, columns: const ['name', 'qty', 'amount'], money: const {'amount'}),
-        ],
+        BarChartZ(bars: week, height: wide ? 170 : 130),
       ]),
     );
+
+    final topCard = ZCard(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(context.tr('top_products_today'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5)),
+        const SizedBox(height: 4),
+        if (top.isEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 18),
+            child: Center(child: Text(context.tr('no_data'), style: TextStyle(color: Z.sub(context)))),
+          ),
+        for (var i = 0; i < top.length; i++)
+          ZRow(
+            leading: ProductThumb(name: '${top[i]['name']}', size: 44, radius: 14),
+            title: '${top[i]['name']}',
+            subtitle: '${context.tr('qty')}: ${top[i]['qty']}',
+            trailing: Text(rs(top[i]['amount']), style: TextStyle(fontWeight: FontWeight.w800, color: Z.accent(context))),
+            divider: i < top.length - 1,
+          ),
+      ]),
+    );
+
+    final statGrid = LayoutBuilder(builder: (context, c) {
+      final cols = c.maxWidth > 1000 ? 4 : c.maxWidth > 560 ? 3 : 2;
+      final w = (c.maxWidth - (cols - 1) * 12) / cols;
+      return Wrap(spacing: 12, runSpacing: 12, children: [for (final s in stats) SizedBox(width: w, child: s)]);
+    });
+
+    return Scaffold(
+      body: SafeArea(
+        bottom: false,
+        child: RefreshIndicator(
+          onRefresh: () async => setState(() {}),
+          child: ListView(
+            padding: EdgeInsets.fromLTRB(wide ? 24 : 16, 12, wide ? 24 : 16, 24),
+            children: [
+              header,
+              const SizedBox(height: 16),
+              if (wide)
+                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Expanded(flex: 5, child: hero),
+                  const SizedBox(width: 16),
+                  Expanded(flex: 6, child: chart),
+                ])
+              else
+                hero,
+              quick,
+              SectionTitle(context.tr('todays_summary')),
+              statGrid,
+              const SizedBox(height: 16),
+              if (wide) topCard else ...[chart, const SizedBox(height: 14), topCard],
+            ],
+          ),
+        ),
+      ),
+    );
   }
+
+  Widget _stat(BuildContext context, String key, String value, IconData icon, int tone, bool wide, VoidCallback onTap) => StatCard(
+        label: context.tr(key),
+        value: value,
+        icon: icon,
+        tone: tone,
+        width: double.infinity,
+        onTap: ShellNav.of(context) == null ? null : onTap,
+      );
 }

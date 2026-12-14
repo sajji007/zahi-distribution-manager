@@ -14,3 +14,6 @@ pubspec_overrides.yaml
 *.jks
 *.keystore
 key.properties
+
+# Design screenshots made by shots/shots_test.dart
+**/shots/out/

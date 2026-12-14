@@ -6,6 +6,7 @@ import 'package:zdm_core/zdm_core.dart' hide Row;
 
 import '../i18n.dart';
 import '../state.dart';
+import 'zui.dart';
 
 String rs(Object? paisa) => Money.format((paisa as num?)?.toInt() ?? 0);
 
@@ -52,11 +53,16 @@ Future<T?> guardedAsync<T>(BuildContext context, Future<T> Function() action, {S
 Future<bool> confirm(BuildContext context, String message) async {
   final r = await showDialog<bool>(
     context: context,
-    builder: (c) => AlertDialog(
-      title: Text(context.tr('confirm')),
-      content: Text(message),
+    builder: (c) => ZDialog(
+      compact: true,
+      title: Row(children: [
+        const Chip3D(icon: Icons.help_outline, colors: Z.orange, size: 40),
+        const SizedBox(width: 12),
+        Expanded(child: Text(context.tr('confirm'))),
+      ]),
+      content: Text(message, style: const TextStyle(fontSize: 15)),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(c, false), child: Text(context.tr('no'))),
+        OutlinedButton(onPressed: () => Navigator.pop(c, false), child: Text(context.tr('no'))),
         FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(context.tr('yes'))),
       ],
     ),
@@ -116,15 +122,12 @@ Future<DbRow?> pickRow(BuildContext context, String title, List<DbRow> rows, Str
       var q = '';
       return StatefulBuilder(builder: (c, set) {
         final shown = rows.where((r) => '${label(r)} ${subtitle?.call(r) ?? ''}'.toLowerCase().contains(q.toLowerCase())).take(200).toList();
-        return AlertDialog(
-          title: Row(children: [
-            Expanded(child: Text(title)),
-            if (scan != null && Platform.isAndroid)
-              IconButton(
+        final scanBtn = scan != null && Platform.isAndroid
+            ? SquareIconButton(
                 key: const Key('scan_barcode'),
                 tooltip: context.tr('barcode'),
-                icon: const Icon(Icons.qr_code_scanner),
-                onPressed: () async {
+                icon: Icons.qr_code_scanner,
+                onTap: () async {
                   final code = await scanBarcode(c);
                   if (code == null || !c.mounted) return;
                   final hit = scan(code);
@@ -134,11 +137,16 @@ Future<DbRow?> pickRow(BuildContext context, String title, List<DbRow> rows, Str
                     toast(c, 'No product with barcode $code', error: true);
                   }
                 },
-              ),
+              )
+            : null;
+        return ZDialog(
+          title: Row(children: [
+            Expanded(child: Text(title)),
+            ?scanBtn,
           ]),
           content: SizedBox(
-            width: 480,
-            height: 460,
+            width: 520,
+            height: 480,
             child: Column(children: [
               TextField(
                   key: const Key('pick_search'),
@@ -153,22 +161,28 @@ Future<DbRow?> pickRow(BuildContext context, String title, List<DbRow> rows, Str
                       Navigator.pop(c, shown.first);
                     }
                   }),
-              const SizedBox(height: 8),
+              const SizedBox(height: 10),
               Expanded(
                 child: shown.isEmpty
-                    ? Center(child: Text(context.tr('no_data')))
-                    : ListView.builder(
-                        itemCount: shown.length,
-                        itemBuilder: (c, i) => ListTile(
-                          title: Text(label(shown[i])),
-                          subtitle: subtitle == null ? null : Text(subtitle(shown[i])),
-                          onTap: () => Navigator.pop(c, shown[i]),
+                    ? EmptyState(context.tr('no_data'), icon: Icons.search_off)
+                    : ZCard(
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        child: ListView.builder(
+                          itemCount: shown.length,
+                          itemBuilder: (c, i) => ZRow(
+                            leading: LetterAvatar(label(shown[i]), size: 38),
+                            title: label(shown[i]),
+                            subtitle: subtitle?.call(shown[i]),
+                            trailing: Icon(Icons.chevron_right, color: Z.sub(c)),
+                            divider: i < shown.length - 1,
+                            onTap: () => Navigator.pop(c, shown[i]),
+                          ),
                         ),
                       ),
               ),
             ]),
           ),
-          actions: [TextButton(onPressed: () => Navigator.pop(c), child: Text(context.tr('cancel')))],
+          actions: [OutlinedButton(onPressed: () => Navigator.pop(c), child: Text(context.tr('cancel')))],
         );
       });
     },
@@ -186,19 +200,54 @@ class RowsTable extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (rows.isEmpty) return Padding(padding: const EdgeInsets.all(24), child: Center(child: Text(context.tr('no_data'))));
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: DataTable(
-        showCheckboxColumn: false,
-        columns: [for (final c in columns) DataColumn(label: Text(headers[c] ?? context.tr(c)), numeric: money.contains(c))],
-        rows: [
-          for (final r in rows)
-            DataRow(
-              onSelectChanged: onTap == null ? null : (_) => onTap!(r),
-              cells: [for (final c in columns) DataCell(Text(money.contains(c) ? rs(r[c]) : '${r[c] ?? ''}'))],
-            ),
-        ],
+    if (rows.isEmpty) return Padding(padding: const EdgeInsets.all(12), child: EmptyState(context.tr('no_data'), icon: Icons.inbox_outlined));
+    String cell(DbRow r, String c) => money.contains(c) ? rs(r[c]) : '${r[c] ?? ''}';
+    String head(String c) => headers[c] ?? context.tr(c);
+    // Phones get one card per row, which is easier to read than a wide table.
+    if (MediaQuery.sizeOf(context).width < 600 && columns.length > 1) {
+      return Column(children: [
+        for (final r in rows)
+          ZCard(
+            margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+            onTap: onTap == null ? null : () => onTap!(r),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(cell(r, columns.first), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+              const SizedBox(height: 4),
+              Wrap(spacing: 14, runSpacing: 2, children: [
+                for (final c in columns.skip(1))
+                  Text.rich(TextSpan(children: [
+                    TextSpan(text: '${head(c)}: ', style: TextStyle(color: Z.sub(context), fontSize: 12.5)),
+                    TextSpan(
+                        text: cell(r, c),
+                        style: TextStyle(fontWeight: money.contains(c) ? FontWeight.w800 : FontWeight.w600, fontSize: 13,
+                            color: money.contains(c) ? Z.accent(context) : null)),
+                  ])),
+              ]),
+            ]),
+          ),
+      ]);
+    }
+    return ZCard(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: DataTable(
+          showCheckboxColumn: false,
+          columns: [for (final c in columns) DataColumn(label: Text(head(c)), numeric: money.contains(c))],
+          rows: [
+            for (final r in rows)
+              DataRow(
+                onSelectChanged: onTap == null ? null : (_) => onTap!(r),
+                cells: [
+                  for (final c in columns)
+                    DataCell(Text(cell(r, c),
+                        style: money.contains(c) ? const TextStyle(fontWeight: FontWeight.w700) : null)),
+                ],
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -209,27 +258,33 @@ class StatCard extends StatelessWidget {
   final String value;
   final IconData icon;
   final Color? color;
-  const StatCard({super.key, required this.label, required this.value, required this.icon, this.color});
+  final int tone;
+  final double width;
+  final VoidCallback? onTap;
+  const StatCard({super.key, required this.label, required this.value, required this.icon, this.color, this.tone = 0, this.width = 220, this.onTap});
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
+    final colors = color == null ? Z.chip(tone) : [Color.lerp(color, Colors.white, .35)!, color!];
     return SizedBox(
-      width: 220,
-      child: Card(
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Row(children: [
-            Icon(icon, color: color ?? cs.primary, size: 30),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(label, style: Theme.of(context).textTheme.bodySmall),
-                const SizedBox(height: 4),
-                Text(value, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
-              ]),
-            ),
-          ]),
-        ),
+      width: width,
+      child: ZCard(
+        padding: const EdgeInsets.all(14),
+        onTap: onTap,
+        child: Row(children: [
+          Chip3D(icon: icon, colors: colors, size: 46),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Z.sub(context), fontSize: 12.5)),
+              const SizedBox(height: 2),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(value, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 17)),
+              ),
+            ]),
+          ),
+        ]),
       ),
     );
   }
@@ -241,19 +296,32 @@ class PageFrame extends StatelessWidget {
   final Widget body;
   final List<Widget> actions;
   final Widget? fab;
-  const PageFrame({super.key, required this.title, required this.body, this.actions = const [], this.fab});
+  final PreferredSizeWidget? bottom;
+  const PageFrame({super.key, required this.title, required this.body, this.actions = const [], this.fab, this.bottom});
   @override
-  Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(
-          title: Text(title),
-          actions: actions,
-          leading: ShellMenu.of(context) != null && !Navigator.of(context).canPop()
-              ? IconButton(icon: const Icon(Icons.menu), tooltip: 'Menu', onPressed: ShellMenu.of(context))
-              : null,
-        ),
-        body: body,
-        floatingActionButton: fab,
-      );
+  Widget build(BuildContext context) {
+    final nav = Navigator.of(context);
+    final menu = ShellMenu.of(context);
+    Widget? leading;
+    if (nav.canPop()) {
+      leading = Padding(padding: const EdgeInsets.all(7), child: SquareIconButton(icon: Icons.arrow_back, tooltip: 'Back', onTap: () => nav.maybePop()));
+    } else if (menu != null) {
+      leading = Padding(padding: const EdgeInsets.all(7), child: SquareIconButton(icon: Icons.menu, tooltip: 'Menu', onTap: menu));
+    }
+    return Scaffold(
+      appBar: AppBar(
+        toolbarHeight: 64,
+        leadingWidth: leading == null ? null : 58,
+        automaticallyImplyLeading: false,
+        title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
+        actions: [...actions, const SizedBox(width: 8)],
+        leading: leading,
+        bottom: bottom,
+      ),
+      body: body,
+      floatingActionButton: fab,
+    );
+  }
 }
 
 String today(BuildContext context) => AppScope.read(context).core.ctx.today();
@@ -272,7 +340,7 @@ Future<String?> scanBarcode(BuildContext context) => showDialog<String>(
       context: context,
       builder: (d) {
         var done = false;
-        return AlertDialog(
+        return ZDialog(
           title: const Text('Scan barcode'),
           content: SizedBox(
             width: 320,
@@ -285,7 +353,7 @@ Future<String?> scanBarcode(BuildContext context) => showDialog<String>(
               }
             }),
           ),
-          actions: [TextButton(onPressed: () => Navigator.pop(d), child: Text(context.tr('cancel')))],
+          actions: [OutlinedButton(onPressed: () => Navigator.pop(d), child: Text(context.tr('cancel')))],
         );
       },
     );

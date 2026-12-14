@@ -2,7 +2,7 @@
 ; Built by .github/workflows/build.yml after `flutter build windows --release`.
 ; Unverified until installed on a real Windows PC.
 #define AppName "Zahi Distribution Manager"
-#define AppVersion "1.0.0"
+#define AppVersion "1.1.0"
 #define Src "..\apps\zdm_app\build\windows\x64\runner\Release"
 
 [Setup]
@@ -20,6 +20,8 @@ ArchitecturesAllowed=x64compatible
 ; Company data lives in the user's AppData and backups, never in the program
 ; folder, so uninstalling or upgrading never deletes it.
 UninstallDisplayName={#AppName}
+SetupIconFile=..\apps\zdm_app\windows\runner\resources\app_icon.ico
+UninstallDisplayIcon={app}\zdm_app.exe
 
 [Files]
 Source: "{#Src}\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion

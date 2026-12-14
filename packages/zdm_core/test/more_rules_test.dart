@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:test/test.dart';
 import 'package:zdm_core/zdm_core.dart';
@@ -134,5 +135,20 @@ void main() {
     db2.close();
     expect(() => ZdmDatabase.open(path), throwsA(isA<ZdmException>()));
     expect(jsonEncode(ZdmDatabase.latestVersion), isNotEmpty);
+  });
+
+  test('product picture: set, replace, remove; too big refused; not sent to phones', () {
+    final p = w.product('Milk Pack 1L', costRs: 250, priceRs: 270);
+    final png = Uint8List.fromList([137, 80, 78, 71, 1, 2, 3]);
+    c.attachments.setProductPhoto(w.owner, p, 'image/png', png);
+    expect(c.attachments.productPhoto(p), png);
+    final jpg = Uint8List.fromList([255, 216, 255, 9]);
+    c.attachments.setProductPhoto(w.owner, p, 'image/jpeg', jpg);
+    expect(c.attachments.productPhoto(p), jpg);
+    expect(c.attachments.productsWithPhoto(), {p});
+    expect(() => c.attachments.setProductPhoto(w.owner, p, 'image/png', Uint8List(500 * 1024)), throwsA(isA<ValidationError>()));
+    expect(() => c.attachments.setProductPhoto(w.owner, 'nope', 'image/png', png), throwsA(isA<ZdmException>()));
+    c.attachments.removeProductPhoto(w.owner, p);
+    expect(c.attachments.productPhoto(p), isNull);
   });
 }

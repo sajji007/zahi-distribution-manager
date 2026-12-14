@@ -51,6 +51,55 @@ Future<void> big(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('real app and theme: every menu screen opens on PC and phone, in both languages', (tester) async {
+    // Real fonts, so text widths are like on a device (the test font draws every letter as a wide square).
+    await tester.runAsync(() async {
+      for (final (family, files) in [
+        ('Poppins', [for (final w in ['Regular', 'Medium', 'SemiBold', 'Bold', 'ExtraBold']) 'assets/fonts/Poppins-$w.ttf']),
+        ('NotoSans', ['assets/fonts/NotoSans.ttf']),
+        ('NotoNaskh', ['assets/fonts/NotoNaskhArabic.ttf']),
+      ]) {
+        final l = FontLoader(family);
+        for (final f in files) {
+          l.addFont(Future.value(ByteData.sublistView(File(f).readAsBytesSync())));
+        }
+        await l.load();
+      }
+    });
+    final s = await newState(tester, setUp: true);
+    s.login('owner', 'secret123');
+    addTearDown(tester.view.reset);
+    const keys = ['dashboard', 'new_sale', 'customers', 'products', 'stock', 'purchases', 'orders', 'vehicles', 'expenses', 'water',
+        'reports', 'manage', 'sync', 'backup', 'license', 'settings'];
+    for (final lang in ['en', 'ur']) {
+      s.setLang(lang);
+      for (final (size, phone) in [(const Size(1400, 900), false), (const Size(400, 860), true)]) {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1;
+        await tester.pumpWidget(ZdmApp(key: UniqueKey(), state: s));
+        await tester.pump();
+        for (final k in keys) {
+          if (phone) {
+            if (find.byKey(Key('nav_$k')).evaluate().isEmpty) {
+              await tester.tap(find.byKey(const Key('nav_more')));
+              await tester.pump(const Duration(milliseconds: 400));
+              if (find.byKey(Key('more_$k')).evaluate().isEmpty) continue;
+              await tester.tap(find.byKey(Key('more_$k')));
+            } else {
+              await tester.tap(find.byKey(Key('nav_$k')));
+            }
+          } else {
+            if (find.byKey(Key('nav_$k')).evaluate().isEmpty) continue;
+            await tester.tap(find.byKey(Key('nav_$k')));
+          }
+          await tester.pump(const Duration(milliseconds: 400));
+          await tester.pump(const Duration(milliseconds: 400));
+          expect(tester.takeException(), isNull, reason: '$k ($lang, ${phone ? 'phone' : 'pc'})');
+        }
+      }
+    }
+  });
+
   testWidgets('setup wizard creates the company and shows the login screen', (tester) async {
     await big(tester);
     final s = await newState(tester);

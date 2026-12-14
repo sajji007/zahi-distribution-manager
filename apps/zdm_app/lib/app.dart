@@ -5,24 +5,12 @@ import 'screens/login.dart';
 import 'screens/setup_wizard.dart';
 import 'screens/shell.dart';
 import 'state.dart';
+import 'ui/zui.dart';
 
-const zahiBlue = Color(0xFF1E5AA8);
+/// Kept for older code that still names the brand colour.
+const zahiBlue = Z.g2;
 
-ThemeData zdmTheme(Brightness b, {required bool urdu}) {
-  final scheme = ColorScheme.fromSeed(seedColor: zahiBlue, brightness: b, primary: b == Brightness.light ? zahiBlue : null);
-  return ThemeData(
-    colorScheme: scheme,
-    useMaterial3: true,
-    fontFamily: urdu ? 'NotoNaskh' : null,
-    scaffoldBackgroundColor: b == Brightness.light ? Colors.white : null,
-    appBarTheme: AppBarTheme(
-      backgroundColor: b == Brightness.light ? zahiBlue : null,
-      foregroundColor: b == Brightness.light ? Colors.white : null,
-    ),
-    inputDecorationTheme: const InputDecorationTheme(border: OutlineInputBorder(), isDense: true),
-    visualDensity: VisualDensity.standard,
-  );
-}
+ThemeData zdmTheme(Brightness b, {required bool urdu}) => zahiTheme(b, urdu: urdu);
 
 class ZdmApp extends StatelessWidget {
   final AppState state;

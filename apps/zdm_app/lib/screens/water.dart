@@ -5,6 +5,7 @@ import 'package:zdm_core/zdm_core.dart' hide Row;
 
 import '../i18n.dart';
 import '../state.dart';
+import '../ui/zui.dart';
 import '../ui/documents.dart';
 import '../ui/lines.dart';
 import '../ui/widgets.dart';
@@ -41,7 +42,7 @@ class _WaterScreenState extends State<WaterScreen> {
       child: PageFrame(
         title: context.tr('water'),
         body: Column(children: [
-          TabBar(isScrollable: true, tabs: [
+          TabBar(isScrollable: true, tabAlignment: TabAlignment.start, tabs: [
             Tab(text: context.tr('subscriptions')),
             const Tab(text: 'Packages'),
             const Tab(text: 'Dispensers'),
@@ -218,7 +219,7 @@ class _WaterScreenState extends State<WaterScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (d) => StatefulBuilder(
-        builder: (d, set) => AlertDialog(
+        builder: (d, set) => ZDialog(
           title: Text('${c['name']} • ${p['name']}'),
           content: Column(mainAxisSize: MainAxisSize.min, children: [
             IntField(controller: qty, label: '${context.tr('qty')} (${p['base_unit']})'),
@@ -244,7 +245,7 @@ class _WaterScreenState extends State<WaterScreen> {
               }),
           ]),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(d, false), child: Text(context.tr('cancel'))),
+            OutlinedButton(onPressed: () => Navigator.pop(d, false), child: Text(context.tr('cancel'))),
             FilledButton(
               onPressed: () => Navigator.pop(d, guarded(d, () => app.core.water.subscribe(app.actor!, customerId: c['id'] as String,
                   productId: p['id'] as String, unitId: app.core.products.baseUnit(p['id'] as String)['id'] as String, qty: intOf(qty),
@@ -271,7 +272,7 @@ class _WaterScreenState extends State<WaterScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (d) => StatefulBuilder(
-        builder: (d, set) => AlertDialog(
+        builder: (d, set) => ZDialog(
           title: Text('Package for ${c['name']}'),
           content: Column(mainAxisSize: MainAxisSize.min, children: [
             TextField(controller: name, decoration: InputDecoration(labelText: context.tr('name'))),
@@ -284,7 +285,7 @@ class _WaterScreenState extends State<WaterScreen> {
             ),
           ]),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(d, false), child: Text(context.tr('cancel'))),
+            OutlinedButton(onPressed: () => Navigator.pop(d, false), child: Text(context.tr('cancel'))),
             FilledButton(
               onPressed: () => Navigator.pop(d, guarded(d, () => app.core.water.sellPackage(app.actor!, customerId: c['id'] as String,
                   productId: p['id'] as String, name: name.text.trim(), totalBaseQty: intOf(qty), amount: paisa(amount), method: method)) != null),
@@ -304,14 +305,14 @@ class _WaterScreenState extends State<WaterScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (d) => StatefulBuilder(
-        builder: (d, set) => AlertDialog(
+        builder: (d, set) => ZDialog(
           title: Text('Deliver from ${k['package_no']}'),
           content: Column(mainAxisSize: MainAxisSize.min, children: [
             LocationPicker(value: loc, vehicles: true, label: 'From', onChanged: (v) => set(() => loc = v)),
             IntField(controller: qty, label: 'Bottles'),
           ]),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(d, false), child: Text(context.tr('cancel'))),
+            OutlinedButton(onPressed: () => Navigator.pop(d, false), child: Text(context.tr('cancel'))),
             FilledButton(
               onPressed: loc == null
                   ? null
@@ -334,14 +335,14 @@ class _WaterScreenState extends State<WaterScreen> {
     final rent = TextEditingController();
     final ok = await showDialog<bool>(
       context: context,
-      builder: (d) => AlertDialog(
+      builder: (d) => ZDialog(
         title: Text('Dispenser for ${c['name']}'),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           TextField(controller: serial, decoration: const InputDecoration(labelText: 'Serial number')),
           MoneyField(controller: rent, label: 'Monthly rent', required: true),
         ]),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(d, false), child: Text(context.tr('cancel'))),
+          OutlinedButton(onPressed: () => Navigator.pop(d, false), child: Text(context.tr('cancel'))),
           FilledButton(
             onPressed: () => Navigator.pop(d, guarded(d, () => app.core.water.rentDispenser(app.actor!, customerId: c['id'] as String,
                 serial: serial.text.trim(), monthlyRent: paisa(rent))) != null),
@@ -364,7 +365,7 @@ class _WaterScreenState extends State<WaterScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (d) => StatefulBuilder(
-        builder: (d, set) => AlertDialog(
+        builder: (d, set) => ZDialog(
           title: Text('${refund ? 'Refund' : 'Receive'} deposit • ${c['name']}'),
           content: Column(mainAxisSize: MainAxisSize.min, children: [
             MoneyField(controller: amount, label: context.tr('amount'), required: true),
@@ -379,7 +380,7 @@ class _WaterScreenState extends State<WaterScreen> {
             ],
           ]),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(d, false), child: Text(context.tr('cancel'))),
+            OutlinedButton(onPressed: () => Navigator.pop(d, false), child: Text(context.tr('cancel'))),
             FilledButton(
               onPressed: () => Navigator.pop(
                   d,
@@ -404,7 +405,7 @@ class _WaterScreenState extends State<WaterScreen> {
     final lost = TextEditingController();
     final ok = await showDialog<bool>(
       context: context,
-      builder: (d) => AlertDialog(
+      builder: (d) => ZDialog(
         title: const Text('Bottle / container type'),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           TextField(controller: name, decoration: InputDecoration(labelText: context.tr('name'))),
@@ -412,7 +413,7 @@ class _WaterScreenState extends State<WaterScreen> {
           MoneyField(controller: lost, label: 'Charge if lost'),
         ]),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(d, false), child: Text(context.tr('cancel'))),
+          OutlinedButton(onPressed: () => Navigator.pop(d, false), child: Text(context.tr('cancel'))),
           FilledButton(
             onPressed: () => Navigator.pop(d, guarded(d, () => app.core.containers.createType(app.actor!, name: name.text.trim(), kind: 'bottle_19l',
                 deposit: paisa(deposit), lostCharge: paisa(lost))) != null),
@@ -434,7 +435,7 @@ class _WaterScreenState extends State<WaterScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (d) => StatefulBuilder(
-        builder: (d, set) => AlertDialog(
+        builder: (d, set) => ZDialog(
           title: Text('${context.tr('fill_bottles')} • ${p['name']}'),
           content: Column(mainAxisSize: MainAxisSize.min, children: [
             LocationPicker(value: loc, onChanged: (v) => set(() => loc = v)),
@@ -442,7 +443,7 @@ class _WaterScreenState extends State<WaterScreen> {
             MoneyField(controller: cost, label: 'Cost per bottle'),
           ]),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(d, false), child: Text(context.tr('cancel'))),
+            OutlinedButton(onPressed: () => Navigator.pop(d, false), child: Text(context.tr('cancel'))),
             FilledButton(
               onPressed: loc == null
                   ? null

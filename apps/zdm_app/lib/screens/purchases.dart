@@ -3,6 +3,7 @@ import 'package:zdm_core/zdm_core.dart' hide Row;
 
 import '../i18n.dart';
 import '../state.dart';
+import '../ui/zui.dart';
 import '../ui/lines.dart';
 import '../ui/widgets.dart';
 
@@ -32,7 +33,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
                 label: Text(context.tr('add')))
             : null,
         body: Column(children: [
-          TabBar(tabs: [Tab(text: context.tr('purchases')), const Tab(text: 'Purchase orders'), Tab(text: context.tr('suppliers'))]),
+          Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 8), child: TabBar(isScrollable: true, tabAlignment: TabAlignment.start, tabs: [Tab(text: context.tr('purchases')), const Tab(text: 'Purchase orders'), Tab(text: context.tr('suppliers'))])),
           Expanded(
             child: TabBarView(children: [
               ListView(children: [
@@ -85,7 +86,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => StatefulBuilder(
-        builder: (c, set) => AlertDialog(
+        builder: (c, set) => ZDialog(
           title: Text('Pay ${s['name']}'),
           content: Form(
             key: form,
@@ -102,7 +103,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
             ]),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(c, false), child: Text(context.tr('cancel'))),
+            OutlinedButton(onPressed: () => Navigator.pop(c, false), child: Text(context.tr('cancel'))),
             FilledButton(
               onPressed: () {
                 if (!form.currentState!.validate()) return;
@@ -127,7 +128,7 @@ Future<String?> addSupplier(BuildContext context) async {
   final opening = TextEditingController();
   return showDialog<String>(
     context: context,
-    builder: (c) => AlertDialog(
+    builder: (c) => ZDialog(
       title: Text('${context.tr('add')} supplier'),
       content: SizedBox(
         width: 420,
@@ -139,7 +140,7 @@ Future<String?> addSupplier(BuildContext context) async {
         ]),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(c), child: Text(context.tr('cancel'))),
+        OutlinedButton(onPressed: () => Navigator.pop(c), child: Text(context.tr('cancel'))),
         FilledButton(
           onPressed: () {
             final id = guarded(c, () => app.core.suppliers.create(app.actor!, name: name.text.trim(),

@@ -3,6 +3,7 @@ import 'package:zdm_core/zdm_core.dart' hide Row;
 
 import '../i18n.dart';
 import '../state.dart';
+import '../ui/zui.dart';
 import '../ui/documents.dart' show pickFile;
 import '../ui/widgets.dart';
 
@@ -172,7 +173,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         const Divider(),
         const ListTile(
           leading: Icon(Icons.info_outline),
-          title: Text('Zahi Distribution Manager 1.0.0'),
+          title: Text('Zahi Distribution Manager 1.1.0'),
           subtitle: Text('Zahi Tech • Stock • Sales • Delivery • Recovery'),
         ),
       ]),
@@ -186,11 +187,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final t = TextEditingController(text: initial);
     return showDialog<String>(
       context: context,
-      builder: (c) => AlertDialog(
+      builder: (c) => ZDialog(
         title: Text(title),
         content: TextField(controller: t, autofocus: true),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c), child: Text(context.tr('cancel'))),
+          OutlinedButton(onPressed: () => Navigator.pop(c), child: Text(context.tr('cancel'))),
           FilledButton(onPressed: () => Navigator.pop(c, t.text.trim()), child: Text(context.tr('save'))),
         ],
       ),
@@ -203,14 +204,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final nw = TextEditingController();
     await showDialog<void>(
       context: context,
-      builder: (c) => AlertDialog(
+      builder: (c) => ZDialog(
         title: const Text('Change my password'),
         content: Column(mainAxisSize: MainAxisSize.min, children: [
           TextField(controller: old, obscureText: true, decoration: const InputDecoration(labelText: 'Current password')),
           TextField(controller: nw, obscureText: true, decoration: const InputDecoration(labelText: 'New password (at least 8 characters)')),
         ]),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(c), child: Text(context.tr('cancel'))),
+          OutlinedButton(onPressed: () => Navigator.pop(c), child: Text(context.tr('cancel'))),
           FilledButton(
             onPressed: () {
               final r = guarded(c, () {
@@ -239,7 +240,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => StatefulBuilder(
-        builder: (c, set) => AlertDialog(
+        builder: (c, set) => ZDialog(
           title: Text('${context.tr('add')} user'),
           content: SizedBox(
             width: 420,
@@ -263,7 +264,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ]),
           ),
           actions: [
-            TextButton(onPressed: () => Navigator.pop(c, false), child: Text(context.tr('cancel'))),
+            OutlinedButton(onPressed: () => Navigator.pop(c, false), child: Text(context.tr('cancel'))),
             FilledButton(
               onPressed: () {
                 final r = guarded(c, () => core.db.tx(() {

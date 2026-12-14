@@ -1,0 +1,863 @@
+import 'dart:typed_data';
+
+import 'package:material_ui/material_ui.dart';
+
+/// "Hara Bazaar" design system: fresh green with orange, soft 3D cards,
+/// rounded fields and shopping-app style tiles. Every screen takes its
+/// colours and shapes from here so the look stays the same everywhere.
+class Z {
+  static const g1 = Color(0xFF22C55E);
+  static const g2 = Color(0xFF059669);
+  static const o1 = Color(0xFFFDBA74);
+  static const o2 = Color(0xFFF97316);
+  static const red = Color(0xFFEF4444);
+  static const bg = Color(0xFFF2F7F4);
+  static const ink = Color(0xFF0E2A1F);
+  static const muted = Color(0xFF6B8077);
+  static const soft = Color(0xFFDCFCE7);
+  static const line = Color(0xFFE3ECE6);
+  static const shadowTint = Color(0xFF105E3C);
+
+  static const dBg = Color(0xFF0B1712);
+  static const dCard = Color(0xFF14261E);
+  static const dLine = Color(0xFF24402F);
+  static const dInk = Color(0xFFE6F2EC);
+  static const dMuted = Color(0xFF93AC9F);
+  static const dSoft = Color(0xFF173A28);
+
+  static const green = [g1, g2];
+  static const orange = [o1, o2];
+
+  /// Colour pairs for the 3D icon chips (light, dark end of the gradient).
+  static const chips = <List<Color>>[
+    [Color(0xFF34D399), Color(0xFF059669)],
+    [Color(0xFF60A5FA), Color(0xFF2563EB)],
+    [Color(0xFFFBBF24), Color(0xFFEA580C)],
+    [Color(0xFFF472B6), Color(0xFFDB2777)],
+    [Color(0xFFA78BFA), Color(0xFF6D28D9)],
+    [Color(0xFF22D3EE), Color(0xFF0891B2)],
+    [Color(0xFFFB7185), Color(0xFFE11D48)],
+    [Color(0xFF94A3B8), Color(0xFF475569)],
+  ];
+  static List<Color> chip(int i) => chips[i.abs() % chips.length];
+
+  /// Pastel backgrounds for product pictures.
+  static const pastels = <List<Color>>[
+    [Color(0xFFE0F2FE), Color(0xFFBAE6FD)],
+    [Color(0xFFFEE2E2), Color(0xFFFECACA)],
+    [Color(0xFFFEF3C7), Color(0xFFFDE68A)],
+    [Color(0xFFECFCCB), Color(0xFFD9F99D)],
+    [Color(0xFFCFFAFE), Color(0xFFA5F3FC)],
+    [Color(0xFFFCE7F3), Color(0xFFFBCFE8)],
+    [Color(0xFFEDE9FE), Color(0xFFDDD6FE)],
+    [Color(0xFFDCFCE7), Color(0xFFBBF7D0)],
+  ];
+
+  static bool isDark(BuildContext c) => Theme.of(c).brightness == Brightness.dark;
+  static Color card(BuildContext c) => isDark(c) ? dCard : Colors.white;
+  static Color text(BuildContext c) => isDark(c) ? dInk : ink;
+  static Color sub(BuildContext c) => isDark(c) ? dMuted : muted;
+  static Color lineOf(BuildContext c) => isDark(c) ? dLine : line;
+  static Color softOf(BuildContext c) => isDark(c) ? dSoft : soft;
+  static Color bgOf(BuildContext c) => isDark(c) ? dBg : bg;
+  static Color accent(BuildContext c) => isDark(c) ? g1 : g2;
+
+  static List<BoxShadow> shadow(BuildContext c, {double strength = 1}) => isDark(c)
+      ? [BoxShadow(color: Colors.black.withValues(alpha: .35 * strength), blurRadius: 18, offset: const Offset(0, 8))]
+      : [
+          BoxShadow(color: shadowTint.withValues(alpha: .14 * strength), blurRadius: 26, spreadRadius: -8, offset: const Offset(0, 12)),
+          BoxShadow(color: shadowTint.withValues(alpha: .05 * strength), blurRadius: 6, offset: const Offset(0, 2)),
+        ];
+
+  static LinearGradient grad(List<Color> c) => LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: c);
+
+  static int hash(String s) {
+    var h = 0;
+    for (final u in s.codeUnits) {
+      h = (h * 31 + u) & 0x7fffffff;
+    }
+    return h;
+  }
+
+  /// Picture for a product without a photo: an emoji for common goods
+  /// (works on Windows and Android), otherwise the first letters.
+  static String? emojiFor(String name, String? category) {
+    final s = '$name ${category ?? ''}'.toLowerCase();
+    const map = <String, String>{
+      'milk': '🥛', 'dairy': '🥛', 'doodh': '🥛', 'yogurt': '🥛', 'dahi': '🥛',
+      'water': '💧', 'pani': '💧', 'bottle 19': '💧',
+      'cola': '🥤', 'drink': '🥤', 'juice': '🧃', 'pepsi': '🥤', 'sprite': '🥤', 'soda': '🥤', 'beverage': '🥤',
+      'chips': '🍟', 'snack': '🍟', 'nimko': '🍟', 'biscuit': '🍪', 'cookie': '🍪', 'cake': '🍰',
+      'oil': '🫒', 'ghee': '🧈', 'butter': '🧈', 'tea': '🍵', 'chai': '🍵', 'coffee': '☕',
+      'rice': '🍚', 'chawal': '🍚', 'flour': '🌾', 'atta': '🌾', 'sugar': '🍬', 'cheeni': '🍬', 'candy': '🍬', 'toffee': '🍬',
+      'soap': '🧼', 'shampoo': '🧴', 'detergent': '🧺', 'surf': '🧺', 'powder': '🧺', 'cream': '🧴', 'lotion': '🧴',
+      'egg': '🥚', 'anda': '🥚', 'bread': '🍞', 'noodle': '🍜', 'spice': '🌶️', 'masala': '🌶️', 'salt': '🧂', 'namak': '🧂',
+      'chocolate': '🍫', 'ice cream': '🍦', 'fruit': '🍎', 'tissue': '🧻', 'medicine': '💊', 'tablet': '💊',
+    };
+    for (final e in map.entries) {
+      if (s.contains(e.key)) return e.value;
+    }
+    return null;
+  }
+
+  static String initials(String name) {
+    final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+    if (parts.isEmpty) return '?';
+    final a = parts.first.characters.first.toUpperCase();
+    return parts.length > 1 ? a + parts[1].characters.first.toUpperCase() : a;
+  }
+}
+
+/// Theme for the whole app (light and dark).
+ThemeData zahiTheme(Brightness b, {required bool urdu}) {
+  final dark = b == Brightness.dark;
+  final ink = dark ? Z.dInk : Z.ink;
+  final muted = dark ? Z.dMuted : Z.muted;
+  final line = dark ? Z.dLine : Z.line;
+  final card = dark ? Z.dCard : Colors.white;
+  final scheme = ColorScheme.fromSeed(seedColor: Z.g2, brightness: b).copyWith(
+    primary: dark ? Z.g1 : Z.g2,
+    onPrimary: Colors.white,
+    primaryContainer: dark ? Z.dSoft : Z.soft,
+    onPrimaryContainer: dark ? Z.dInk : const Color(0xFF064E3B),
+    secondary: Z.o2,
+    onSecondary: Colors.white,
+    secondaryContainer: dark ? const Color(0xFF3B2414) : const Color(0xFFFFEDD5),
+    onSecondaryContainer: dark ? const Color(0xFFFED7AA) : const Color(0xFF9A3412),
+    tertiary: const Color(0xFF2563EB),
+    surface: card,
+    onSurface: ink,
+    onSurfaceVariant: muted,
+    outline: line,
+    outlineVariant: line,
+    error: Z.red,
+    errorContainer: dark ? const Color(0xFF3F1515) : const Color(0xFFFEE2E2),
+    surfaceContainerLowest: card,
+    surfaceContainerLow: card,
+    surfaceContainer: dark ? const Color(0xFF182C22) : const Color(0xFFF7FBF8),
+    surfaceContainerHigh: dark ? const Color(0xFF1B3127) : const Color(0xFFF1F6F3),
+    surfaceContainerHighest: dark ? const Color(0xFF203A2E) : const Color(0xFFEAF2ED),
+  );
+  final family = urdu ? 'NotoNaskh' : 'Poppins';
+  final fallback = urdu ? const ['Poppins', 'NotoSans', 'Noto Color Emoji', 'Segoe UI Emoji'] : const ['NotoSans', 'NotoNaskh', 'Noto Color Emoji', 'Segoe UI Emoji'];
+  final radius16 = BorderRadius.circular(16);
+  final base = ThemeData(useMaterial3: true, brightness: b, colorScheme: scheme, fontFamily: family, fontFamilyFallback: fallback);
+  final tt = base.textTheme.apply(bodyColor: ink, displayColor: ink);
+  return base.copyWith(
+    scaffoldBackgroundColor: dark ? Z.dBg : Z.bg,
+    canvasColor: dark ? Z.dBg : Z.bg,
+    textTheme: tt.copyWith(
+      headlineSmall: tt.headlineSmall?.copyWith(fontWeight: FontWeight.w800),
+      titleLarge: tt.titleLarge?.copyWith(fontWeight: FontWeight.w800, fontSize: 21),
+      titleMedium: tt.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+      titleSmall: tt.titleSmall?.copyWith(fontWeight: FontWeight.w700),
+      bodySmall: tt.bodySmall?.copyWith(color: muted),
+      labelLarge: tt.labelLarge?.copyWith(fontWeight: FontWeight.w700),
+    ),
+    appBarTheme: AppBarTheme(
+      backgroundColor: dark ? Z.dBg : Z.bg,
+      foregroundColor: ink,
+      surfaceTintColor: Colors.transparent,
+      elevation: 0,
+      scrolledUnderElevation: 0,
+      centerTitle: false,
+      titleTextStyle: TextStyle(fontFamily: family, fontFamilyFallback: fallback, fontSize: 21, fontWeight: FontWeight.w800, color: ink),
+    ),
+    cardTheme: CardThemeData(
+      color: card,
+      surfaceTintColor: Colors.transparent,
+      elevation: dark ? 1 : 3,
+      shadowColor: Z.shadowTint.withValues(alpha: dark ? .6 : .22),
+      margin: const EdgeInsets.symmetric(vertical: 6),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      clipBehavior: Clip.antiAlias,
+    ),
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: card,
+      isDense: false,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
+      labelStyle: TextStyle(color: muted, fontWeight: FontWeight.w500),
+      floatingLabelStyle: TextStyle(color: scheme.primary, fontWeight: FontWeight.w700),
+      hintStyle: TextStyle(color: muted.withValues(alpha: .8)),
+      prefixIconColor: scheme.primary,
+      suffixIconColor: muted,
+      border: OutlineInputBorder(borderRadius: radius16, borderSide: BorderSide(color: line, width: 1.5)),
+      enabledBorder: OutlineInputBorder(borderRadius: radius16, borderSide: BorderSide(color: line, width: 1.5)),
+      focusedBorder: OutlineInputBorder(borderRadius: radius16, borderSide: BorderSide(color: scheme.primary, width: 2)),
+      errorBorder: OutlineInputBorder(borderRadius: radius16, borderSide: const BorderSide(color: Z.red, width: 1.5)),
+      focusedErrorBorder: OutlineInputBorder(borderRadius: radius16, borderSide: const BorderSide(color: Z.red, width: 2)),
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        backgroundColor: scheme.primary,
+        foregroundColor: Colors.white,
+        minimumSize: const Size(64, 50),
+        padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
+        shape: RoundedRectangleBorder(borderRadius: radius16),
+        elevation: 3,
+        shadowColor: Z.g2.withValues(alpha: .45),
+        textStyle: TextStyle(fontFamily: family, fontFamilyFallback: fallback, fontWeight: FontWeight.w700, fontSize: 15),
+      ),
+    ),
+    elevatedButtonTheme: ElevatedButtonThemeData(
+      style: ElevatedButton.styleFrom(
+        backgroundColor: card,
+        foregroundColor: scheme.primary,
+        minimumSize: const Size(64, 48),
+        shape: RoundedRectangleBorder(borderRadius: radius16),
+        elevation: 2,
+        shadowColor: Z.shadowTint.withValues(alpha: .25),
+        textStyle: TextStyle(fontFamily: family, fontFamilyFallback: fallback, fontWeight: FontWeight.w700),
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: ink,
+        minimumSize: const Size(48, 48),
+        side: BorderSide(color: line, width: 1.5),
+        shape: RoundedRectangleBorder(borderRadius: radius16),
+        backgroundColor: card,
+        textStyle: TextStyle(fontFamily: family, fontFamilyFallback: fallback, fontWeight: FontWeight.w700),
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        foregroundColor: scheme.primary,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        textStyle: TextStyle(fontFamily: family, fontFamilyFallback: fallback, fontWeight: FontWeight.w700),
+      ),
+    ),
+    iconButtonTheme: IconButtonThemeData(style: IconButton.styleFrom(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)))),
+    floatingActionButtonTheme: FloatingActionButtonThemeData(
+      backgroundColor: Z.o2,
+      foregroundColor: Colors.white,
+      elevation: 6,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      extendedTextStyle: TextStyle(fontFamily: family, fontFamilyFallback: fallback, fontWeight: FontWeight.w700, fontSize: 15),
+    ),
+    chipTheme: base.chipTheme.copyWith(
+      backgroundColor: card,
+      selectedColor: scheme.primary,
+      secondarySelectedColor: scheme.primary,
+      checkmarkColor: Colors.white,
+      side: BorderSide(color: line),
+      shape: const StadiumBorder(),
+      labelStyle: TextStyle(fontFamily: family, fontFamilyFallback: fallback, fontWeight: FontWeight.w600, color: ink),
+      secondaryLabelStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+    ),
+    segmentedButtonTheme: SegmentedButtonThemeData(
+      style: ButtonStyle(
+        shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
+        side: WidgetStatePropertyAll(BorderSide(color: line, width: 1.5)),
+        backgroundColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? scheme.primaryContainer : card),
+        foregroundColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? scheme.primary : muted),
+        textStyle: WidgetStatePropertyAll(TextStyle(fontFamily: family, fontFamilyFallback: fallback, fontWeight: FontWeight.w700)),
+      ),
+    ),
+    tabBarTheme: TabBarThemeData(
+      labelColor: Colors.white,
+      unselectedLabelColor: muted,
+      indicatorSize: TabBarIndicatorSize.tab,
+      dividerColor: Colors.transparent,
+      labelStyle: TextStyle(fontFamily: family, fontFamilyFallback: fallback, fontWeight: FontWeight.w700, fontSize: 14),
+      unselectedLabelStyle: TextStyle(fontFamily: family, fontFamilyFallback: fallback, fontWeight: FontWeight.w600, fontSize: 14),
+      indicator: BoxDecoration(gradient: Z.grad(Z.green), borderRadius: BorderRadius.circular(999)),
+      labelPadding: const EdgeInsets.symmetric(horizontal: 18),
+      overlayColor: const WidgetStatePropertyAll(Colors.transparent),
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: dark ? Z.dBg : Z.bg,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
+      titleTextStyle: TextStyle(fontFamily: family, fontFamilyFallback: fallback, fontSize: 20, fontWeight: FontWeight.w800, color: ink),
+    ),
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: dark ? Z.dBg : Z.bg,
+      surfaceTintColor: Colors.transparent,
+      showDragHandle: true,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(28))),
+    ),
+    snackBarTheme: SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: const Color(0xFF14181F),
+      contentTextStyle: TextStyle(fontFamily: family, fontFamilyFallback: fallback, color: Colors.white, fontWeight: FontWeight.w600),
+      shape: RoundedRectangleBorder(borderRadius: radius16),
+    ),
+    listTileTheme: ListTileThemeData(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+      iconColor: scheme.primary,
+      titleTextStyle: TextStyle(fontFamily: family, fontFamilyFallback: fallback, fontWeight: FontWeight.w600, fontSize: 15, color: ink),
+      subtitleTextStyle: TextStyle(fontFamily: family, fontFamilyFallback: fallback, fontSize: 12.5, color: muted),
+    ),
+    dividerTheme: DividerThemeData(color: line, thickness: 1, space: 1),
+    switchTheme: SwitchThemeData(
+      thumbColor: const WidgetStatePropertyAll(Colors.white),
+      trackColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? Z.g1 : line),
+      trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
+    ),
+    checkboxTheme: CheckboxThemeData(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(6)),
+      fillColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? scheme.primary : null),
+    ),
+    dataTableTheme: DataTableThemeData(
+      headingTextStyle: TextStyle(fontFamily: family, fontFamilyFallback: fallback, fontWeight: FontWeight.w700, fontSize: 12.5, color: muted),
+      dataTextStyle: TextStyle(fontFamily: family, fontFamilyFallback: fallback, fontSize: 13.5, color: ink),
+      headingRowHeight: 44,
+      dividerThickness: 1,
+    ),
+    popupMenuTheme: PopupMenuThemeData(color: card, surfaceTintColor: Colors.transparent, shape: RoundedRectangleBorder(borderRadius: radius16)),
+    dropdownMenuTheme: DropdownMenuThemeData(
+      menuStyle: MenuStyle(
+        backgroundColor: WidgetStatePropertyAll(card),
+        shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: radius16)),
+      ),
+    ),
+    progressIndicatorTheme: ProgressIndicatorThemeData(color: scheme.primary, linearTrackColor: line),
+    navigationRailTheme: NavigationRailThemeData(backgroundColor: card),
+    tooltipTheme: TooltipThemeData(decoration: BoxDecoration(color: const Color(0xFF14181F), borderRadius: BorderRadius.circular(10))),
+  );
+}
+
+/// Rounded icon tile with a gradient, a top highlight and a coloured
+/// shadow, so it looks slightly raised (soft 3D).
+class Chip3D extends StatelessWidget {
+  final IconData? icon;
+  final Widget? child;
+  final List<Color> colors;
+  final double size;
+  final double? iconSize;
+  final double? radius;
+  const Chip3D({super.key, this.icon, this.child, this.colors = Z.green, this.size = 52, this.iconSize, this.radius});
+
+  @override
+  Widget build(BuildContext context) {
+    final r = BorderRadius.circular(radius ?? size * .34);
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        borderRadius: r,
+        gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: colors),
+        boxShadow: [BoxShadow(color: colors.last.withValues(alpha: .42), blurRadius: size * .3, spreadRadius: -size * .06, offset: Offset(0, size * .16))],
+      ),
+      child: Stack(children: [
+        // Glossy top highlight and darker bottom edge give the raised look.
+        Positioned.fill(
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              borderRadius: r,
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Colors.white.withValues(alpha: .30), Colors.white.withValues(alpha: 0), Colors.black.withValues(alpha: .10)],
+                stops: const [0, .5, 1],
+              ),
+            ),
+          ),
+        ),
+        Center(child: child ?? Icon(icon, color: Colors.white, size: iconSize ?? size * .48)),
+      ]),
+    );
+  }
+}
+
+/// White rounded card with a soft green-tinted shadow.
+class ZCard extends StatelessWidget {
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+  final EdgeInsetsGeometry? margin;
+  final VoidCallback? onTap;
+  final Color? color;
+  final double radius;
+  final Gradient? gradient;
+  final Color? borderColor;
+  const ZCard({super.key, required this.child, this.padding = const EdgeInsets.all(16), this.margin, this.onTap, this.color, this.radius = 22, this.gradient, this.borderColor});
+
+  @override
+  Widget build(BuildContext context) {
+    final r = BorderRadius.circular(radius);
+    return Container(
+      margin: margin,
+      decoration: BoxDecoration(
+        color: gradient == null ? (color ?? Z.card(context)) : null,
+        gradient: gradient,
+        borderRadius: r,
+        boxShadow: Z.shadow(context),
+        border: borderColor == null ? null : Border.all(color: borderColor!, width: 2),
+      ),
+      child: Material(
+        type: MaterialType.transparency,
+        borderRadius: r,
+        clipBehavior: Clip.antiAlias,
+        child: onTap == null ? Padding(padding: padding, child: child) : InkWell(onTap: onTap, child: Padding(padding: padding, child: child)),
+      ),
+    );
+  }
+}
+
+/// Big green (or orange) button with a soft 3D look.
+class GradientButton extends StatelessWidget {
+  final String label;
+  final IconData? icon;
+  final VoidCallback? onPressed;
+  final List<Color> colors;
+  final double height;
+  final bool expand;
+  final Widget? trailing;
+  const GradientButton({super.key, required this.label, this.icon, this.onPressed, this.colors = Z.green, this.height = 54, this.expand = true, this.trailing});
+
+  @override
+  Widget build(BuildContext context) {
+    final on = onPressed != null;
+    final cs = on ? colors : [Colors.grey.shade400, Colors.grey.shade500];
+    final r = BorderRadius.circular(18);
+    final content = Row(mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
+      if (icon != null) ...[Icon(icon, color: Colors.white, size: 21), const SizedBox(width: 10)],
+      Flexible(child: Text(label, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 16))),
+      if (trailing != null) ...[const SizedBox(width: 10), trailing!],
+    ]);
+    return Semantics(
+      button: true,
+      enabled: on,
+      child: Container(
+        height: height,
+        decoration: BoxDecoration(
+          borderRadius: r,
+          gradient: Z.grad(cs),
+          boxShadow: on ? [BoxShadow(color: cs.last.withValues(alpha: .45), blurRadius: 22, spreadRadius: -8, offset: const Offset(0, 12))] : null,
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          borderRadius: r,
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onPressed,
+            child: Stack(children: [
+              Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter,
+                        colors: [Colors.white.withValues(alpha: .22), Colors.white.withValues(alpha: 0)], stops: const [0, .55]),
+                  ),
+                ),
+              ),
+              Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: Center(child: content)),
+            ]),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Small key hint like "F2" shown next to a menu item on Windows.
+class KeyHint extends StatelessWidget {
+  final String label;
+  final Color? color;
+  const KeyHint(this.label, {super.key, this.color});
+  @override
+  Widget build(BuildContext context) {
+    final c = color ?? Z.sub(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+      decoration: BoxDecoration(border: Border.all(color: c.withValues(alpha: .6)), borderRadius: BorderRadius.circular(6)),
+      child: Text(label, style: TextStyle(fontSize: 10.5, color: c, fontWeight: FontWeight.w600)),
+    );
+  }
+}
+
+/// Green hero card with soft circles, used for the main figure on a page.
+class HeroBanner extends StatelessWidget {
+  final String label;
+  final String value;
+  final List<(String, String)> minis;
+  final List<Color> colors;
+  final Widget? badge;
+  const HeroBanner({super.key, required this.label, required this.value, this.minis = const [], this.colors = Z.green, this.badge});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(26),
+        gradient: Z.grad(colors),
+        boxShadow: [BoxShadow(color: colors.last.withValues(alpha: .45), blurRadius: 30, spreadRadius: -12, offset: const Offset(0, 18))],
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Stack(children: [
+        Positioned(right: -30, top: -30, child: _circle(150, .14)),
+        Positioned(right: 40, bottom: -55, child: _circle(110, .10)),
+        Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Expanded(child: Text(label, style: const TextStyle(color: Colors.white, fontSize: 13.5, fontWeight: FontWeight.w500))),
+              ?badge,
+            ]),
+            const SizedBox(height: 2),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: AlignmentDirectional.centerStart,
+              child: Text(value, style: const TextStyle(color: Colors.white, fontSize: 31, fontWeight: FontWeight.w800)),
+            ),
+            if (minis.isNotEmpty) ...[
+              const SizedBox(height: 14),
+              Row(children: [
+                for (var i = 0; i < minis.length; i++) ...[
+                  if (i > 0) const SizedBox(width: 10),
+                  Expanded(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                      decoration: BoxDecoration(color: Colors.white.withValues(alpha: .18), borderRadius: BorderRadius.circular(14)),
+                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(minis[i].$1, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 11)),
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Text(minis[i].$2, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15)),
+                        ),
+                      ]),
+                    ),
+                  ),
+                ],
+              ]),
+            ],
+          ]),
+        ),
+      ]),
+    );
+  }
+
+  Widget _circle(double s, double a) => Container(width: s, height: s, decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withValues(alpha: a)));
+}
+
+/// Section heading with an optional action on the other side.
+class SectionTitle extends StatelessWidget {
+  final String title;
+  final String? action;
+  final VoidCallback? onAction;
+  const SectionTitle(this.title, {super.key, this.action, this.onAction});
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(4, 18, 4, 10),
+        child: Row(children: [
+          Expanded(child: Text(title, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800))),
+          if (action != null) InkWell(onTap: onAction, child: Text(action!, style: TextStyle(color: Z.accent(context), fontWeight: FontWeight.w700, fontSize: 13))),
+        ]),
+      );
+}
+
+/// Rounded filter pill; the selected one is green.
+class ZPill extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback? onTap;
+  final Widget? leading;
+  const ZPill(this.label, {super.key, this.selected = false, this.onTap, this.leading});
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+        decoration: BoxDecoration(
+          gradient: selected ? Z.grad(Z.green) : null,
+          color: selected ? null : Z.card(context),
+          borderRadius: BorderRadius.circular(999),
+          boxShadow: selected
+              ? [BoxShadow(color: Z.g2.withValues(alpha: .45), blurRadius: 16, spreadRadius: -8, offset: const Offset(0, 8))]
+              : Z.shadow(context, strength: .6),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          if (leading != null) ...[leading!, const SizedBox(width: 6)],
+          Text(label, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: selected ? Colors.white : Z.sub(context))),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Coloured letter avatar for a customer, staff member or supplier.
+class LetterAvatar extends StatelessWidget {
+  final String name;
+  final double size;
+  final List<Color>? colors;
+  const LetterAvatar(this.name, {super.key, this.size = 46, this.colors});
+  @override
+  Widget build(BuildContext context) => Chip3D(
+        colors: colors ?? Z.chip(Z.hash(name)),
+        size: size,
+        radius: size * .32,
+        child: Text(Z.initials(name), style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: size * .36)),
+      );
+}
+
+/// Product picture: the saved photo, or a pastel tile with an emoji or
+/// the product's initials.
+class ProductThumb extends StatelessWidget {
+  final String name;
+  final String? category;
+  final Uint8List? photo;
+  final double size;
+  final double? height;
+  final double radius;
+  const ProductThumb({super.key, required this.name, this.category, this.photo, this.size = 52, this.height, this.radius = 16});
+
+  @override
+  Widget build(BuildContext context) {
+    final h = height ?? size;
+    final colors = Z.pastels[Z.hash(name) % Z.pastels.length];
+    final emoji = Z.emojiFor(name, category);
+    final dim = h < size ? h : size;
+    return Container(
+      width: size,
+      height: h,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(radius),
+        gradient: photo == null ? LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: colors) : null,
+        image: photo == null ? null : DecorationImage(image: MemoryImage(photo!), fit: BoxFit.cover),
+      ),
+      alignment: Alignment.center,
+      child: photo != null
+          ? null
+          : emoji != null
+              ? Text(emoji, style: TextStyle(fontSize: dim * .5, shadows: [Shadow(color: Colors.black.withValues(alpha: .2), blurRadius: 8, offset: const Offset(0, 5))]))
+              : Text(Z.initials(name),
+                  style: TextStyle(fontSize: dim * .34, fontWeight: FontWeight.w800, color: Color.lerp(colors.last, Colors.black, .55))),
+    );
+  }
+}
+
+/// Minus / number / plus control used in the cart.
+class QtyStepper extends StatelessWidget {
+  final int qty;
+  final VoidCallback? onMinus;
+  final VoidCallback onPlus;
+  final Widget? middle;
+  const QtyStepper({super.key, required this.qty, required this.onMinus, required this.onPlus, this.middle});
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(color: Z.bgOf(context), borderRadius: BorderRadius.circular(14)),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        _btn(context, Icons.remove, onMinus, false),
+        Padding(padding: const EdgeInsets.symmetric(horizontal: 6), child: middle ?? Text('$qty', style: const TextStyle(fontWeight: FontWeight.w800))),
+        _btn(context, Icons.add, onPlus, true),
+      ]),
+    );
+  }
+
+  Widget _btn(BuildContext context, IconData i, VoidCallback? on, bool primary) => GestureDetector(
+        onTap: on,
+        child: primary
+            ? Chip3D(icon: i, size: 30, iconSize: 18, radius: 10)
+            : Container(
+                width: 30,
+                height: 30,
+                decoration: BoxDecoration(color: Z.card(context), borderRadius: BorderRadius.circular(10), boxShadow: Z.shadow(context, strength: .5)),
+                child: Icon(i, size: 18, color: on == null ? Z.sub(context).withValues(alpha: .4) : Z.text(context)),
+              ),
+      );
+}
+
+/// Small coloured label such as "Cash", "Udhaar" or "Kam stock".
+class StatusBadge extends StatelessWidget {
+  final String text;
+  final Color color;
+  final bool solid;
+  const StatusBadge(this.text, {super.key, this.color = Z.g2, this.solid = false});
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        decoration: BoxDecoration(color: solid ? color : color.withValues(alpha: .13), borderRadius: BorderRadius.circular(9)),
+        child: Text(text, style: TextStyle(color: solid ? Colors.white : color, fontWeight: FontWeight.w800, fontSize: 11.5)),
+      );
+}
+
+/// Shown when a list has nothing in it yet.
+class EmptyState extends StatelessWidget {
+  final String text;
+  final IconData icon;
+  final Widget? action;
+  const EmptyState(this.text, {super.key, this.icon = Icons.inventory_2_outlined, this.action});
+  @override
+  Widget build(BuildContext context) => Center(
+        child: Padding(
+          padding: const EdgeInsets.all(32),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Chip3D(icon: icon, colors: Z.chip(7), size: 64),
+            const SizedBox(height: 14),
+            Text(text, textAlign: TextAlign.center, style: TextStyle(color: Z.sub(context), fontWeight: FontWeight.w600)),
+            if (action != null) ...[const SizedBox(height: 14), action!],
+          ]),
+        ),
+      );
+}
+
+/// One line in a list card: icon chip, title, subtitle and a value.
+class ZRow extends StatelessWidget {
+  final Widget leading;
+  final String title;
+  final String? subtitle;
+  final Widget? trailing;
+  final VoidCallback? onTap;
+  final bool divider;
+  const ZRow({super.key, required this.leading, required this.title, this.subtitle, this.trailing, this.onTap, this.divider = true});
+  @override
+  Widget build(BuildContext context) => InkWell(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 11),
+          decoration: BoxDecoration(border: divider ? Border(bottom: BorderSide(color: Z.lineOf(context))) : null),
+          child: Row(children: [
+            leading,
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5)),
+                if (subtitle != null && subtitle!.isNotEmpty)
+                  Text(subtitle!, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: Z.sub(context), fontSize: 12.5)),
+              ]),
+            ),
+            if (trailing != null) ...[const SizedBox(width: 8), trailing!],
+          ]),
+        ),
+      );
+}
+
+/// Simple bar chart for the last days' sales (no extra package needed).
+class BarChartZ extends StatelessWidget {
+  final List<(String, int)> bars;
+  final double height;
+  const BarChartZ({super.key, required this.bars, this.height = 180});
+  @override
+  Widget build(BuildContext context) {
+    final max = bars.fold<int>(1, (m, b) => b.$2 > m ? b.$2 : m);
+    return SizedBox(
+      height: height + 22,
+      child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+        for (var i = 0; i < bars.length; i++)
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
+                Tooltip(
+                  message: '${bars[i].$1}: Rs ${bars[i].$2 ~/ 100}',
+                  child: Container(
+                    height: 6 + (height - 6) * bars[i].$2 / max,
+                    decoration: BoxDecoration(
+                      borderRadius: const BorderRadius.vertical(top: Radius.circular(10), bottom: Radius.circular(4)),
+                      gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter,
+                          colors: i == bars.length - 1 ? Z.orange : Z.green),
+                      boxShadow: [BoxShadow(color: (i == bars.length - 1 ? Z.o2 : Z.g2).withValues(alpha: .35), blurRadius: 10, spreadRadius: -4, offset: const Offset(0, 6))],
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(bars[i].$1, style: TextStyle(fontSize: 11, color: Z.sub(context))),
+              ]),
+            ),
+          ),
+      ]),
+    );
+  }
+}
+
+/// Dialog that looks like a page on phones (full screen, buttons at the
+/// bottom) and like a rounded card on Windows. Short messages stay small.
+class ZDialog extends StatelessWidget {
+  final Widget? title;
+  final Widget? content;
+  final List<Widget>? actions;
+  final bool compact;
+  const ZDialog({super.key, this.title, this.content, this.actions, this.compact = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final w = MediaQuery.sizeOf(context).width;
+    final small = compact || content is Text || content == null;
+    final acts = actions ?? const <Widget>[];
+    if (w < 600 && !small) {
+      return Dialog.fullscreen(
+        backgroundColor: Z.bgOf(context),
+        child: Scaffold(
+          backgroundColor: Z.bgOf(context),
+          body: SafeArea(
+            child: Column(children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 16, 4),
+                child: Row(children: [
+                  SquareIconButton(icon: Icons.close, onTap: () => Navigator.of(context).maybePop()),
+                  const SizedBox(width: 12),
+                  Expanded(child: DefaultTextStyle.merge(style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800), child: title ?? const SizedBox())),
+                ]),
+              ),
+              Expanded(child: Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 8), child: content ?? const SizedBox())),
+              if (acts.isNotEmpty) _bar(context, acts),
+            ]),
+          ),
+        ),
+      );
+    }
+    return Dialog(
+      backgroundColor: Z.bgOf(context),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 720),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(22, 20, 22, 16),
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            if (title != null) ...[
+              DefaultTextStyle.merge(style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Z.text(context)), child: title!),
+              const SizedBox(height: 14),
+            ],
+            if (content != null) Flexible(child: content!),
+            if (acts.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              Wrap(alignment: WrapAlignment.end, spacing: 10, runSpacing: 8, children: acts),
+            ],
+          ]),
+        ),
+      ),
+    );
+  }
+
+  Widget _bar(BuildContext context, List<Widget> acts) => Container(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+        decoration: BoxDecoration(
+          color: Z.card(context),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
+          boxShadow: Z.shadow(context),
+        ),
+        child: Row(children: [
+          for (var i = 0; i < acts.length; i++) ...[
+            if (i > 0) const SizedBox(width: 10),
+            Expanded(flex: i == acts.length - 1 ? 2 : 1, child: SizedBox(height: 52, child: acts[i])),
+          ],
+        ]),
+      );
+}
+
+/// Square white button used for back, close and small actions in headers.
+class SquareIconButton extends StatelessWidget {
+  final IconData icon;
+  final VoidCallback? onTap;
+  final String? tooltip;
+  final Widget? badge;
+  const SquareIconButton({super.key, required this.icon, this.onTap, this.tooltip, this.badge});
+  @override
+  Widget build(BuildContext context) {
+    final b = ZCard(
+      padding: EdgeInsets.zero,
+      radius: 14,
+      onTap: onTap,
+      child: SizedBox(width: 42, height: 42, child: Icon(icon, size: 21, color: Z.text(context))),
+    );
+    final w = badge == null ? b : Stack(clipBehavior: Clip.none, children: [b, Positioned(top: -4, right: -4, child: badge!)]);
+    return tooltip == null ? w : Tooltip(message: tooltip!, child: w);
+  }
+}
