@@ -127,6 +127,29 @@ jobs:
         run: |
           flutter pub get
           flutter build windows --release
+      - name: Put the Visual C++ runtime DLLs next to both EXEs
+        # Without these, a PC that never had the Microsoft Visual C++
+        # Redistributable shows "VCRUNTIME140_1.dll was not found".
+        shell: pwsh
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          $vs = & $vswhere -latest -products * -property installationPath
+          $crt = Get-ChildItem "$vs\VC\Redist\MSVC\*\x64\Microsoft.VC14*.CRT" -Directory -ErrorAction SilentlyContinue | Sort-Object FullName | Select-Object -Last 1
+          if ($crt) { $from = $crt.FullName } else { $from = "$env:WINDIR\System32" }
+          Write-Host "Runtime DLLs from: $from"
+          $dlls = 'vcruntime140.dll','vcruntime140_1.dll','msvcp140.dll','msvcp140_1.dll','msvcp140_2.dll','concrt140.dll'
+          foreach ($dir in 'apps\zdm_app\build\windows\x64\runner\Release', 'apps\zahi_license_generator\build\windows\x64\runner\Release') {
+            foreach ($d in $dlls) {
+              $src = Join-Path $from $d
+              if (-not (Test-Path $src)) { $src = Join-Path "$env:WINDIR\System32" $d }
+              if (Test-Path $src) { Copy-Item $src $dir -Force }
+            }
+            foreach ($must in 'vcruntime140.dll','vcruntime140_1.dll','msvcp140.dll') {
+              if (-not (Test-Path (Join-Path $dir $must))) { throw "$must missing in $dir" }
+            }
+            Write-Host "== $dir"
+            Get-ChildItem $dir -Filter *.dll | ForEach-Object { Write-Host $_.Name }
+          }
       - name: Installer (Inno Setup, free)
         shell: pwsh
         run: |

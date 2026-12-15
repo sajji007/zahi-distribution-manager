@@ -2,6 +2,7 @@
 
 ## 1.2.0 (15 December 2026, field team and cloud, unverified on devices)
 Everything from 1.1.0 stays, with the same "Hara Bazaar" look.
+- Fixed: on a PC without the Microsoft Visual C++ Redistributable, ZDM and the License Generator stopped with "VCRUNTIME140_1.dll was not found". The needed runtime files now come with the installer and the portable zip.
 - One app for everyone: Admin, Manager, Order booker, Salesman, Driver and Warehouse logins, each sees only its own screens. Existing companies get the new Order booker role on update.
 - Order booker (phone): "My route" with today's shops, search, done/left filter and a visit sheet per shop: new order, repeat last order, recovery, or no order with a reason. Visits keep GPS (when allowed) and show on the office "Team today" screen.
 - Delivery (phone): "My deliveries" with each order, change quantities, cash and digital payment, signature/photo/GPS proof, or mark failed with a reason.
