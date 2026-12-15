@@ -47,6 +47,12 @@ jobs:
       - name: License Generator
         working-directory: apps/zahi_license_generator
         run: flutter pub get && flutter analyze --no-fatal-infos && flutter test
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: ZDM Cloud server (relay, owner login, online orders)
+        working-directory: cloud
+        run: node --experimental-sqlite --test test/worker.test.mjs
 
   android:
     needs: test

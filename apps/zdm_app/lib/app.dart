@@ -12,6 +12,15 @@ const zahiBlue = Z.g2;
 
 ThemeData zdmTheme(Brightness b, {required bool urdu}) => zahiTheme(b, urdu: urdu);
 
+/// Same look on a small phone, a tablet and a big desktop screen: the
+/// phone's own text size and the app's text size setting, with a little
+/// less on very narrow phones and a little more on very wide screens.
+double fitTextScale(MediaQueryData mq, double userScale) {
+  final w = mq.size.width;
+  final auto = w < 360 ? .92 : w >= 2200 ? 1.15 : w >= 1700 ? 1.07 : 1.0;
+  return (mq.textScaler.scale(14) / 14 * userScale * auto).clamp(.8, 1.8);
+}
+
 class ZdmApp extends StatelessWidget {
   final AppState state;
   const ZdmApp({super.key, required this.state});
@@ -32,10 +41,16 @@ class ZdmApp extends StatelessWidget {
             theme: zdmTheme(Brightness.light, urdu: app.rtl),
             darkTheme: zdmTheme(Brightness.dark, urdu: app.rtl),
             themeMode: app.themeMode,
-            builder: (c, child) => Directionality(
-              textDirection: app.rtl ? TextDirection.rtl : TextDirection.ltr,
-              child: Listener(onPointerDown: (_) => app.touch(), child: child!),
-            ),
+            builder: (c, child) {
+              final mq = MediaQuery.of(c);
+              return MediaQuery(
+                data: mq.copyWith(textScaler: TextScaler.linear(fitTextScale(mq, app.textScale))),
+                child: Directionality(
+                  textDirection: app.rtl ? TextDirection.rtl : TextDirection.ltr,
+                  child: Listener(onPointerDown: (_) => app.touch(), child: child!),
+                ),
+              );
+            },
             home: home,
           );
         }),

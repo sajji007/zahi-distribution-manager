@@ -242,10 +242,12 @@ async function route(req, env) {
   // ---- cloud backup (encrypted on the PC) --------------------------------
   if (m === 'GET' && p === '/v1/owner/backups') {
     const { u } = await session(req, env);
+    if (u.role === 'viewer') throw new HttpError(403, 'forbidden', 'Only the owner or an admin can get backups');
     return json({ backups: await listBackups(env, u.company_id) });
   }
   if (m === 'GET' && p === '/v1/owner/backup') {
     const { u } = await session(req, env);
+    if (u.role === 'viewer') throw new HttpError(403, 'forbidden', 'Only the owner or an admin can get backups');
     return json(await backupPart(env, u.company_id, url));
   }
 

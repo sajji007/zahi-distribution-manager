@@ -1,5 +1,15 @@
 # Release notes
 
+## 1.2.0 (15 December 2026, field team and cloud, unverified on devices)
+Everything from 1.1.0 stays, with the same "Hara Bazaar" look.
+- One app for everyone: Admin, Manager, Order booker, Salesman, Driver and Warehouse logins, each sees only its own screens. Existing companies get the new Order booker role on update.
+- Order booker (phone): "My route" with today's shops, search, done/left filter and a visit sheet per shop: new order, repeat last order, recovery, or no order with a reason. Visits keep GPS (when allowed) and show on the office "Team today" screen.
+- Delivery (phone): "My deliveries" with each order, change quantities, cash and digital payment, signature/photo/GPS proof, or mark failed with a reason.
+- Office: new Dispatch screen (pick ready orders, see the load summary, assign vehicle and warehouse) with a delivery board, and "Team today" with visits, sales, recovery and map links.
+- ZDM Cloud (optional, free Cloudflare plan, see CLOUD.md): internet sync and pairing for phones, owner/admin email login with a live dashboard in the app or any browser, daily encrypted cloud backup with restore, and an online order page with a secret link per shop (share by WhatsApp).
+- Screen fit: text size setting (small to extra large) and automatic size for small phones, tablets and big PC screens; side menu from tablet width.
+- Not online yet: the cloud server is ready but not deployed; that needs the owner's Cloudflare account (see CLOUD.md).
+
 ## 1.1.0 (14 December 2026, new look, unverified on devices)
 - New interface, design "Hara Bazaar": green and orange colours, Poppins font, soft cards and 3D icons, like a shopping app. It starts from the very first screen (setup and login).
 - Phone: bottom menu with Home, Products, a big orange New Sale button, Customers and More (all other screens as big tiles). Windows: green side menu with the F-key next to each item.

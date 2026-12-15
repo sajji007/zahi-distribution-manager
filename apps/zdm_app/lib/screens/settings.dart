@@ -3,6 +3,7 @@ import 'package:zdm_core/zdm_core.dart' hide Row;
 
 import '../i18n.dart';
 import '../state.dart';
+import 'cloud.dart';
 import '../ui/zui.dart';
 import '../ui/documents.dart' show pickFile;
 import '../ui/widgets.dart';
@@ -45,6 +46,33 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ],
           selected: {app.themeMode},
           onSelectionChanged: (s) => app.setTheme(s.first),
+        ),
+        _section(context, context.tr('text_size')),
+        SegmentedButton<double>(
+          key: const Key('text_size'),
+          segments: const [
+            ButtonSegment(value: .9, label: Text('A-')),
+            ButtonSegment(value: 1.0, label: Text('A')),
+            ButtonSegment(value: 1.15, label: Text('A+')),
+            ButtonSegment(value: 1.3, label: Text('A++')),
+          ],
+          selected: {const [.9, 1.0, 1.15, 1.3].contains(app.textScale) ? app.textScale : 1.0},
+          onSelectionChanged: (s) => app.setTextScale(s.first),
+        ),
+        if (app.isFieldDevice)
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(context.tr('visit_gps')),
+            subtitle: Text(context.tr('visit_gps_hint')),
+            value: app.db.setting('visit_gps') != 'off',
+            onChanged: (v) => setState(() => app.db.setSetting('visit_gps', v ? 'on' : 'off')),
+          ),
+        ListTile(
+          contentPadding: EdgeInsets.zero,
+          leading: const Icon(Icons.admin_panel_settings),
+          title: Text(context.tr('owner_login')),
+          subtitle: Text(context.tr('owner_login_short')),
+          onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const OwnerCloudScreen())),
         ),
         _section(context, 'Security'),
         ListTile(
@@ -173,7 +201,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         const Divider(),
         const ListTile(
           leading: Icon(Icons.info_outline),
-          title: Text('Zahi Distribution Manager 1.1.0'),
+          title: Text('Zahi Distribution Manager 1.2.0'),
           subtitle: Text('Zahi Tech • Stock • Sales • Delivery • Recovery'),
         ),
       ]),

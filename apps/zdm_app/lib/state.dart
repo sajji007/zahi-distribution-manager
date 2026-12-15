@@ -22,9 +22,15 @@ class AppState extends ChangeNotifier {
   Actor? actor;
   DateTime _lastActivity = DateTime.now();
   Timer? _timer;
+  Timer? _cloudTimer;
+  OfficeCloud? _cloud;
+  DeviceCloud? _deviceCloud;
+  bool _cloudBusy = false;
+  int _cloudTicks = 0;
 
   AppState(this.core, {required this.dataDir, required this.dbPath}) {
     _timer = Timer.periodic(const Duration(minutes: 1), (_) => _tick());
+    _cloudTimer = Timer.periodic(const Duration(seconds: 30), (_) => unawaited(cloudTick()));
   }
 
   static Future<AppState> open(String dataDir, {Clock? clock}) async {
@@ -47,6 +53,47 @@ class AppState extends ChangeNotifier {
   ZdmDatabase get db => core.db;
   DeviceSync get device => _device ??= DeviceSync(core);
   OfficeSync get office => _office ??= OfficeSync(core);
+  OfficeCloud get cloud => _cloud ??= OfficeCloud(core, office);
+  DeviceCloud get deviceCloud => _deviceCloud ??= DeviceCloud(core, device);
+
+  /// ZDM Cloud in the background. The office PC answers phones and online
+  /// orders every half minute and keeps a daily backup in the cloud; a
+  /// phone with internet sync sends its work every five minutes.
+  Future<void> cloudTick({bool force = false}) async {
+    if (_cloudBusy || dbPath == ':memory:' && !force) return;
+    _cloudBusy = true;
+    _cloudTicks++;
+    try {
+      if (!isFieldDevice) {
+        if (!core.setup.isSetUp || !cloud.linked || !cloud.autoSync && !force) return;
+        final r = await cloud.poll();
+        if ((r['handled'] as int? ?? 0) > 0 || (r['web_orders'] as int? ?? 0) > 0) notifyListeners();
+        if (db.setting('cloud_backup_auto') != 'off' && cloud.backupDue) {
+          final tmp = await Directory.systemTemp.createTemp('zdm-cloud');
+          try {
+            await cloud.backupNow(Actor.system(), tempDir: tmp.path);
+          } finally {
+            await tmp.delete(recursive: true);
+          }
+        }
+      } else if (deviceCloud.ready && db.setting('cloud_phone_auto') != 'off' && (force || _cloudTicks % 10 == 0)) {
+        final r = await deviceCloud.syncNow();
+        if (r['waiting'] != true) notifyListeners();
+      }
+    } catch (_) {
+      // Shown on the ZDM Cloud / Sync screens from the saved last error.
+    } finally {
+      _cloudBusy = false;
+    }
+  }
+
+  /// Text size: the user's choice times a small automatic fit for very
+  /// small phones and very large screens.
+  double get textScale => double.tryParse(db.setting('ui_text_scale') ?? '') ?? 1.0;
+  void setTextScale(double v) {
+    db.setSetting('ui_text_scale', '$v');
+    notifyListeners();
+  }
 
   /// A phone paired with an office works through the sync outbox.
   bool get isFieldDevice => device.paired;
@@ -129,6 +176,8 @@ class AppState extends ChangeNotifier {
     server = null;
     _device = null;
     _office = null;
+    _cloud = null;
+    _deviceCloud = null;
     core.db.raw.dispose();
     core = ZdmCore.open(ZdmDatabase.open(dbPath), licensePublicKey: licensePublicKey);
     actor = null;
@@ -171,6 +220,8 @@ class AppState extends ChangeNotifier {
     server = null;
     _device = null;
     _office = null;
+    _cloud = null;
+    _deviceCloud = null;
     core.db.raw.dispose();
     String? safety;
     Object? error;
@@ -190,6 +241,7 @@ class AppState extends ChangeNotifier {
   @override
   void dispose() {
     _timer?.cancel();
+    _cloudTimer?.cancel();
     super.dispose();
   }
 }

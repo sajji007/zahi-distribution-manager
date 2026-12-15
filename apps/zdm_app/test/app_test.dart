@@ -11,6 +11,8 @@ import 'package:zdm_app/screens/customers.dart';
 import 'package:zdm_app/screens/dashboard.dart';
 import 'package:zdm_app/screens/expenses.dart';
 import 'package:zdm_app/screens/field.dart';
+import 'package:zdm_app/screens/field_team.dart';
+import 'package:zdm_app/screens/cloud.dart';
 import 'package:zdm_app/screens/license.dart';
 import 'package:zdm_app/screens/manage.dart';
 import 'package:zdm_app/screens/orders.dart';
@@ -152,7 +154,8 @@ void main() {
       'orders': const OrdersScreen(), 'vehicles': const VehiclesScreen(), 'expenses': const ExpensesScreen(),
       'water': const WaterScreen(), 'reports': const ReportsScreen(), 'sync': const SyncScreen(),
       'backup': const BackupScreen(), 'license': const LicenseScreen(), 'settings': const SettingsScreen(),
-      'manage': const ManageScreen(),
+      'manage': const ManageScreen(), 'dispatch': const DispatchScreen(), 'team': const TeamTodayScreen(),
+      'cloud': const CloudScreen(), 'owner_cloud': const OwnerCloudScreen(),
     };
     for (final lang in ['en', 'ur']) {
       s.setLang(lang);
@@ -499,5 +502,103 @@ void main() {
     await tester.sendKeyEvent(LogicalKeyboardKey.f4);
     await tester.pumpAndSettle();
     expect(find.byType(ProductsScreen), findsOneWidget);
+  });
+
+  testWidgets('order booker phone: route visit with no-order reason, repeat order; office dispatches the order', (tester) async {
+    await big(tester);
+    final office = await newState(tester, setUp: true);
+    final owner = office.login('owner', 'secret123');
+    final oc = office.core;
+    final wh = office.db.query('SELECT id FROM locations WHERE type = ?', ['warehouse']).first['id'] as String;
+    final pid = oc.products.create(owner, ProductInput(name: 'Juice 250ml', sku: 'J25', baseUnit: 'Piece',
+        purchasePrice: Money.fromRupees(40), retailPrice: Money.fromRupees(60), wholesalePrice: Money.fromRupees(60), distributorPrice: Money.fromRupees(60)));
+    final unit = oc.products.baseUnit(pid)['id'] as String;
+    oc.stock.openingStock(owner, productId: pid, locationId: wh, baseQty: 300, unitCost: Money.fromRupees(40));
+    final staff = oc.staff.create(owner, name: 'Bilal', kind: 'salesman');
+    final uid = oc.users.create(owner, username: 'bilal', displayName: 'Bilal', role: DefaultRoles.orderBooker, pin: '1111', staffId: staff);
+    final route = oc.routes.createRoute(owner, name: 'Model Town', salesmanId: staff, visitDays: '');
+    final shop = oc.customers.create(owner, CustomerInput(name: 'Ahmad Store', routeId: route));
+    final old = oc.orders.create(owner, customerId: shop, lines: [SaleLineInput(productId: pid, unitId: unit, qty: 12)]);
+    oc.orders.approve(owner, old, wh);
+
+    final saved = HttpOverrides.current;
+    HttpOverrides.global = null;
+    addTearDown(() => HttpOverrides.global = saved);
+    final phone = (await tester.runAsync(() async {
+      final server = SyncServer(office.office);
+      final port = await server.start(port: 0, address: null);
+      try {
+        final p = await AppState.memory(clock: clock);
+        final qr = await office.office.startPairing(owner, deviceName: 'Bilal phone', userId: uid, host: '127.0.0.1');
+        final req = await p.device.pairingRequest(jsonDecode(jsonEncode(qr)) as Map<String, Object?>);
+        final resp = await SyncClient('127.0.0.1', port).post('/zdm/pair', req);
+        await p.device.finishPairing(qr, resp);
+        return p;
+      } finally {
+        await server.stop();
+      }
+    }))!;
+    addTearDown(phone.dispose);
+    phone.login('bilal', '1111', pin: true);
+    expect(phone.can(Perm.visitsCreate), isTrue);
+
+    await tester.pumpWidget(host(phone, const RouteVisitsScreen()));
+    await tester.pump();
+    expect(find.text('Ahmad Store'), findsWidgets);
+    await tester.tap(find.byKey(Key('visit_$shop')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('visit_repeat')), findsOneWidget); // last order came with the snapshot
+    await tester.tap(find.byKey(const Key('visit_no_order')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(noOrderReasons.first));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('no_order_save')));
+    await tester.pumpAndSettle();
+    expect(phone.db.query("SELECT * FROM outbox WHERE type = 'visit.log'"), hasLength(1));
+    expect(phone.device.visitState(shop, oc.ctx.today()), 'no_order');
+
+    // Repeat last order opens the order screen with the cart filled.
+    await tester.tap(find.byKey(Key('visit_$shop')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('visit_repeat')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Juice 250ml'), findsWidgets);
+    expect(find.text('Rs 720'), findsWidgets); // 12 × Rs 60, as last time
+    await tester.pumpWidget(const SizedBox()); // close the pushed order screen
+
+    await tester.pumpWidget(host(phone, const MyDeliveriesScreen()));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+
+    // Office: the approved order goes on the van from the dispatch screen.
+    final van = oc.vehicles.create(owner, number: 'LES-11');
+    await tester.pumpWidget(host(office, const DispatchScreen()));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    expect(find.text('Ahmad Store'), findsWidgets);
+    await tester.tap(find.text('Ahmad Store').first);
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('dispatch_go')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Yes').last);
+    await tester.pumpAndSettle();
+    final o = office.db.one('SELECT status, vehicle_id, loading_id FROM orders WHERE id = ?', [old])!;
+    expect(o['status'], 'loaded');
+    expect(o['vehicle_id'], van);
+    expect(o['loading_id'], isNotNull);
+
+    await tester.pumpWidget(host(office, const TeamTodayScreen()));
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('text size setting changes the app text scale', (tester) async {
+    final s = await newState(tester, setUp: true);
+    s.login('owner', 'secret123');
+    s.setTextScale(1.3);
+    await tester.pumpWidget(ZdmApp(state: s));
+    await tester.pump();
+    final ctx = tester.element(find.byType(Scaffold).first);
+    expect(MediaQuery.textScalerOf(ctx).scale(10), closeTo(13, .5));
   });
 }

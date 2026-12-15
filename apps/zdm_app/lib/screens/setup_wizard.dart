@@ -6,6 +6,7 @@ import '../state.dart';
 import '../ui/auth_frame.dart';
 import '../ui/widgets.dart';
 import '../ui/zui.dart';
+import 'cloud.dart';
 import 'sync.dart';
 
 /// First run: business details, type, language and the owner's login.
@@ -137,6 +138,21 @@ class _SetupWizardState extends State<SetupWizard> {
                 const Expanded(
                   child: Text('This is a salesman or driver phone: connect it to the office',
                       style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5)),
+                ),
+                Icon(Icons.chevron_right_rounded, color: Z.sub(context)),
+              ]),
+            ),
+            const SizedBox(height: 10),
+            ZCard(
+              key: const Key('owner_cloud_entry'),
+              color: Z.softOf(context),
+              padding: const EdgeInsets.all(12),
+              onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const OwnerCloudScreen())),
+              child: Row(children: [
+                Chip3D(icon: Icons.admin_panel_settings_rounded, colors: Z.chip(2), size: 40),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(t('owner_login_setup'), style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5)),
                 ),
                 Icon(Icons.chevron_right_rounded, color: Z.sub(context)),
               ]),

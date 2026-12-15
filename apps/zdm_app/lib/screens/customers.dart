@@ -274,6 +274,8 @@ class _CustomerDetailState extends State<CustomerDetail> {
         ('customer_prices', Icons.sell_rounded, 4, 'Special rates',
             () => Navigator.of(context).push(MaterialPageRoute<void>(
                 builder: (_) => AppScope(state: app, child: CustomerPricesScreen(customerId: widget.customerId))))),
+      if (!app.isFieldDevice && app.can(Perm.cloudManage) && app.cloud.linked && app.db.setting('shop_enabled') == '1')
+        ('customer_shop_link', Icons.language_rounded, 3, context.tr('online_order_link'), () => shopLinkDialog(context, c)),
       if (c['lat'] != null && c['lng'] != null)
         ('customer_map', Icons.map_rounded, 1, 'Map',
             () => launchUrl(Uri.parse('https://www.google.com/maps/search/?api=1&query=${c['lat']},${c['lng']}'), mode: LaunchMode.externalApplication)),
@@ -451,6 +453,50 @@ Future<void> receivePayment(BuildContext context, String customerId) async {
           },
         ),
       ]),
+    ),
+  );
+}
+
+
+/// The shop's own online order link (ZDM Cloud). Anyone with the link can
+/// order for this shop, so it is sent only to the shop.
+Future<void> shopLinkDialog(BuildContext context, DbRow c) async {
+  final app = AppScope.read(context);
+  final cid = c['id'] as String;
+  final link = await guardedAsync(context, () => app.cloud.shopLink(app.actor!, cid));
+  if (link == null || !context.mounted) return;
+  await showDialog<void>(
+    context: context,
+    builder: (d) => ZDialog(
+      title: Text(d.tr('online_order_link')),
+      content: SizedBox(
+        width: 420,
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(d.tr('shop_link_hint')),
+          const SizedBox(height: 10),
+          SelectableText(link, style: const TextStyle(fontWeight: FontWeight.w700)),
+        ]),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () async {
+            if (!await confirm(d, d.tr('shop_link_remove')) || !d.mounted) return;
+            final ok = await guardedAsync(d, () async {
+              await app.cloud.removeShopLink(app.actor!, cid);
+              return true;
+            });
+            if (ok == true && d.mounted) Navigator.pop(d);
+          },
+          child: Text(d.tr('remove'), style: const TextStyle(color: Colors.red)),
+        ),
+        OutlinedButton.icon(
+          onPressed: () => openWhatsApp(d, c['whatsapp'] as String? ?? c['mobile'] as String?,
+              '${app.db.setting('business_name') ?? ''}: ${d.tr('shop_link_message')}\n$link'),
+          icon: const Icon(Icons.chat_rounded),
+          label: Text(d.tr('whatsapp')),
+        ),
+        FilledButton(onPressed: () => Navigator.pop(d), child: Text(d.tr('close'))),
+      ],
     ),
   );
 }

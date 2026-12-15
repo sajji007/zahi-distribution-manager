@@ -38,5 +38,12 @@ Key: **Implemented** = code written. **Tested** = automated tests ran and passed
 | 32 | English/Urdu, RTL, dark theme | Implemented | Implemented | Tested (all screens open in Urdu RTL) |
 | 33 | Keyboard shortcuts, barcode scanning in sale/product search, logo upload | Implemented | Implemented | F-key shortcuts, USB-scanner barcode and logo tested; phone camera scan not tried on a real phone |
 | 34 | Future cloud interfaces | Sync and backup are behind interfaces | — | Design only |
+| 35 | Order booker role, route visits (order, repeat, recovery, no-order reason) | Implemented | Implemented (My route) | Tested (core + phone screen) |
+| 36 | Delivery on phone (quantities, payment, proof, failed with reason) | Implemented | Implemented (My deliveries) | Tested (core); screen opens in tests |
+| 37 | Dispatch and delivery board, Team today | Implemented | Implemented | Tested (core + dispatch screen) |
+| 38 | ZDM Cloud: internet sync/pairing, owner/admin email login, live dashboard | Implemented | Implemented (ZDM Cloud, Owner login, web /owner) | Tested against a local copy of the server; **not deployed** (needs owner's Cloudflare account) |
+| 39 | Cloud backup (daily, encrypted, 5 kept) and restore from owner login | Implemented | Implemented | Tested against the local server; **not deployed** |
+| 40 | Online order page (secret link per shop, orders become booked orders) | Implemented | Implemented | Tested against the local server; **not deployed** |
+| 41 | Text size and screen fit (phone, tablet, PC) | Implemented | Implemented | Tested (setting changes text scale) |
 | 36 | New interface 1.1.0 (Design 1 "Hara Bazaar") and product photos | Implemented (photos in core, tested) | Implemented | Every menu screen opens on PC and phone size in English and Urdu (tested); looks checked on screenshots, not on a device |
 | 35 | Builds: Windows EXE, installer, APK, AAB | Built on GitHub Actions (13 Dec 2026) | — | Built, **not installed on a device yet** (unverified); trial-only and debug-signed until the public key and keystore are added |

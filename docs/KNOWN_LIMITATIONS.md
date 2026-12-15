@@ -1,10 +1,12 @@
-# Known limitations (version 1.1.0)
+# Known limitations (version 1.2.0)
 
 ## Not built yet
 - Direct Google Drive upload from the app. It needs Zahi Tech's own Google Cloud setup (see GOOGLE_DRIVE_GUIDE.md). Until then the phone's share sheet sends the backup to the customer's own Drive.
 - Background backup on Android while the app is closed. The daily backup runs when someone logs in, and every hour while the app is open.
 
 ## Not verified
+- ZDM Cloud is not online. The server and app screens are built and tested against a local copy of the server, but it is not deployed; that needs the owner's Cloudflare account (see CLOUD.md). It has not been tried over a real internet connection.
+- Version 1.2.0 builds (field team and cloud screens) have not been installed on a real PC or phone.
 - The Windows EXE, installer, APK and AAB are built on GitHub (version 1.1.0 on 14 Dec 2026, see TEST_REPORT.md) but have not been installed or tried on a real PC or phone. The new look was checked only on screenshots made by the tests.
 - These first builds have no license public key, so they run only as the 14-day trial; and the APK/AAB are debug-signed (not for the Play Store).
 - Not tried on real phones, a real Wi-Fi network, Windows Firewall, or real printers.
@@ -18,3 +20,6 @@
 - Moving the computer clock back more than 2 hours puts the app in read-only mode until it is corrected.
 - The database on disk is not encrypted (backups are). See SECURITY_AUDIT.md.
 - A license is tied to one computer's activation code; a new computer needs a new license.
+- Cloud: the office PC must be on and ZDM open for phone orders and online orders to be handled; phones wait in the cloud until then.
+- Cloud: every email login (owner, admin and manager) can open the company summary, so give manager logins only to trusted people. Only owner and admin can get cloud backups.
+- Cloud: if the owner forgets the cloud password there is no reset by email; the cloud has to be unlinked and linked again from the office PC.

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:mobile_scanner/mobile_scanner.dart';
@@ -197,8 +198,14 @@ class _OfficeSyncViewState extends State<_OfficeSyncView> {
     final qr = await guardedAsync(context, () async {
       final port = app.serverPort ?? await app.startServer();
       final ips = await SyncServer.localAddresses();
-      return app.office.startPairing(app.actor!, deviceName: name.text.trim(), userId: userId!, vehicleId: vehicleId,
+      final q = await app.office.startPairing(app.actor!, deviceName: name.text.trim(), userId: userId!, vehicleId: vehicleId,
           host: ips.firstOrNull, port: port);
+      // With ZDM Cloud on, the same code also pairs over the internet.
+      if (app.cloud.linked) {
+        q['cloud_url'] = app.cloud.url;
+        q['cloud_code'] = app.cloud.companyCode;
+      }
+      return q;
     });
     if (qr == null || !context.mounted) return;
     final text = jsonEncode(qr);
@@ -213,6 +220,11 @@ class _OfficeSyncViewState extends State<_OfficeSyncView> {
             const SizedBox(height: 12),
             SelectableText('Code: ${qr['code']}', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold, letterSpacing: 2)),
             const Text('On the phone: open Zahi Distribution Manager, choose "Connect to office", and scan this. The code works once, for a few minutes.'),
+            if (qr['cloud_code'] != null) ...[
+              const SizedBox(height: 8),
+              Text('${context.tr('over_internet')}: ${context.tr('company_code')} ${qr['cloud_code']} • ${context.tr('pair_code')} ${qr['code']}',
+                  style: const TextStyle(fontWeight: FontWeight.w700)),
+            ],
           ]),
         ),
         actions: [
@@ -264,6 +276,7 @@ class _DeviceSyncViewState extends State<_DeviceSyncView> {
     final host = app.db.setting('sync_office_host');
     final port = int.tryParse(app.db.setting('sync_office_port') ?? '') ?? 47321;
     if (host == null || host.isEmpty) {
+      if (app.deviceCloud.ready) return _syncCloud();
       toast(context, 'Office address unknown. Use a sync file, or pair again on the same Wi-Fi.', error: true);
       return;
     }
@@ -277,6 +290,18 @@ class _DeviceSyncViewState extends State<_DeviceSyncView> {
     setState(() {
       busy = false;
       if (r != null) lastResult = _describe(r);
+    });
+    app.changed();
+  }
+
+  Future<void> _syncCloud() async {
+    final app = AppScope.read(context);
+    setState(() => busy = true);
+    final r = await guardedAsync(context, () => app.deviceCloud.syncNow());
+    if (!mounted) return;
+    setState(() {
+      busy = false;
+      if (r != null) lastResult = r['waiting'] == true ? context.tr('sent_office_busy') : _describe(r);
     });
     app.changed();
   }
@@ -297,7 +322,8 @@ class _DeviceSyncViewState extends State<_DeviceSyncView> {
           child: ListTile(
             leading: const Icon(Icons.business),
             title: Text(app.db.setting('business_name') ?? 'Office'),
-            subtitle: Text('Office: ${app.db.setting('sync_office_host') ?? '-'} • Last sync: ${app.db.setting('sync_last_ok') ?? 'never'}'),
+            subtitle: Text('Office: ${(app.db.setting('sync_office_host') ?? '').isEmpty ? (app.deviceCloud.ready ? 'internet' : '-') : app.db.setting('sync_office_host')}'
+                '${app.deviceCloud.ready ? ' + internet' : ''} • Last sync: ${app.db.setting('sync_last_ok') ?? 'never'}'),
           ),
         ),
         const SizedBox(height: 8),
@@ -308,6 +334,23 @@ class _DeviceSyncViewState extends State<_DeviceSyncView> {
           label: Text(context.tr('sync_now')),
           style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
         ),
+        if (app.deviceCloud.ready && (app.db.setting('sync_office_host') ?? '').isNotEmpty) ...[
+          const SizedBox(height: 8),
+          OutlinedButton.icon(
+            key: const Key('sync_cloud'),
+            onPressed: busy ? null : _syncCloud,
+            icon: const Icon(Icons.cloud_sync),
+            label: Text(context.tr('sync_internet')),
+            style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+          ),
+        ],
+        if (app.deviceCloud.ready)
+          SwitchListTile(
+            contentPadding: EdgeInsets.zero,
+            title: Text(context.tr('cloud_phone_auto')),
+            value: app.db.setting('cloud_phone_auto') != 'off',
+            onChanged: (v) => setState(() => app.db.setSetting('cloud_phone_auto', v ? 'on' : 'off')),
+          ),
         if (lastResult != null) Padding(padding: const EdgeInsets.all(8), child: Text(lastResult!)),
         const SizedBox(height: 8),
         Wrap(spacing: 8, runSpacing: 8, children: [
@@ -359,6 +402,9 @@ class DevicePairScreen extends StatefulWidget {
 class _DevicePairScreenState extends State<DevicePairScreen> {
   final pasted = TextEditingController();
   final host = TextEditingController();
+  final cloudUrl = TextEditingController();
+  final companyCode = TextEditingController();
+  final pairCode = TextEditingController();
   bool scanning = false;
   bool busy = false;
 
@@ -372,17 +418,30 @@ class _DevicePairScreenState extends State<DevicePairScreen> {
       return;
     }
     if (host.text.trim().isNotEmpty) qr['host'] = host.text.trim();
-    if (qr['host'] == null) {
+    final hasCloud = qr['cloud_url'] != null && qr['cloud_code'] != null;
+    if (qr['host'] == null && !hasCloud) {
       toast(context, 'Enter the office computer address shown on the office screen', error: true);
       return;
     }
     setState(() => busy = true);
     final ok = await guardedAsync(context, () async {
-      final req = await app.device.pairingRequest(qr);
-      final resp = await SyncClient(qr['host'] as String, (qr['port'] as int?) ?? 47321).post('/zdm/pair', req);
-      await app.device.finishPairing(qr, resp);
-      app.db.setSetting('sync_office_host', qr['host'] as String);
-      app.db.setSetting('sync_office_port', '${qr['port'] ?? 47321}');
+      if (qr['host'] != null) {
+        try {
+          final req = await app.device.pairingRequest(qr);
+          final resp = await SyncClient(qr['host'] as String, (qr['port'] as int?) ?? 47321).post('/zdm/pair', req);
+          await app.device.finishPairing(qr, resp);
+          app.db.setSetting('sync_office_host', qr['host'] as String);
+          app.db.setSetting('sync_office_port', '${qr['port'] ?? 47321}');
+          return true;
+        } on ZdmException catch (e) {
+          // Only "can't reach the office" falls back to the internet.
+          if (!hasCloud || !const {'office_unreachable', 'timeout'}.contains(e.code)) rethrow;
+        } on SocketException {
+          if (!hasCloud) rethrow;
+        }
+      }
+      // Not on the office Wi-Fi: pair over the internet with ZDM Cloud.
+      await app.deviceCloud.pairByCode(cloudUrl: qr['cloud_url'] as String, companyCode: qr['cloud_code'] as String, pairCode: qr['code'] as String);
       return true;
     });
     if (!mounted) return;
@@ -423,6 +482,40 @@ class _DevicePairScreenState extends State<DevicePairScreen> {
         TextField(controller: host, decoration: const InputDecoration(labelText: 'Office address (only if different, e.g. 192.168.1.10)')),
         const SizedBox(height: 8),
         FilledButton(onPressed: busy ? null : () => _pair(pasted.text), child: busy ? const CircularProgressIndicator() : const Text('Connect')),
+        const SizedBox(height: 24),
+        SectionTitle(context.tr('over_internet')),
+        Text(context.tr('pair_internet_hint')),
+        TextField(controller: cloudUrl, keyboardType: TextInputType.url, decoration: InputDecoration(labelText: context.tr('cloud_address'))),
+        TextField(key: const Key('pair_company_code'), controller: companyCode, textCapitalization: TextCapitalization.characters,
+            decoration: InputDecoration(labelText: context.tr('company_code'))),
+        TextField(key: const Key('pair_code'), controller: pairCode, textCapitalization: TextCapitalization.characters,
+            decoration: InputDecoration(labelText: context.tr('pair_code'))),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          onPressed: busy
+              ? null
+              : () async {
+                  if (cloudUrl.text.trim().isEmpty || companyCode.text.trim().isEmpty || pairCode.text.trim().isEmpty) {
+                    toast(context, context.tr('fill_all'), error: true);
+                    return;
+                  }
+                  final app = AppScope.read(context);
+                  setState(() => busy = true);
+                  final ok = await guardedAsync(context, () async {
+                    await app.deviceCloud.pairByCode(cloudUrl: cloudUrl.text, companyCode: companyCode.text, pairCode: pairCode.text);
+                    return true;
+                  });
+                  if (!mounted) return;
+                  setState(() => busy = false);
+                  if (ok == true) {
+                    toast(this.context, 'Connected. Log in with your office username.');
+                    app.changed();
+                    Navigator.of(this.context).popUntil((r) => r.isFirst);
+                  }
+                },
+          icon: const Icon(Icons.cloud_sync),
+          label: Text(context.tr('connect_internet')),
+        ),
       ]),
     );
   }

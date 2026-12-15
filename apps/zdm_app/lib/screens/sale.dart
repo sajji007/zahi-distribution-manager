@@ -33,7 +33,9 @@ class _Line {
 class SaleScreen extends StatefulWidget {
   final String? customerId;
   final bool orderMode;
-  const SaleScreen({super.key, this.customerId, this.orderMode = false});
+  /// Cart to start with, for example the shop's last order (repeat order).
+  final List<({String productId, String unitId, int qty})> initialLines;
+  const SaleScreen({super.key, this.customerId, this.orderMode = false, this.initialLines = const []});
   @override
   State<SaleScreen> createState() => _SaleScreenState();
 }
@@ -64,6 +66,11 @@ class _SaleScreenState extends State<SaleScreen> {
     super.initState();
     final app = AppScope.read(context);
     if (widget.customerId != null) customer = app.core.customers.get(widget.customerId!);
+    for (final l in widget.initialLines) {
+      final p = app.db.one('SELECT * FROM products WHERE id = ?', [l.productId]);
+      final u = app.core.products.units(l.productId).where((u) => u['id'] == l.unitId).firstOrNull;
+      if (p != null && u != null && (p['active'] as int? ?? 1) == 1 && l.qty > 0) lines.add(_Line(p, u, l.qty));
+    }
     if (!app.isFieldDevice) {
       final w = app.core.stock.warehouses();
       warehouseId = w.isEmpty ? null : w.first['id'] as String;
@@ -145,6 +152,8 @@ class _SaleScreenState extends State<SaleScreen> {
         if (r != null && mounted) {
           toast(context, app.isFieldDevice ? 'Order booked. It goes to the office at the next sync.' : 'Order saved');
           _reset();
+          // Opened from a shop visit: go back to the route list.
+          if (widget.customerId != null && Navigator.of(context).canPop()) Navigator.of(context).pop(true);
         }
         return;
       }

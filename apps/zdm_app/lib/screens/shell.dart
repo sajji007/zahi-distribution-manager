@@ -7,10 +7,12 @@ import '../ui/zui.dart';
 import '../i18n.dart';
 import '../state.dart';
 import 'backup.dart';
+import 'cloud.dart';
 import 'customers.dart';
 import 'dashboard.dart';
 import 'expenses.dart';
 import 'field.dart';
+import 'field_team.dart';
 import 'license.dart';
 import 'manage.dart';
 import 'orders.dart';
@@ -64,6 +66,8 @@ class _ShellState extends State<Shell> {
     if (app.isFieldDevice) {
       return [
         const _Dest('dashboard', Icons.today, FieldTodayScreen.new),
+        if (can(Perm.visitsCreate)) const _Dest('my_route', Icons.route, RouteVisitsScreen.new),
+        if (can(Perm.deliveryRun)) const _Dest('my_deliveries', Icons.local_shipping, MyDeliveriesScreen.new),
         if (can(Perm.salesCreate)) const _Dest('new_sale', Icons.point_of_sale, SaleScreen.new),
         if (can(Perm.recoveryCreate)) const _Dest('customers', Icons.people, CustomersScreen.new),
         if (can(Perm.ordersCreate)) const _Dest('book_order', Icons.assignment, _bookOrder),
@@ -81,13 +85,16 @@ class _ShellState extends State<Shell> {
       if (can(Perm.stockView)) const _Dest('stock', Icons.warehouse, StockScreen.new),
       if (can(Perm.purchasesManage)) const _Dest('purchases', Icons.shopping_cart, PurchasesScreen.new),
       if (can(Perm.ordersCreate) && app.moduleOn('orders')) const _Dest('orders', Icons.assignment, OrdersScreen.new),
+      if (can(Perm.dispatchManage) && app.moduleOn('orders')) const _Dest('dispatch', Icons.alt_route, DispatchScreen.new),
       if ((can(Perm.loadingManage) || can(Perm.closingApprove)) && app.moduleOn('vehicles')) const _Dest('vehicles', Icons.local_shipping, VehiclesScreen.new),
+      if (can(Perm.teamView)) const _Dest('team_today', Icons.groups, TeamTodayScreen.new),
       if (can(Perm.expensesCreate)) const _Dest('expenses', Icons.receipt_long, ExpensesScreen.new),
       if (can(Perm.waterManage) && app.moduleOn('water')) const _Dest('water', Icons.water_drop, WaterScreen.new),
       if (can(Perm.reportsView)) const _Dest('reports', Icons.bar_chart, ReportsScreen.new),
       if (can(Perm.routesManage) || can(Perm.staffManage) || can(Perm.schemesManage) || can(Perm.accountingView))
         const _Dest('manage', Icons.tune, ManageScreen.new),
       if (can(Perm.syncManage)) const _Dest('sync', Icons.sync, SyncScreen.new),
+      if (can(Perm.cloudManage) || app.cloud.linked && can(Perm.syncManage)) const _Dest('zdm_cloud', Icons.cloud, CloudScreen.new),
       if (can(Perm.backupManage)) const _Dest('backup', Icons.backup, BackupScreen.new),
       if (can(Perm.licenseManage)) const _Dest('license', Icons.verified, LicenseScreen.new),
       const _Dest('settings', Icons.settings, SettingsScreen.new),
@@ -112,7 +119,9 @@ class _ShellState extends State<Shell> {
     final app = AppScope.of(context);
     final dests = _dests(app);
     if (index >= dests.length) index = 0;
-    final wide = MediaQuery.sizeOf(context).width >= 900;
+    final width = MediaQuery.sizeOf(context).width;
+    // Tablets in landscape get the side menu too; it is narrower there.
+    final wide = width >= 840;
     final page = KeyedSubtree(key: ValueKey(dests[index].key), child: dests[index].page());
     final nav = ShellNav(go: (k) => _go(dests, k), has: (k) => dests.any((d) => d.key == k), child: page);
     if (wide) {
@@ -127,7 +136,7 @@ class _ShellState extends State<Shell> {
           autofocus: true,
           child: Scaffold(
             body: Row(children: [
-              SizedBox(width: 256, child: _Sidebar(dests: dests, index: index, onPick: (i) => setState(() => index = i))),
+              SizedBox(width: width >= 1200 ? 256 : 224, child: _Sidebar(dests: dests, index: index, onPick: (i) => setState(() => index = i))),
               Expanded(child: body),
             ]),
           ),
@@ -137,7 +146,10 @@ class _ShellState extends State<Shell> {
 
     // Phone: bottom bar with the main pages, a big orange New Sale button
     // in the middle, and everything else on the More page.
-    final mainKeys = app.isFieldDevice ? const ['dashboard', 'customers', 'book_order'] : const ['dashboard', 'products', 'customers'];
+    bool has(String k) => dests.any((d) => d.key == k);
+    final mainKeys = app.isFieldDevice
+        ? ['dashboard', has('my_route') ? 'my_route' : 'customers', has('my_deliveries') ? 'my_deliveries' : 'book_order']
+        : const ['dashboard', 'products', 'customers'];
     final tabs = [for (final k in mainKeys) if (dests.any((d) => d.key == k)) dests.firstWhere((d) => d.key == k)];
     final sale = dests.where((d) => d.key == 'new_sale').firstOrNull;
     final current = dests[index].key;
