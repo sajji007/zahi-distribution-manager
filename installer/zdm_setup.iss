@@ -35,3 +35,21 @@ Name: "desktopicon"; Description: "Create a desktop shortcut"; GroupDescription:
 
 [Run]
 Filename: "{app}\zdm_app.exe"; Description: "Start {#AppName}"; Flags: nowait postinstall skipifsilent
+
+[Code]
+// Asks once at uninstall whether to remove this PC's ZDM data as well, so a
+// fresh start is possible. "No" (the default) keeps everything for a reinstall.
+procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
+var
+  DataDir: String;
+begin
+  if (CurUninstallStep = usPostUninstall) and (not UninstallSilent) then
+  begin
+    DataDir := ExpandConstant('{userappdata}\Zahi Tech\Zahi Distribution Manager');
+    if DirExists(DataDir) then
+      if MsgBox('Also delete all ZDM data on this PC (company, users, sales, stock, license)?' + #13#10 + #13#10 +
+                'Choose Yes only for a completely fresh start. Choose No to keep your data for the next install.',
+                mbConfirmation, MB_YESNO or MB_DEFBUTTON2) = IDYES then
+        DelTree(DataDir, True, True, True);
+  end;
+end;

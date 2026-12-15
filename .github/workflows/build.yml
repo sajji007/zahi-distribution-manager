@@ -124,9 +124,13 @@ jobs:
           flutter build windows --release --dart-define=ZDM_LICENSE_PUBLIC_KEY="$PUB"
       - name: Build License Generator (Windows, for Zahi Tech only)
         working-directory: apps/zahi_license_generator
+        shell: bash
+        env:
+          SEED: ${{ secrets.ZDM_LICENSE_SIGNING_SEED }}
         run: |
           flutter pub get
-          flutter build windows --release
+          if [ -z "$SEED" ]; then echo "::warning::ZDM_LICENSE_SIGNING_SEED not set: the Generator will ask to create its own key."; fi
+          flutter build windows --release --dart-define=ZDM_LICENSE_SIGNING_SEED="$SEED"
       - name: Put the Visual C++ runtime DLLs next to both EXEs
         # Without these, a PC that never had the Microsoft Visual C++
         # Redistributable shows "VCRUNTIME140_1.dll was not found".

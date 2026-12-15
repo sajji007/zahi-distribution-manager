@@ -313,7 +313,7 @@ class _IssuePageState extends State<IssuePage> {
       appBar: AppBar(
         toolbarHeight: 64,
         title: const Row(children: [BrandMark(size: 36), SizedBox(width: 10), Text('License Generator')]),
-        actions: [IconButton(tooltip: 'Lock', icon: const Icon(Icons.lock_rounded), onPressed: widget.onLock)],
+        actions: [if (!widget.generator.builtIn) IconButton(tooltip: 'Lock', icon: const Icon(Icons.lock_rounded), onPressed: widget.onLock)],
       ),
       body: body,
       bottomNavigationBar: NavigationBar(
@@ -350,8 +350,11 @@ class _IssuePageState extends State<IssuePage> {
             child: Row(children: [
               const Icon(Icons.lock_open_rounded, color: G.g2),
               const SizedBox(width: 10),
-              const Expanded(child: Text('Key unlocked', style: TextStyle(fontWeight: FontWeight.w700, color: G.ink))),
-              IconButton(key: const Key('lock'), tooltip: 'Lock', icon: const Icon(Icons.lock_rounded, color: G.g2), onPressed: widget.onLock),
+              Expanded(
+                  child: Text(widget.generator.builtIn ? 'Zahi Tech key built in' : 'Key unlocked',
+                      style: const TextStyle(fontWeight: FontWeight.w700, color: G.ink))),
+              if (!widget.generator.builtIn)
+                IconButton(key: const Key('lock'), tooltip: 'Lock', icon: const Icon(Icons.lock_rounded, color: G.g2), onPressed: widget.onLock),
             ]),
           ),
         ]),

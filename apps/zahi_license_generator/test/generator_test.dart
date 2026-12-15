@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:zahi_license_generator/generator.dart';
 import 'package:zahi_license_generator/main.dart';
 import 'package:zdm_license/zdm_license.dart';
+import 'package:zdm_license/signing.dart' show LicenseSigner;
 
 void main() {
   late Directory dir;
@@ -34,6 +35,25 @@ void main() {
     await expectLater(again.unlock('wrong password'), throwsA(isA<LicenseError>()));
     await again.unlock('correct horse 1');
     expect(again.unlocked, isTrue);
+  });
+
+  test('a built-in key opens ready, cannot be locked or replaced, and signs licenses', () async {
+    final seed = List<int>.generate(32, (i) => i * 7 % 256);
+    final g = Generator(File('${dir.path}/signing_key.json'), builtInSeed: seed);
+    await g.load();
+    expect(g.builtIn, isTrue);
+    expect(g.hasKey, isTrue);
+    expect(g.unlocked, isTrue);
+    g.lock();
+    expect(g.unlocked, isTrue);
+    final pub = g.publicKey!;
+    expect(pub, await LicenseSigner(await LicenseSigner.fromSeed(seed)).publicKeyB64());
+    await expectLater(g.createKey('correct horse 1', 'correct horse 1'), throwsA(isA<LicenseError>()));
+    expect(File('${dir.path}/signing_key.json').existsSync(), isFalse);
+    final r = await g.issue(customerName: 'Sajid', businessName: 'Al Noor', phone: '0300', activationCode: code,
+        plan: 'basic', maxDevices: 1, days: 0);
+    final l = await LicenseVerifier(pub).verify(r.text);
+    expect(l.expiresAt, isNull);
   });
 
   test('bad input is refused before signing', () async {
