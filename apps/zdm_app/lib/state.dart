@@ -192,6 +192,8 @@ class AppState extends ChangeNotifier {
   Future<String> backupDir() async {
     final custom = db.setting('backup_dir');
     if (custom != null && custom.isNotEmpty) return custom;
+    // Data kept on the install drive (e.g. D:\ZDM Data): backups go next to it.
+    if (Platform.isWindows && RegExp(r'^[A-Za-z]:\\ZDM Data$').hasMatch(dataDir)) return '$dataDir\\Backups';
     final docs = Platform.isWindows
         ? (Platform.environment['USERPROFILE'] == null ? dataDir : '${Platform.environment['USERPROFILE']}\\Documents')
         : dataDir;
