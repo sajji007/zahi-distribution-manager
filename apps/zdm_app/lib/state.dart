@@ -3,11 +3,13 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:zdm_core/zdm_core.dart' hide Row;
+import 'license_key.dart';
 
 /// Public key of the Zahi Tech license signer, set at build time with
 /// --dart-define=ZDM_LICENSE_PUBLIC_KEY=... . Without it the build can only
 /// run the free trial. The private key is never part of the app.
-const licensePublicKey = String.fromEnvironment('ZDM_LICENSE_PUBLIC_KEY');
+const _publicKeyOverride = String.fromEnvironment('ZDM_LICENSE_PUBLIC_KEY');
+const licensePublicKey = _publicKeyOverride == '' ? zahiTechLicensePublicKey : _publicKeyOverride;
 
 /// Everything the screens share: the business core, who is logged in,
 /// language, theme and license state.

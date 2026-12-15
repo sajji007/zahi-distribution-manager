@@ -89,7 +89,6 @@ jobs:
         env:
           PUB: ${{ secrets.ZDM_LICENSE_PUBLIC_KEY }}
         run: |
-          if [ -z "$PUB" ]; then echo "::warning::ZDM_LICENSE_PUBLIC_KEY not set: this build can only run the free trial."; fi
           flutter pub get
           flutter build apk --release --dart-define=ZDM_LICENSE_PUBLIC_KEY="$PUB"
           flutter build appbundle --release --dart-define=ZDM_LICENSE_PUBLIC_KEY="$PUB"
@@ -129,7 +128,6 @@ jobs:
           SEED: ${{ secrets.ZDM_LICENSE_SIGNING_SEED }}
         run: |
           flutter pub get
-          if [ -z "$SEED" ]; then echo "::warning::ZDM_LICENSE_SIGNING_SEED not set: the Generator will ask to create its own key."; fi
           flutter build windows --release --dart-define=ZDM_LICENSE_SIGNING_SEED="$SEED"
       - name: Put the Visual C++ runtime DLLs next to both EXEs
         # Without these, a PC that never had the Microsoft Visual C++

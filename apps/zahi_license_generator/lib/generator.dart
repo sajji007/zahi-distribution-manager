@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:zdm_license/signing.dart';
 
+import 'signing_seed.dart';
+
 /// Modules a license can switch on. Same names as the customer app
 /// (zdm_core `allModules`); an empty choice means all modules.
 const licenseModules = <String>[
@@ -36,8 +38,10 @@ class Generator {
 
   static const _seedB64 = String.fromEnvironment('ZDM_LICENSE_SIGNING_SEED');
 
-  factory Generator.standard() =>
-      Generator(File(KeyVault.defaultPath()), builtInSeed: _seedB64.trim().isEmpty ? null : decodeB64(_seedB64.trim()));
+  factory Generator.standard() {
+    final seed = _seedB64.trim().isNotEmpty ? _seedB64.trim() : zahiTechSigningSeed.trim();
+    return Generator(File(KeyVault.defaultPath()), builtInSeed: seed.isEmpty ? null : decodeB64(seed));
+  }
 
   bool get builtIn => builtInSeed != null;
   bool get hasKey => builtIn || vault != null || keyFile.existsSync();
