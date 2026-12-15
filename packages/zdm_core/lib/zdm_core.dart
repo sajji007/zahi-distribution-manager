@@ -6,6 +6,7 @@ export 'src/containers/containers.dart';
 export 'src/context.dart';
 export 'src/field/field_team.dart';
 export 'src/cloud/cloud.dart';
+export 'src/cloud/cloudflare_setup.dart';
 export 'src/core.dart';
 export 'src/db/database.dart';
 export 'src/inventory/products.dart';

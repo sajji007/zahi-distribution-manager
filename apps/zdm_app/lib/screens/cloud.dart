@@ -99,6 +99,13 @@ class _CloudScreenState extends State<CloudScreen> {
               icon: const Icon(Icons.cloud_upload),
               label: Text(context.tr('backup_now')),
             ),
+          if (manage && app.db.setting('cf_account_id') != null)
+            OutlinedButton.icon(
+              key: const Key('cf_update'),
+              onPressed: busy ? null : () => cloudflareSetupDialog(context, update: true),
+              icon: const Icon(Icons.system_update_alt_rounded),
+              label: Text(context.tr('cf_update')),
+            ),
           OutlinedButton.icon(
             onPressed: () => launchUrl(Uri.parse(ownerUrl), mode: LaunchMode.externalApplication),
             icon: const Icon(Icons.open_in_new),
@@ -294,7 +301,28 @@ class _LinkViewState extends State<_LinkView> {
         const SizedBox(height: 12),
         if (!app.can(Perm.cloudManage))
           Text(context.tr('cloud_owner_only'))
-        else
+        else ...[
+          ZCard(
+            padding: const EdgeInsets.all(16),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Text(context.tr('cf_title'), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
+              const SizedBox(height: 4),
+              Text(context.tr('cf_intro')),
+              const SizedBox(height: 10),
+              GradientButton(
+                key: const Key('cf_setup'),
+                label: context.tr('cf_run'),
+                icon: Icons.rocket_launch_rounded,
+                onPressed: busy
+                    ? null
+                    : () async {
+                        final u = await cloudflareSetupDialog(context);
+                        if (u != null && mounted) setState(() => url.text = u);
+                      },
+              ),
+            ]),
+          ),
+          const SizedBox(height: 10),
           ZCard(
             padding: const EdgeInsets.all(16),
             child: Form(
@@ -358,6 +386,7 @@ class _LinkViewState extends State<_LinkView> {
               ]),
             ),
           ),
+        ],
       ]),
     );
   }
@@ -592,5 +621,120 @@ class _OwnerCloudScreenState extends State<OwnerCloudScreen> {
       app.changed();
       Navigator.of(this.context).popUntil((r) => r.isFirst);
     }
+  }
+}
+
+// ------------------------------------------------------------ own Cloudflare
+
+/// Puts ZDM Cloud on the customer's own free Cloudflare account. Returns the
+/// new cloud link, or null if cancelled. The token is not saved anywhere.
+Future<String?> cloudflareSetupDialog(BuildContext context, {bool update = false}) {
+  return showDialog<String>(context: context, barrierDismissible: false, builder: (_) => _CloudflareSetup(update: update));
+}
+
+class _CloudflareSetup extends StatefulWidget {
+  final bool update;
+  const _CloudflareSetup({required this.update});
+  @override
+  State<_CloudflareSetup> createState() => _CloudflareSetupState();
+}
+
+class _CloudflareSetupState extends State<_CloudflareSetup> {
+  final token = TextEditingController();
+  String? step;
+  String? error;
+  bool busy = false;
+
+  @override
+  void dispose() {
+    token.clear();
+    token.dispose();
+    super.dispose();
+  }
+
+  Future<void> _go() async {
+    final app = AppScope.read(context);
+    setState(() {
+      busy = true;
+      error = null;
+    });
+    try {
+      final r = await CloudflareSetup(token.text).deploy(
+        accountId: app.db.setting('cf_account_id'),
+        companyName: (app.core.setup.company()['name'] ?? '').toString(),
+        onStep: (s) => mounted ? setState(() => step = s) : null,
+      );
+      app.db.setSetting('cf_account_id', r.accountId);
+      app.db.setSetting('cf_account_name', r.accountName);
+      app.db.setSetting('cloud_url_default', r.url);
+      if (mounted) setState(() => step = 'wait_live');
+      final live = await CloudflareSetup.waitUntilLive(r.url);
+      if (!mounted) return;
+      token.clear();
+      toast(context, live ? context.tr('cf_ready') : context.tr('cf_ready_later'));
+      Navigator.pop(context, r.url);
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          busy = false;
+          error = errorText(e);
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(context.tr(widget.update ? 'cf_update' : 'cf_title')),
+      content: SizedBox(
+        width: 520,
+        child: SingleChildScrollView(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            Text(context.tr(widget.update ? 'cf_update_hint' : 'cf_intro')),
+            const SizedBox(height: 10),
+            for (final k in const ['cf_help_1', 'cf_help_2', 'cf_help_3'])
+              Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: Text(context.tr(k))),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(
+                onPressed: () => launchUrl(Uri.parse(CloudflareSetup.tokenHelpUrl), mode: LaunchMode.externalApplication),
+                icon: const Icon(Icons.open_in_new, size: 18),
+                label: Text(context.tr('cf_open_tokens')),
+              ),
+            ),
+            TextField(
+              key: const Key('cf_token'),
+              controller: token,
+              obscureText: true,
+              enabled: !busy,
+              decoration: InputDecoration(labelText: context.tr('cf_token'), prefixIcon: const Icon(Icons.key_rounded)),
+            ),
+            const SizedBox(height: 6),
+            Text(context.tr('cf_token_not_saved'), style: TextStyle(color: Z.o2, fontSize: 12.5, fontWeight: FontWeight.w600)),
+            if (busy) ...[
+              const SizedBox(height: 12),
+              const LinearProgressIndicator(),
+              const SizedBox(height: 6),
+              Text(context.tr('cf_step_${step ?? 'account'}')),
+            ],
+            if (error != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Text(error!, style: const TextStyle(color: Colors.red)),
+              ),
+          ]),
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: busy ? null : () => Navigator.pop(context), child: Text(context.tr('cancel'))),
+        FilledButton.icon(
+          key: const Key('cf_run'),
+          onPressed: busy ? null : _go,
+          icon: const Icon(Icons.rocket_launch_rounded),
+          label: Text(context.tr(widget.update ? 'cf_update' : 'cf_run')),
+        ),
+      ],
+    );
   }
 }

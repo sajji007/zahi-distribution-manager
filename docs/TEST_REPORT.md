@@ -4,13 +4,13 @@ All numbers below come from real test runs in the build environment on 13 Decemb
 
 | Package / app | Command | Result |
 |---|---|---|
-| `packages/zdm_core` | `dart test` | **50 passed**, 0 failed |
+| `packages/zdm_core` | `dart test` | **54 passed**, 0 failed |
 | `packages/zdm_license` | `dart test` | **8 passed**, 0 failed |
 | `packages/zdm_print` | `flutter test` | **7 passed**, 0 failed |
-| `apps/zdm_app` | `flutter analyze` / `flutter test` | no errors or warnings / **13 passed**, 0 failed |
+| `apps/zdm_app` | `flutter analyze` / `flutter test` | no errors or warnings / **14 passed**, 0 failed |
 | `apps/zahi_license_generator` | `flutter analyze` / `flutter test` | no issues / **3 passed**, 0 failed |
 | `cloud` (ZDM Cloud server, Node 22, local D1 stand-in) | `node --test` | **6 passed**, 0 failed |
-| **Total** | | **87 passed, 0 failed** |
+| **Total** | | **92 passed, 0 failed** |
 
 Numbers above are for version 1.2.0 (15 December 2026). The cloud tests run the real server code against a local SQLite stand-in for Cloudflare D1, not on Cloudflare. The new app test opens every menu screen with the real theme and fonts at a PC size (1400×900) and a phone size (400×860), in English and Urdu.
 

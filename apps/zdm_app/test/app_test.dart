@@ -601,4 +601,19 @@ void main() {
     final ctx = tester.element(find.byType(Scaffold).first);
     expect(MediaQuery.textScalerOf(ctx).scale(10), closeTo(13, .5));
   });
+  testWidgets('own Cloudflare setup opens from ZDM Cloud with the token box', (tester) async {
+    await big(tester);
+    final s = await newState(tester, setUp: true);
+    s.login('owner', 'secret123');
+    await tester.pumpWidget(host(s, const CloudScreen()));
+    await tester.pump();
+    await tester.tap(find.byKey(const Key('cf_setup')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('cf_token')), findsOneWidget);
+    expect(find.byKey(const Key('cf_run')), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('cf_token')), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 }

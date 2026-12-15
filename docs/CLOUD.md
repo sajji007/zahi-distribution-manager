@@ -29,24 +29,34 @@ as before.
   for a shop, and the orders shops place, are readable by the server, because
   a shop uses a plain browser link.
 
+## One Cloudflare account per customer
+Each customer company gets its own free Cloudflare account, made with that
+company's own email (the dealer may make it in front of them). The company's
+data stays in that account; nothing runs on Zahi Tech's account, and nothing
+uses Google Cloud or Firebase. Every account gets its own free limits.
+
 ## Cost
 Cloudflare free plan only: Workers (100,000 requests a day) and D1 database
 (5 GB). No card or paid plan is needed. A normal distributor with a few
 phones syncing every 5 minutes stays far below the limits.
 
-## Putting it online (needs the owner's yes, not done yet)
-Nothing is online yet. These steps create an account and make the server
-public, so they wait for the owner's decision:
-1. Make a free Cloudflare account (or use the existing one).
-2. Make an API token with "Edit Cloudflare Workers" and "D1 Edit", and note
-   the account id.
-3. In the GitHub repository add the secrets `CLOUDFLARE_API_TOKEN` and
-   `CLOUDFLARE_ACCOUNT_ID`.
-4. On GitHub > Actions > "ZDM Cloud deploy" press "Run workflow". It runs the
-   tests, makes the D1 database once, and deploys. The link looks like
-   `https://zdm-cloud.<account>.workers.dev`.
-5. In ZDM on the office PC: ZDM Cloud > enter that link, the owner's email
-   and a strong password > Link.
+## Setting it up for a customer (from the office PC)
+1. Make a free Cloudflare account with the customer's email at dash.cloudflare.com.
+2. In Cloudflare: My Profile > API Tokens > Create Token > template
+   "Edit Cloudflare Workers", add the permission Account > D1 > Edit, then
+   Create Token and copy it.
+3. In ZDM on the office PC: ZDM Cloud > "Set up cloud on this account" >
+   paste the token. ZDM makes the database, uploads the server, turns on the
+   link `https://zdm-cloud.<name>.workers.dev` and fills it in. The token is
+   used only then and is not saved.
+4. Enter the owner's email and a strong password > Link.
+
+After a ZDM update, "Update cloud server" on the ZDM Cloud screen (with a
+token of the same account) puts the new server code there; all data stays.
+
+The GitHub workflow "ZDM Cloud deploy" (needs the secrets
+`CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`) is kept for a test server
+of Zahi Tech's own; customers do not need it.
 
 If a home internet provider blocks `workers.dev` links, put a free
 Cloudflare Pages site or a custom domain in front of the worker; the app only

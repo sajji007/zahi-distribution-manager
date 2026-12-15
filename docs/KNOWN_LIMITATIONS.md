@@ -5,7 +5,7 @@
 - Background backup on Android while the app is closed. The daily backup runs when someone logs in, and every hour while the app is open.
 
 ## Not verified
-- ZDM Cloud is not online. The server and app screens are built and tested against a local copy of the server, but it is not deployed; that needs the owner's Cloudflare account (see CLOUD.md). It has not been tried over a real internet connection.
+- ZDM Cloud is not online. The server and app screens are built and tested against a local copy of the server, but it is not deployed; that needs the customer's own Cloudflare account (see CLOUD.md). The in-app Cloudflare setup was tested only against a stand-in for Cloudflare's API on the build computer; it has not been run against real Cloudflare or over a real internet connection.
 - Version 1.2.0 builds (field team and cloud screens) have not been installed on a real PC or phone.
 - The Windows EXE, installer, APK and AAB are built on GitHub (version 1.1.0 on 14 Dec 2026, see TEST_REPORT.md) but have not been installed or tried on a real PC or phone. The new look was checked only on screenshots made by the tests.
 - These first builds have no license public key, so they run only as the 14-day trial; and the APK/AAB are debug-signed (not for the Play Store).
