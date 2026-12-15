@@ -1,0 +1,15 @@
+# ZDM Cloud — Zahi Distribution Manager relay and owner login.
+# Free plan: Workers (100k requests/day) + D1 (5 GB). Nothing here costs
+# money. The database id is filled in by the "ZDM Cloud deploy" workflow.
+name = "zdm-cloud"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[[d1_databases]]
+binding = "DB"
+database_name = "zdm-cloud"
+database_id = "REPLACED_BY_DEPLOY"
+
+[triggers]
+crons = ["17 3 * * *"]

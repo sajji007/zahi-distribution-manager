@@ -1,0 +1,9 @@
+{
+  "name": "zdm-cloud",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --experimental-sqlite --test test/worker.test.mjs",
+    "dev": "node --experimental-sqlite test/server.mjs 8787"
+  }
+}

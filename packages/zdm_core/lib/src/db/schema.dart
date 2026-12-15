@@ -7,7 +7,7 @@
 /// * quantity columns are INTEGER base units of the product
 /// * dates are TEXT 'YYYY-MM-DD' (Asia/Karachi business date)
 /// * timestamps are TEXT ISO-8601 UTC
-const List<String> zdmMigrations = [_v1, _v2, _v3];
+const List<String> zdmMigrations = [_v1, _v2, _v3, _v4];
 
 const _v1 = r'''
 CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT);
@@ -392,4 +392,29 @@ ALTER TABLE invoices ADD COLUMN lat REAL;
 ALTER TABLE invoices ADD COLUMN lng REAL;
 ALTER TABLE receipts ADD COLUMN lat REAL;
 ALTER TABLE receipts ADD COLUMN lng REAL;
+''';
+
+/// v4 (1.2): shop visits by order bookers, dispatch details on orders, and
+/// the ZDM Cloud link (relay message log).
+const _v4 = r'''
+CREATE TABLE visits (
+  id TEXT PRIMARY KEY, customer_id TEXT NOT NULL REFERENCES customers(id), user_id TEXT, staff_id TEXT,
+  device_id TEXT, route_id TEXT, date TEXT NOT NULL, at TEXT NOT NULL, lat REAL, lng REAL,
+  outcome TEXT NOT NULL CHECK (outcome IN ('order','sale','recovery','no_order')),
+  reason TEXT, order_id TEXT, amount INTEGER NOT NULL DEFAULT 0, notes TEXT, created_at TEXT NOT NULL);
+CREATE INDEX ix_visits_date ON visits(date, user_id);
+CREATE INDEX ix_visits_customer ON visits(customer_id, date);
+ALTER TABLE orders ADD COLUMN loading_id TEXT;
+ALTER TABLE orders ADD COLUMN dispatched_at TEXT;
+ALTER TABLE orders ADD COLUMN delivered_at TEXT;
+ALTER TABLE devices ADD COLUMN last_lat REAL;
+ALTER TABLE devices ADD COLUMN last_lng REAL;
+ALTER TABLE devices ADD COLUMN last_loc_at TEXT;
+ALTER TABLE devices ADD COLUMN via TEXT;
+CREATE TABLE m_last_lines (customer_id TEXT NOT NULL, product_id TEXT NOT NULL, unit_id TEXT NOT NULL, qty INTEGER NOT NULL,
+  PRIMARY KEY (customer_id, product_id, unit_id));
+CREATE TABLE m_visits_done (customer_id TEXT NOT NULL, date TEXT NOT NULL, outcome TEXT NOT NULL, PRIMARY KEY (customer_id, date));
+CREATE TABLE cloud_log (
+  id TEXT PRIMARY KEY, at TEXT NOT NULL, direction TEXT NOT NULL, kind TEXT NOT NULL, device_id TEXT,
+  status TEXT NOT NULL, message TEXT);
 ''';

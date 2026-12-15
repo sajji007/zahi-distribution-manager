@@ -1,5 +1,6 @@
 import 'accounting/ledger.dart';
 import 'containers/containers.dart';
+import 'field/field_team.dart';
 import 'context.dart';
 import 'db/database.dart';
 import 'inventory/products.dart';
@@ -50,6 +51,9 @@ class ZdmCore {
   late final ReportService reports;
   late final PrintService printing;
   late final BackupService backups;
+  late final VisitService visits;
+  late final DispatchService dispatch;
+  late final TeamService team;
 
   /// Offline license and trial. The app calls [refreshLicense] at start,
   /// after login and every hour; until then writes are allowed.
@@ -83,6 +87,9 @@ class ZdmCore {
     printing = PrintService(ctx, vehicles, customers.balance);
     backups = BackupService(ctx);
     attachments = AttachmentService(ctx);
+    visits = VisitService(ctx, customers);
+    dispatch = DispatchService(ctx, vehicles, orders);
+    team = TeamService(ctx);
     // Filled returnable containers (e.g. 19L bottles) follow product stock.
     stock.containerHook = (txnId, txnType, typeId, from, to, qty) => containers.move(
           txnId: txnId, txnType: 'stock_$txnType', typeId: typeId,
@@ -109,6 +116,7 @@ class ZdmCore {
       ledger.seedDefaults();
       expenses.seedCategories();
       users.seedRoles();
+      users.markRolesUpgraded();
       for (final t in ['damaged', 'expired', 'in_transit']) {
         stock.systemLocation(t);
       }

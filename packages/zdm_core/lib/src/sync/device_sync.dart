@@ -5,6 +5,7 @@ import '../db/database.dart';
 import '../parties/parties.dart';
 import '../sales/attachments.dart';
 import '../sales/sales.dart';
+import '../field/field_team.dart';
 import '../security/permissions.dart';
 import '../util/common.dart';
 import 'sync.dart';
@@ -193,16 +194,184 @@ class DeviceSync {
     actor.require(Perm.ordersCreate);
     _customer(actor, customerId);
     require(lines.isNotEmpty, 'no_lines', 'Add at least one product');
+    final value = core.sales.price(actor, customerId: customerId, lines: lines).total;
     return _record(actor, 'order.create', {
       'id': id ?? Ids.newId(), 'customer_id': customerId, 'lines': lines.map((l) => l.toJson()).toList(),
       'delivery_date': deliveryDate, 'notes': notes, 'order_no': core.ctx.docNo('order', 'ORD-'),
-    });
+    }, effect: {'value': value, 'date': core.ctx.today()});
   }
 
-  String failDelivery(Actor actor, {required String orderId, required String reason}) {
+  String failDelivery(Actor actor, {required String orderId, required String reason, double? lat, double? lng}) {
     actor.require(Perm.salesCreate);
     require(reason.trim().isNotEmpty, 'reason_required', 'Reason required');
-    return _record(actor, 'order.failed', {'id': 'fail:$orderId:${Ids.newId()}', 'order_id': orderId, 'reason': reason});
+    return _record(actor, 'order.failed', {'id': 'fail:$orderId:${Ids.newId()}', 'order_id': orderId, 'reason': reason,
+      if (lat != null && lng != null) 'lat': lat, if (lat != null && lng != null) 'lng': lng, 'at': core.ctx.now()},
+        effect: {'order_id': orderId, 'failed': true, 'date': core.ctx.today()});
+  }
+
+  // ---------------- order booker ----------------
+
+  /// Records a shop visit (order / sale / recovery / no order + reason).
+  String logVisit(Actor actor, {required String customerId, required String outcome, String? reason, String? orderId,
+      int amount = 0, String? notes, double? lat, double? lng, String? id}) {
+    actor.require(Perm.visitsCreate);
+    _customer(actor, customerId);
+    require(VisitService.outcomes.contains(outcome), 'bad_outcome', 'Unknown visit result');
+    if (outcome == 'no_order') require((reason ?? '').trim().isNotEmpty, 'reason_required', 'Pick why there was no order');
+    return _record(actor, 'visit.log', {
+      'id': id ?? Ids.newId(), 'customer_id': customerId, 'outcome': outcome, 'reason': reason, 'order_id': orderId,
+      'amount': amount, 'notes': notes, 'date': core.ctx.today(), 'at': core.ctx.now(),
+      if (lat != null && lng != null) 'lat': lat, if (lat != null && lng != null) 'lng': lng,
+    }, effect: {'visit_customer': customerId, 'outcome': outcome, 'date': core.ctx.today()});
+  }
+
+  /// What happened at a shop today: from the office snapshot or from this
+  /// phone's own unsent work. Order beats sale beats recovery beats no order.
+  String? visitState(String customerId, String date) {
+    const rank = {'order': 4, 'sale': 3, 'recovery': 2, 'no_order': 1};
+    String? best = db.scalar<String>('SELECT outcome FROM m_visits_done WHERE customer_id = ? AND date = ?', [customerId, date]);
+    for (final r in db.query("SELECT type, payload FROM outbox WHERE status <> 'rejected'")) {
+      final j = jsonDecode(r['payload'] as String) as Map;
+      final p = (j['payload'] as Map).cast<String, Object?>();
+      if (p['customer_id'] != customerId) continue;
+      final e = (j['effect'] as Map).cast<String, Object?>();
+      final d = e['date'] ?? p['date'];
+      if (d != date) continue;
+      final o = switch (r['type']) {
+        'visit.log' => p['outcome'] as String,
+        'order.create' => 'order',
+        'invoice.create' => 'sale',
+        'receipt.create' => 'recovery',
+        _ => null,
+      };
+      if (o != null && (rank[o] ?? 0) > (rank[best] ?? 0)) best = o;
+    }
+    return best;
+  }
+
+  /// Today's shops on this user's routes, in visit order, with what was
+  /// done at each.
+  List<Map<String, Object?>> routePlan(Actor actor, String date) {
+    final wd = DateTime.parse(date).weekday.toString();
+    final due = {
+      for (final r in db.query('SELECT id, visit_days FROM routes WHERE active = 1'))
+        if ((r['visit_days'] as String).isEmpty || (r['visit_days'] as String).split(',').contains(wd)) r['id'] as String,
+    };
+    final list = core.customers.listFor(actor).where((c) => c['route_id'] != null && due.contains(c['route_id'])).toList()
+      ..sort((a, b) {
+        final r = '${a['route_id']}'.compareTo('${b['route_id']}');
+        return r != 0 ? r : (a['visit_seq'] as int).compareTo(b['visit_seq'] as int);
+      });
+    return [for (final c in list) {...c, 'visit': visitState(c['id'] as String, date), 'balance': customerBalance(c['id'] as String)}];
+  }
+
+  /// The shop's last order (product, unit, qty) for one-tap repeat.
+  List<Row> lastLines(String customerId) =>
+      db.query('SELECT * FROM m_last_lines WHERE customer_id = ?', [customerId]);
+
+  /// Orders booked on this phone today and their value.
+  ({int count, int value}) bookedToday(String date) {
+    var n = 0, v = 0;
+    for (final r in db.query("SELECT payload FROM outbox WHERE type = 'order.create' AND status <> 'rejected'")) {
+      final j = jsonDecode(r['payload'] as String) as Map;
+      final e = (j['effect'] as Map).cast<String, Object?>();
+      if (e['date'] != date) continue;
+      n++;
+      v += e['value'] as int? ?? 0;
+    }
+    return (count: n, value: v);
+  }
+
+  // ---------------- delivery ----------------
+
+  /// Orders loaded on this phone's vehicle, with what this phone already
+  /// delivered or marked failed (not yet confirmed by the office).
+  List<Map<String, Object?>> myDeliveries() {
+    final v = vehicleId;
+    if (v == null) return const [];
+    final orders = db.query(
+        "SELECT o.*, c.name customer_name, c.shop_name, c.address, c.mobile, c.lat, c.lng FROM orders o "
+        "JOIN customers c ON c.id = o.customer_id WHERE o.vehicle_id = ? AND o.status IN ('loaded','out_for_delivery','partially_delivered') "
+        "ORDER BY c.route_id, c.visit_seq, c.name", [v]);
+    final local = <String, String>{};
+    for (final r in db.query("SELECT type, payload FROM outbox WHERE type IN ('order.deliver','order.failed') AND status <> 'rejected' ORDER BY seq")) {
+      final p = ((jsonDecode(r['payload'] as String) as Map)['payload'] as Map).cast<String, Object?>();
+      local[p['order_id'] as String] = r['type'] == 'order.deliver' ? 'delivered' : 'failed';
+    }
+    return [
+      for (final o in orders)
+        {...o, 'remaining': remainingValue(o['id'] as String), 'local': local[o['id']]}
+    ];
+  }
+
+  /// Lines still to deliver on an order: ordered − delivered (office) −
+  /// delivered on this phone and not yet synced.
+  List<Map<String, Object?>> remainingLines(String orderId) {
+    final pending = <String, int>{};
+    for (final r in db.query("SELECT payload FROM outbox WHERE type = 'order.deliver' AND status IN ('pending','sent','conflict')")) {
+      final p = ((jsonDecode(r['payload'] as String) as Map)['payload'] as Map).cast<String, Object?>();
+      if (p['order_id'] != orderId) continue;
+      final d = (p['delivered'] as Map?)?.cast<String, int>();
+      for (final l in db.query('SELECT id, base_qty, delivered_base_qty FROM order_lines WHERE order_id = ?', [orderId])) {
+        final q = d == null ? (l['base_qty'] as int) - (l['delivered_base_qty'] as int) : (d[l['id']] ?? 0);
+        pending[l['id'] as String] = (pending[l['id']] ?? 0) + q;
+      }
+    }
+    return [
+      for (final l in db.query(
+          'SELECT l.*, p.name product FROM order_lines l JOIN products p ON p.id = l.product_id WHERE l.order_id = ? ORDER BY p.name', [orderId]))
+        {
+          ...l,
+          'remaining': ((l['base_qty'] as int) - (l['delivered_base_qty'] as int) - (pending[l['id']] ?? 0)).clamp(0, 1 << 40),
+        }
+    ];
+  }
+
+  int _lineValue(Map<String, Object?> l, int want) =>
+      Money.mulDiv(l['price'] as int, want, l['factor'] as int) - Money.mulDiv(l['discount'] as int, want, l['base_qty'] as int);
+
+  int remainingValue(String orderId) =>
+      remainingLines(orderId).fold<int>(0, (a, l) => a + _lineValue(l, l['remaining'] as int));
+
+  /// Delivers an order from the vehicle (all that is left, or [delivered]
+  /// = order line id → base qty for a part delivery) and takes payment.
+  ({String invoiceId, int total}) deliverOrder(Actor actor, {required String orderId, Map<String, int>? delivered,
+      List<PaymentInput> payments = const [], List<AttachmentInput> attachments = const [], double? lat, double? lng}) {
+    actor.require(Perm.salesCreate);
+    require(vehicleId != null, 'no_vehicle', 'This device has no vehicle');
+    final o = db.one('SELECT * FROM orders WHERE id = ?', [orderId]) ?? (throw ValidationError('order_missing', 'Order not found'));
+    final lines = remainingLines(orderId);
+    final want = <String, int>{
+      for (final l in lines) l['id'] as String: delivered == null ? l['remaining'] as int : (delivered[l['id']] ?? 0),
+    };
+    var total = 0;
+    final stock = <String, int>{};
+    for (final l in lines) {
+      final q = want[l['id']]!;
+      require(q >= 0 && q <= (l['remaining'] as int), 'over_delivery', 'Delivering more than ordered for ${l['product']}');
+      if (q == 0) continue;
+      total += _lineValue(l, q);
+      final free = Money.mulDiv(l['free_base_qty'] as int, q, l['base_qty'] as int);
+      stock[l['product_id'] as String] = (stock[l['product_id'] as String] ?? 0) + q + free;
+    }
+    require(total > 0 || stock.isNotEmpty, 'nothing_to_deliver', 'Nothing left to deliver on this order');
+    final paid = payments.fold<int>(0, (a, p) => a + p.amount);
+    require(paid <= total, 'overpaid', 'Payment is more than the delivery');
+    final iid = Ids.newId();
+    final n = db.intOf("SELECT COUNT(*) FROM outbox WHERE type = 'order.deliver'") + 1;
+    _record(actor, 'order.deliver', {
+      'id': 'deliver:$orderId:$iid', 'order_id': orderId, 'invoice_id': iid, 'delivery_key': 'dev:$deviceId:$orderId:$n',
+      'delivered': delivered == null ? null : want, 'payments': payments.map((p) => p.toJson()).toList(),
+      'vehicle_id': vehicleId, 'at': core.ctx.now(),
+      if (attachments.isNotEmpty) 'attachments': [for (final a in attachments) a.toJson()],
+      if (lat != null && lng != null) 'lat': lat, if (lat != null && lng != null) 'lng': lng,
+    }, effect: {
+      'stock': stock, 'customer_id': o['customer_id'], 'balance': total - paid, 'order_id': orderId,
+      'cash': payments.where((p) => p.method == 'cash').fold<int>(0, (a, p) => a + p.amount),
+      'digital': payments.where((p) => p.method != 'cash').fold<int>(0, (a, p) => a + p.amount),
+      'sales': total, 'delivered_value': total, 'date': core.ctx.today(),
+    });
+    return (invoiceId: iid, total: total);
   }
 
   String submitClosing(Actor actor, {required String date, required int handedCash, String? explanation}) {
@@ -343,6 +512,15 @@ class DeviceSync {
         for (final a in (s['allocation'] as List).cast<Map>()) {
           db.insert('m_vehicle_allocation', {'product_id': a['product_id'], 'qty': a['qty']});
         }
+        db.exec('DELETE FROM m_last_lines');
+        for (final l in ((s['last_lines'] as List?) ?? const []).cast<Map>()) {
+          db.exec('INSERT OR REPLACE INTO m_last_lines(customer_id, product_id, unit_id, qty) VALUES (?,?,?,?)',
+              [l['customer_id'], l['product_id'], l['unit_id'], l['qty']]);
+        }
+        db.exec('DELETE FROM m_visits_done');
+        for (final v in ((s['visits_done'] as List?) ?? const []).cast<Map>()) {
+          db.exec('INSERT OR REPLACE INTO m_visits_done(customer_id, date, outcome) VALUES (?,?,?)', [v['customer_id'], v['date'], v['outcome']]);
+        }
         db.exec('DELETE FROM m_customer_balances');
         for (final b in (s['balances'] as List).cast<Map>()) {
           db.insert('m_customer_balances', {'customer_id': b['customer_id'], 'balance': b['balance'], 'container_balance': b['containers']});
@@ -358,6 +536,16 @@ class DeviceSync {
         db.setSetting('sync_user_id', dev['user_id'] as String);
         for (final e in ((s['settings'] as Map?) ?? const {}).entries) {
           if (e.value != null) db.setSetting('office_${e.key}', e.value as String);
+        }
+        if (s.containsKey('cloud')) {
+          final cl = (s['cloud'] as Map?)?.cast<String, Object?>();
+          if (cl == null) {
+            db.exec("DELETE FROM settings WHERE key IN ('cloud_url', 'cloud_device_token', 'cloud_code')");
+          } else {
+            db.setSetting('cloud_url', cl['url'] as String);
+            db.setSetting('cloud_device_token', cl['token'] as String);
+            if (cl['code'] != null) db.setSetting('cloud_code', cl['code'] as String);
+          }
         }
         db.setSetting('sync_snapshot_at', s['at'] as String);
       });

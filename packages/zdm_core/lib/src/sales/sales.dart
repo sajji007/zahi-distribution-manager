@@ -315,7 +315,8 @@ class SalesService {
     final o = (r['o'] as int?) ?? 0, dl = (r['d'] as int?) ?? 0;
     final status = dl == 0 ? null : (dl >= o ? 'delivered' : 'partially_delivered');
     if (status != null) {
-      db.exec('UPDATE orders SET status = ?, updated_at = ?, rev = rev + 1 WHERE id = ?', [status, ctx.now(), orderId]);
+      db.exec('UPDATE orders SET status = ?, updated_at = ?, delivered_at = CASE WHEN ? = \'delivered\' THEN ? ELSE delivered_at END, '
+          'rev = rev + 1 WHERE id = ?', [status, ctx.now(), status, ctx.now(), orderId]);
     }
   }
 

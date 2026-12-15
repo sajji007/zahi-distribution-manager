@@ -74,11 +74,30 @@ class UserService {
 
   void seedRoles() {
     for (final e in DefaultRoles.definitions.entries) {
-      if (db.one('SELECT 1 FROM roles WHERE name = ?', [e.key]) != null) continue;
+      final have = db.one('SELECT id, permissions, is_system FROM roles WHERE name = ?', [e.key]);
+      if (have != null) {
+        // Built-in roles of a company made with an older version get the
+        // permissions added since (never removes anything).
+        final add = Perm.added12[e.key];
+        if (add != null && have['is_system'] == 1) {
+          final cur = (jsonDecode(have['permissions'] as String) as List).cast<String>();
+          final missing = add.where((p) => !cur.contains(p)).toList();
+          if (missing.isNotEmpty && db.setting('roles_v12') == null) {
+            db.exec('UPDATE roles SET permissions = ? WHERE id = ?', [jsonEncode([...cur, ...missing]), have['id']]);
+          }
+        }
+        continue;
+      }
       db.insert('roles', {
         'id': Ids.newId(), 'name': e.key, 'permissions': jsonEncode(e.value), 'is_system': 1, 'created_at': ctx.now(),
       });
     }
+  }
+
+  /// Marks the 1.2 role upgrade done so an owner who later removes one of
+  /// these permissions on purpose does not get it back.
+  void markRolesUpgraded() {
+    if (db.setting('roles_v12') == null) db.setSetting('roles_v12', '1');
   }
 
   String roleId(String name) =>

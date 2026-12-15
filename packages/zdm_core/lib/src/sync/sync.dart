@@ -8,12 +8,13 @@ import '../sales/sales.dart';
 import '../security/permissions.dart';
 import '../util/common.dart';
 import 'sync_crypto.dart';
+import '../cloud/cloud.dart' show CloudCrypto;
 
 /// Event types a field device may send. Each maps to one office service
 /// call with ids chosen on the device, so replays are harmless.
 const syncEventTypes = {
   'invoice.create', 'order.create', 'order.deliver', 'order.failed', 'receipt.create', 'expense.create',
-  'empties.collect', 'closing.submit', 'customer.create',
+  'empties.collect', 'closing.submit', 'customer.create', 'visit.log',
 };
 
 String eventHash(String eventId, String type, int seq, Object payload) =>
@@ -60,7 +61,11 @@ class OfficeSync {
 
   /// Completes pairing. [req] comes from [DeviceSync.pairingRequest].
   Future<Map<String, Object?>> completePairing(Map<String, Object?> req) async {
-    final code = req['code'] as String? ?? '';
+    final cloud = req['proof_kind'] == 'cloud';
+    final officePub = (await identity()).pub;
+    // Over the internet the code itself is never sent; the office finds
+    // which open pairing the proof was made with.
+    final code = cloud ? _cloudCode(req, officePub) : req['code'] as String? ?? '';
     final pending = db.setting('pairing:$code');
     require(pending != null, 'bad_code', 'Pairing code is wrong or already used');
     final p = jsonDecode(pending!) as Map<String, Object?>;
@@ -70,8 +75,8 @@ class OfficeSync {
     }
     final devId = req['device_id'] as String;
     final devPub = req['device_pub'] as String;
-    require(SyncCrypto.constantEq(SyncCrypto.pairingProof(code, devPub, devId), req['proof'] as String? ?? ''),
-        'bad_proof', 'Pairing proof failed');
+    final expected = cloud ? CloudCrypto.pairProof(code, devPub, devId, officePub) : SyncCrypto.pairingProof(code, devPub, devId);
+    require(SyncCrypto.constantEq(expected, req['proof'] as String? ?? ''), 'bad_proof', 'Pairing proof failed');
     final key = await SyncCrypto.deriveKey(
         myPrivB64: db.setting('sync_office_priv')!, theirPubB64: devPub, code: code, deviceId: devId);
     final limit = core.ctx.deviceLimit();
@@ -97,6 +102,16 @@ class OfficeSync {
       'first': await _seal(devId, {'results': const [], 'snapshot': snapshotFor(devId)})};
   }
 
+  String _cloudCode(Map<String, Object?> req, String officePub) {
+    final devId = req['device_id'] as String? ?? '';
+    final devPub = req['device_pub'] as String? ?? '';
+    for (final r in db.query("SELECT key FROM settings WHERE key LIKE 'pairing:%'")) {
+      final code = (r['key'] as String).substring('pairing:'.length);
+      if (SyncCrypto.constantEq(CloudCrypto.pairProof(code, devPub, devId, officePub), req['proof'] as String? ?? '')) return code;
+    }
+    throw ValidationError('bad_code', 'Pairing code is wrong, expired or already used');
+  }
+
   Row device(String id) {
     final d = db.one('SELECT * FROM devices WHERE id = ?', [id]);
     if (d == null) throw ValidationError('unknown_device', 'This device is not paired with this office');
@@ -119,7 +134,7 @@ class OfficeSync {
         counter: int.parse(counter), ts: core.ctx.now(), body: body, kind: kind);
   }
 
-  Future<Map<String, Object?>> _open(Map<String, Object?> env, {required String kind}) async {
+  Future<Map<String, Object?>> _open(Map<String, Object?> env, {required String kind, String via = 'wifi'}) async {
     require(env['kind'] == kind, 'bad_kind', 'Unexpected sync message type');
     final devId = env['from'] as String;
     final d = device(devId);
@@ -131,13 +146,15 @@ class OfficeSync {
     // idempotent, so an old package cannot apply anything twice.
     if (kind == 'lan') require(counter > last, 'replay', 'Old or repeated sync message was rejected');
     final body = await SyncCrypto.open(env, d['key_b64'] as String) as Map<String, Object?>;
-    db.exec('UPDATE devices SET last_counter = MAX(last_counter, ?), last_seen = ? WHERE id = ?', [counter, core.ctx.now(), devId]);
+    db.exec('UPDATE devices SET last_counter = MAX(last_counter, ?), last_seen = ?, via = ? WHERE id = ?',
+        [counter, core.ctx.now(), via, devId]);
     return body;
   }
 
-  /// One Wi-Fi exchange: device events in, results + snapshot out.
-  Future<Map<String, Object?>> handle(Map<String, Object?> env) async {
-    final body = await _open(env, kind: 'lan');
+  /// One exchange (Wi-Fi, or internet through ZDM Cloud when [via] is
+  /// 'cloud'): device events in, results + snapshot out.
+  Future<Map<String, Object?>> handle(Map<String, Object?> env, {String via = 'wifi'}) async {
+    final body = await _open(env, kind: 'lan', via: via);
     final devId = env['from'] as String;
     final results = applyAll(devId, (body['events'] as List).cast<Map<String, Object?>>());
     // Device also asks about events that were in conflict earlier.
@@ -165,7 +182,7 @@ class OfficeSync {
       return {'device': d['name'], 'package_id': body['package_id'], 'already_imported': already, 'events': ev.length,
         'by_type': counts, 'new_events': ev.where((e) => db.one('SELECT 1 FROM inbox WHERE event_id = ?', [e['id']]) == null).length};
     }
-    final body = await _open(env, kind: 'file');
+    final body = await _open(env, kind: 'file', via: 'file');
     final pid = body['package_id'] as String;
     if (db.one('SELECT 1 FROM imported_packages WHERE package_id = ?', [pid]) != null) {
       return {'already_imported': true, 'package_id': pid};
@@ -282,6 +299,11 @@ class OfficeSync {
     List<SaleLineInput> lines() => [for (final l in (p['lines'] as List)) SaleLineInput.fromJson((l as Map).cast())];
     List<PaymentInput> pays() => [for (final x in (p['payments'] as List? ?? const [])) PaymentInput.fromJson((x as Map).cast())];
     Map<String, int> empties() => ((p['empties'] as Map?) ?? const {}).cast<String, int>();
+    final lat = (p['lat'] as num?)?.toDouble(), lng = (p['lng'] as num?)?.toDouble();
+    if (lat != null && lng != null) {
+      db.exec('UPDATE devices SET last_lat = ?, last_lng = ?, last_loc_at = ? WHERE id = ? AND (last_loc_at IS NULL OR last_loc_at < ?)',
+          [lat, lng, p['at'] ?? core.ctx.now(), deviceId, p['at'] ?? core.ctx.now()]);
+    }
     switch (type) {
       case 'invoice.create':
         final loc = vehicleLoc() ?? (p['location_id'] as String?) ?? (throw ValidationError('no_location', 'No stock location'));
@@ -299,10 +321,25 @@ class OfficeSync {
             deviceId: deviceId, creditApprover: approver);
       case 'order.deliver':
         final loc = vehicleLoc() ?? (throw ValidationError('no_location', 'No vehicle for delivery'));
-        return core.orders.deliver(actor, p['order_id'] as String, locationId: loc, payments: pays(), emptiesCollected: empties(),
+        // An order dispatched on this phone's vehicle may be delivered by
+        // its driver even when the shop is on someone else's route.
+        final ord = core.orders.get(p['order_id'] as String);
+        final onMyVehicle = ord['vehicle_id'] != null && ord['vehicle_id'] == dev['vehicle_id'];
+        final deliverer = onMyVehicle && actor.can(Perm.deliveryRun)
+            ? Actor(userId: actor.userId, displayName: actor.displayName, roleName: actor.roleName,
+                permissions: {...actor.permissions, Perm.customersAll}, staffId: actor.staffId, deviceId: actor.deviceId)
+            : actor;
+        final did = core.orders.deliver(deliverer, p['order_id'] as String, locationId: loc, payments: pays(), emptiesCollected: empties(),
             deliveryKey: p['delivery_key'] as String, invoiceId: p['invoice_id'] as String?,
             delivered: (p['delivered'] as Map?)?.cast<String, int>(), creditApprover: approver);
+        core.attachments.addAll(actor, 'invoice', did,
+            [for (final a in (p['attachments'] as List? ?? const [])) AttachmentInput.fromJson((a as Map).cast())]);
+        core.attachments.setLocation('invoice', did, lat, lng);
+        return did;
       case 'order.failed':
+        final fo = core.orders.get(p['order_id'] as String);
+        require(fo['vehicle_id'] == dev['vehicle_id'] || core.customers.canAccess(actor, core.customers.get(fo['customer_id'] as String)),
+            'not_yours', 'This order is not on your vehicle');
         core.orders.deliveryFailed(actor, p['order_id'] as String, p['reason'] as String);
         return null;
       case 'receipt.create':
@@ -323,6 +360,11 @@ class OfficeSync {
       case 'closing.submit':
         return core.vehicles.submitClosing(actor, vehicleId: p['vehicle_id'] as String? ?? dev['vehicle_id'] as String,
             date: p['date'] as String, handedCash: p['handed_cash'] as int, explanation: p['explanation'] as String?);
+      case 'visit.log':
+        return core.visits.log(actor, id: p['id'] as String, customerId: p['customer_id'] as String,
+            outcome: p['outcome'] as String, reason: p['reason'] as String?, orderId: p['order_id'] as String?,
+            amount: p['amount'] as int? ?? 0, notes: p['notes'] as String?, lat: lat, lng: lng, date: p['date'] as String?,
+            at: p['at'] as String?, deviceId: deviceId);
       case 'customer.create':
         final c = (p['customer'] as Map).cast<String, Object?>();
         if (db.one('SELECT 1 FROM customers WHERE id = ?', [p['id']]) != null) return p['id'] as String;
@@ -336,10 +378,19 @@ class OfficeSync {
   Map<String, Object?> snapshotFor(String deviceId) {
     final dev = device(deviceId);
     final actor = core.users.actorFor(dev['user_id'] as String, deviceId: deviceId);
-    final customers = core.customers.listFor(actor);
+    final vehicleId = dev['vehicle_id'] as String?;
+    final customers = [...core.customers.listFor(actor)];
+    // Shops whose orders are loaded on this vehicle, for the driver.
+    if (vehicleId != null) {
+      final have = {for (final c in customers) c['id']};
+      for (final r in db.query(
+          "SELECT DISTINCT customer_id FROM orders WHERE vehicle_id = ? AND status IN ('loaded','out_for_delivery','partially_delivered')",
+          [vehicleId])) {
+        if (have.add(r['customer_id'])) customers.add(core.customers.get(r['customer_id'] as String));
+      }
+    }
     final ids = [for (final c in customers) c['id'] as String];
     final idList = ids.isEmpty ? "''" : ids.map((_) => '?').join(',');
-    final vehicleId = dev['vehicle_id'] as String?;
     final allocation = vehicleId == null
         ? <Row>[]
         : db.query('SELECT product_id, SUM(qty) qty FROM stock_balances WHERE location_id = ? GROUP BY product_id HAVING SUM(qty) > 0',
@@ -382,6 +433,28 @@ class OfficeSync {
             "AND (o.vehicle_id = ? OR o.customer_id IN ($idList))", [vehicleId, ...ids]),
       },
       'allocation': allocation,
+      // Internet sync details (the whole snapshot is sealed for this phone).
+      'cloud': db.setting('cloud_url') == null || db.setting('cloud_token:$deviceId') == null
+          ? null
+          : {'url': db.setting('cloud_url'), 'token': db.setting('cloud_token:$deviceId'), 'code': db.setting('cloud_code')},
+      // What each shop ordered last time (for "repeat last order").
+      'last_lines': [
+        for (final id in ids)
+          ...() {
+            final last = db.one(
+                "SELECT id FROM orders WHERE customer_id = ? AND status <> 'cancelled' ORDER BY created_at DESC LIMIT 1", [id]);
+            if (last == null) return const <Map<String, Object?>>[];
+            return [
+              for (final l in db.query('SELECT product_id, unit_id, SUM(qty) qty FROM order_lines WHERE order_id = ? GROUP BY product_id, unit_id',
+                  [last['id']]))
+                {'customer_id': id, 'product_id': l['product_id'], 'unit_id': l['unit_id'], 'qty': l['qty']},
+            ];
+          }(),
+      ],
+      'visits_done': [
+        for (final v in db.query('SELECT customer_id, date, outcome FROM visits WHERE date = ? ORDER BY at', [core.ctx.today()]))
+          if (ids.contains(v['customer_id'])) v,
+      ],
       'balances': [
         for (final id in ids)
           {

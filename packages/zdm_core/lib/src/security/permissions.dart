@@ -51,6 +51,21 @@ abstract class Perm {
   static const licenseManage = 'license.manage';
   static const auditView = 'audit.view';
   static const exportData = 'data.export';
+  // 1.2: field team, dispatch and cloud.
+  static const visitsCreate = 'visits.create';
+  static const dispatchManage = 'dispatch.manage';
+  static const deliveryRun = 'delivery.run';
+  static const teamView = 'team.view';
+  static const cloudManage = 'cloud.manage';
+
+  /// Added in 1.2; merged into the built-in roles of older companies.
+  static const added12 = <String, List<String>>{
+    'Owner': [visitsCreate, dispatchManage, deliveryRun, teamView, cloudManage],
+    'Administrator': [visitsCreate, dispatchManage, deliveryRun, teamView, cloudManage],
+    'Manager': [visitsCreate, dispatchManage, teamView],
+    'Salesman': [visitsCreate],
+    'Delivery Driver': [deliveryRun],
+  };
 
   static const all = <String>[
     setup, usersManage, settingsManage, productsView, productsManage, pricesView,
@@ -62,6 +77,7 @@ abstract class Perm {
     depositsManage, waterManage, expensesCreate, expensesApprove, accountingView,
     accountingPost, accountingReverse, reportsView, reportsFinancial, staffManage,
     schemesManage, syncManage, backupManage, licenseManage, auditView, exportData,
+    visitsCreate, dispatchManage, deliveryRun, teamView, cloudManage,
   ];
 }
 
@@ -75,6 +91,7 @@ class DefaultRoles {
   static const salesman = 'Salesman';
   static const driver = 'Delivery Driver';
   static const cashier = 'Cashier';
+  static const orderBooker = 'Order Booker';
 
   static Map<String, List<String>> get definitions => {
         owner: Perm.all,
@@ -88,7 +105,7 @@ class DefaultRoles {
           Perm.loadingManage, Perm.vehiclesManage, Perm.routesManage, Perm.closingSubmit,
           Perm.closingApprove, Perm.containersManage, Perm.depositsManage, Perm.waterManage,
           Perm.expensesCreate, Perm.expensesApprove, Perm.reportsView, Perm.staffManage,
-          Perm.schemesManage, Perm.syncManage, Perm.exportData,
+          Perm.schemesManage, Perm.syncManage, Perm.exportData, Perm.visitsCreate, Perm.dispatchManage, Perm.teamView,
         ],
         accountant: [
           Perm.productsView, Perm.pricesView, Perm.customersView, Perm.customersAll,
@@ -104,11 +121,17 @@ class DefaultRoles {
         salesman: [
           Perm.productsView, Perm.customersView, Perm.ordersCreate, Perm.salesCreate,
           Perm.recoveryCreate, Perm.expensesCreate, Perm.closingSubmit, Perm.salesReturn,
-          Perm.containersManage,
+          Perm.containersManage, Perm.visitsCreate,
         ],
         driver: [
           Perm.productsView, Perm.customersView, Perm.salesCreate, Perm.recoveryCreate,
-          Perm.expensesCreate, Perm.closingSubmit, Perm.containersManage,
+          Perm.expensesCreate, Perm.closingSubmit, Perm.containersManage, Perm.deliveryRun,
+        ],
+        // Pre-sales: visits shops on the route, books orders and collects
+        // payments. Does not sell from a vehicle or deliver.
+        orderBooker: [
+          Perm.productsView, Perm.customersView, Perm.customersManage, Perm.ordersCreate, Perm.recoveryCreate,
+          Perm.visitsCreate, Perm.expensesCreate,
         ],
         cashier: [
           Perm.productsView, Perm.customersView, Perm.customersAll, Perm.salesCreate,
