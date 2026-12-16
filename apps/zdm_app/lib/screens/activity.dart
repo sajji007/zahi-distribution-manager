@@ -1,0 +1,209 @@
+import 'dart:convert';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:zdm_core/zdm_core.dart' hide Row;
+import '../i18n.dart';
+import '../state.dart';
+import '../ui/widgets.dart';
+import '../ui/zui.dart';
+
+/// Every sale, payment, recovery, expense, order and cash handover in one
+/// list with who did it. An admin taps a row to edit or delete it; every
+/// change is kept in the change log with the reason.
+class ActivityScreen extends StatefulWidget {
+  const ActivityScreen({super.key});
+  @override
+  State<ActivityScreen> createState() => _ActivityScreenState();
+}
+
+class _ActivityScreenState extends State<ActivityScreen> {
+  String? from, to, userId;
+  bool showLog = false;
+
+  static const _labels = {
+    'invoice': 'Sale', 'payment': 'Payment with sale', 'recovery': 'Recovery', 'expense': 'Expense',
+    'order': 'Order', 'cash_handover': 'Cash to office',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final app = AppScope.of(context);
+    final core = app.core;
+    final f = from ?? today(context), t = to ?? today(context);
+    final users = core.users.users();
+    final rows = [
+      for (final r in core.team.activity(app.actor!, from: f, to: t, userId: userId))
+        {...r, 'type_label': _labels[r['type']] ?? r['type'], 'status': r['status'] == 'posted' ? '' : r['status']},
+    ];
+    return PageFrame(
+      title: 'Activity',
+      actions: [
+        IconButton(
+          tooltip: context.tr('date'),
+          icon: const Icon(Icons.date_range),
+          onPressed: () async {
+            final p = await showDateRangePicker(context: context, firstDate: DateTime(2020), lastDate: DateTime.now(),
+                initialDateRange: DateTimeRange(start: DateTime.parse(f), end: DateTime.parse(t)));
+            if (p != null) {
+              setState(() {
+                from = p.start.toIso8601String().substring(0, 10);
+                to = p.end.toIso8601String().substring(0, 10);
+              });
+            }
+          },
+        ),
+        IconButton(tooltip: 'Refresh', icon: const Icon(Icons.refresh), onPressed: () => setState(() {})),
+      ],
+      body: ListView(padding: const EdgeInsets.all(12), children: [
+        Wrap(spacing: 10, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          Text(f == t ? f : '$f to $t', style: Theme.of(context).textTheme.titleMedium),
+          SizedBox(
+            width: 220,
+            child: DropdownButtonFormField<String?>(
+              initialValue: userId,
+              decoration: InputDecoration(labelText: context.tr('user')),
+              items: [
+                const DropdownMenuItem(value: null, child: Text('Everyone')),
+                for (final u in users) DropdownMenuItem(value: u['id'] as String, child: Text('${u['display_name']}')),
+              ],
+              onChanged: (v) => setState(() => userId = v),
+            ),
+          ),
+          if (app.can(Perm.auditView))
+            FilterChip(label: const Text('Change log'), selected: showLog, onSelected: (v) => setState(() => showLog = v)),
+        ]),
+        const SizedBox(height: 8),
+        if (!showLog) ...[
+          const Text('Tap a row to edit or delete it.'),
+          RowsTable(
+            rows: rows,
+            columns: const ['type_label', 'no', 'date', 'party', 'amount', 'by_name', 'status'],
+            money: const {'amount'},
+            headers: const {'type_label': 'Type', 'no': 'No', 'date': 'Date', 'party': 'Customer / item', 'amount': 'Amount',
+              'by_name': 'By', 'status': 'Status'},
+            onTap: (r) async {
+              if (await _act(context, r)) setState(() {});
+            },
+          ),
+        ] else
+          RowsTable(
+            rows: [
+              for (final c in core.team.changes(app.actor!))
+                {...c, 'at': '${c['at']}'.replaceFirst('T', ' ').substring(0, 16), 'details': _details(c['details'] as String?)},
+            ],
+            columns: const ['at', 'by_name', 'action', 'details'],
+            headers: const {'at': 'When', 'by_name': 'Who', 'action': 'What', 'details': 'Details'},
+          ),
+      ]),
+    );
+  }
+
+  String _details(String? json) {
+    if (json == null) return '';
+    try {
+      final m = jsonDecode(json) as Map;
+      return m.entries.map((e) => '${e.key}: ${e.key == 'amount' ? rs(e.value) : e.value}').join(', ');
+    } catch (_) {
+      return json;
+    }
+  }
+
+  /// Edit or delete one activity. Returns true when something changed.
+  Future<bool> _act(BuildContext context, Map<String, Object?> r) async {
+    final app = AppScope.read(context);
+    final core = app.core;
+    final type = r['type'] as String;
+    final id = r['id'] as String;
+    if (r['status'] != '') {
+      toast(context, 'This entry is already ${r['status']}.');
+      return false;
+    }
+    final canDelete = switch (type) {
+      'invoice' || 'recovery' => app.can(Perm.accountingReverse),
+      'expense' => app.can(Perm.expensesApprove),
+      'order' => app.can(Perm.ordersApprove),
+      'cash_handover' => app.can(Perm.closingApprove),
+      _ => false,
+    };
+    // Amount edit: recoveries, expenses and cash handovers. A sale is deleted and made again.
+    final canEdit = canDelete && (type == 'recovery' || type == 'expense' || type == 'cash_handover');
+    if (!canDelete) {
+      toast(context, type == 'payment' ? 'This payment came with a sale: delete the sale instead.' : 'You cannot change this entry.');
+      return false;
+    }
+    final amount = TextEditingController(text: Money.format(r['amount'] as int, symbol: false));
+    final reason = TextEditingController();
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (c) => ZDialog(
+        title: Text('${_labels[type]} ${r['no'] ?? ''}'),
+        content: SizedBox(
+          width: 420,
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('${r['party']} • ${rs(r['amount'])} • ${r['date']} • by ${r['by_name'] ?? '-'}'),
+            if (type == 'invoice')
+              const Padding(
+                padding: EdgeInsets.only(top: 8),
+                child: Text('To change a sale, delete it here and make it again. Stock and the customer balance go back.'),
+              ),
+            if (canEdit) TextField(key: const Key('act_amount'), controller: amount, keyboardType: TextInputType.number,
+                decoration: const InputDecoration(labelText: 'New amount (for edit)')),
+            TextField(key: const Key('act_reason'), controller: reason, decoration: InputDecoration(labelText: context.tr('reason'))),
+          ]),
+        ),
+        actions: [
+          OutlinedButton(onPressed: () => Navigator.pop(c), child: Text(context.tr('cancel'))),
+          OutlinedButton(
+            key: const Key('act_delete'),
+            style: OutlinedButton.styleFrom(foregroundColor: Colors.red),
+            onPressed: () => Navigator.pop(c, 'delete'),
+            child: const Text('Delete'),
+          ),
+          if (canEdit) FilledButton(key: const Key('act_edit'), onPressed: () => Navigator.pop(c, 'edit'), child: const Text('Save edit')),
+        ],
+      ),
+    );
+    if (choice == null || !context.mounted) return false;
+    final why = reason.text.trim();
+    final newAmount = paisa(amount);
+    final ok = guarded(context, () => core.db.tx(() {
+          if (choice == 'edit') {
+            if (newAmount <= 0) throw ValidationError('amount_positive', 'Amount must be more than zero');
+            if (why.length < 3) throw ValidationError('reason_required', 'Write a reason (3+ letters)');
+          }
+          switch (type) {
+            case 'invoice':
+              core.sales.cancelInvoice(app.actor!, id, why);
+            case 'recovery':
+              final rc = core.db.one('SELECT * FROM receipts WHERE id = ?', [id])!;
+              core.sales.cancelReceipt(app.actor!, id, why);
+              if (choice == 'edit') {
+                core.sales.recordReceipt(app.actor!, customerId: rc['customer_id'] as String, amount: newAmount,
+                    method: rc['method'] as String, vehicleId: rc['vehicle_id'] as String?, ref: rc['ref'] as String?,
+                    date: rc['date'] as String);
+              }
+            case 'expense':
+              final e = core.db.one('SELECT * FROM expenses WHERE id = ?', [id])!;
+              core.expenses.cancel(app.actor!, id, why);
+              if (choice == 'edit') {
+                core.expenses.create(app.actor!, categoryId: e['category_id'] as String, amount: newAmount,
+                    method: e['method'] as String, vehicleId: e['vehicle_id'] as String?, routeId: e['route_id'] as String?,
+                    warehouseId: e['warehouse_id'] as String?, staffId: e['staff_id'] as String?,
+                    description: e['description'] as String?, date: e['date'] as String);
+              }
+            case 'order':
+              core.orders.cancel(app.actor!, id, why);
+            case 'cash_handover':
+              final h = core.db.one('SELECT * FROM cash_handovers WHERE id = ?', [id])!;
+              core.team.cancelHandover(app.actor!, id, why);
+              if (choice == 'edit') {
+                core.team.receiveCash(app.actor!, userId: h['user_id'] as String, amount: newAmount,
+                    note: h['note'] as String?, date: h['date'] as String);
+              }
+          }
+          return true;
+        }));
+    if (ok == true && context.mounted) toast(context, choice == 'edit' ? 'Saved. The old entry is kept as cancelled.' : 'Deleted.');
+    return ok == true;
+  }
+}

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zdm_app/app.dart';
+import 'package:zdm_app/screens/activity.dart';
 import 'package:zdm_app/screens/backup.dart';
 import 'package:zdm_app/screens/customer_prices.dart';
 import 'package:zdm_app/screens/customers.dart';
@@ -154,7 +155,7 @@ void main() {
       'orders': const OrdersScreen(), 'vehicles': const VehiclesScreen(), 'expenses': const ExpensesScreen(),
       'water': const WaterScreen(), 'reports': const ReportsScreen(), 'sync': const SyncScreen(),
       'backup': const BackupScreen(), 'license': const LicenseScreen(), 'settings': const SettingsScreen(),
-      'manage': const ManageScreen(), 'dispatch': const DispatchScreen(), 'team': const TeamTodayScreen(),
+      'manage': const ManageScreen(), 'dispatch': const DispatchScreen(), 'team': const TeamTodayScreen(), 'activity': const ActivityScreen(),
       'cloud': const CloudScreen(), 'owner_cloud': const OwnerCloudScreen(),
     };
     for (final lang in ['en', 'ur']) {

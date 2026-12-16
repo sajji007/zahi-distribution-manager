@@ -590,6 +590,26 @@ class SalesService {
     });
   }
 
+  /// Cancels a recovery or advance receipt by a reversal entry; the
+  /// customer owes the amount again. Payments taken with an invoice are
+  /// cancelled with the invoice.
+  void cancelReceipt(Actor actor, String receiptId, String reason) {
+    actor.require(Perm.accountingReverse);
+    ctx.guardWrite();
+    require(reason.trim().length >= 3, 'reason_required', 'Reason required');
+    final r = db.one('SELECT * FROM receipts WHERE id = ?', [receiptId]);
+    require(r != null && r['status'] == 'posted', 'receipt_missing', 'Receipt not found or already cancelled');
+    require(r!['kind'] != 'sale_payment', 'sale_payment', 'This payment was taken with an invoice; cancel the invoice instead');
+    ctx.ensureVehicleDayOpen(r['vehicle_id'] as String?, r['date'] as String);
+    db.tx(() {
+      ledger.reverse(r['journal_id'] as String, date: ctx.today(), reason: reason, createdBy: actor.userId);
+      db.exec("UPDATE receipts SET status = 'reversed' WHERE id = ?", [receiptId]);
+      db.exec('DELETE FROM receipt_allocations WHERE receipt_id = ?', [receiptId]);
+      ctx.audit(actor, 'receipt.cancel', entity: 'receipt', entityId: receiptId,
+          details: {'reason': reason, 'amount': r['amount']});
+    });
+  }
+
   Row invoice(String id) {
     final r = db.one('SELECT i.*, c.name customer_name, c.shop_name, c.mobile, c.address FROM invoices i '
         'JOIN customers c ON c.id = i.customer_id WHERE i.id = ?', [id]);

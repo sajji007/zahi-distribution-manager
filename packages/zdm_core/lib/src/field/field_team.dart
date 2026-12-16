@@ -206,5 +206,87 @@ class TeamService {
   }
 
   /// Google Maps link for a point (opened by the app, never fetched).
+  /// Cash each staff member holds: cash they collected (sales and
+  /// recoveries) minus cash expenses they paid and cash handed to the office.
+  List<Map<String, Object?>> staffCash(Actor actor) {
+    actor.require(Perm.teamView);
+    final users = db.query('SELECT u.id, u.display_name, r.name role FROM users u JOIN roles r ON r.id = u.role_id ORDER BY u.display_name');
+    final out = <Map<String, Object?>>[];
+    for (final u in users) {
+      final id = u['id'] as String;
+      final collected = db.intOf("SELECT COALESCE(SUM(amount),0) FROM receipts WHERE created_by = ? AND method = 'cash' AND status = 'posted'", [id]);
+      final spent = db.intOf("SELECT COALESCE(SUM(amount),0) FROM expenses WHERE created_by = ? AND method = 'cash' AND status = 'posted'", [id]);
+      final handed = db.intOf("SELECT COALESCE(SUM(amount),0) FROM cash_handovers WHERE user_id = ? AND status = 'posted'", [id]) +
+          db.intOf("SELECT COALESCE(SUM(handed_cash),0) FROM vehicle_closings WHERE submitted_by = ? AND status = 'approved'", [id]);
+      if (collected == 0 && spent == 0 && handed == 0) continue;
+      final last = db.one("SELECT h.date, h.amount, ru.display_name received_by FROM cash_handovers h LEFT JOIN users ru ON ru.id = h.received_by "
+          "WHERE h.user_id = ? AND h.status = 'posted' ORDER BY h.created_at DESC LIMIT 1", [id]);
+      out.add({
+        'user_id': id, 'name': u['display_name'], 'role': u['role'], 'collected': collected, 'spent': spent,
+        'handed': handed, 'in_hand': collected - spent - handed,
+        'last_handover': last == null ? null : '${last['date']}: ${last['amount']} to ${last['received_by'] ?? '-'}',
+      });
+    }
+    return out;
+  }
+
+  /// The office receives cash from a staff member (who brought it in and who took it).
+  String receiveCash(Actor actor, {required String userId, required int amount, String? note, String? date}) {
+    actor.require(Perm.closingApprove);
+    ctx.guardWrite();
+    require(amount > 0, 'amount_positive', 'Amount must be more than zero');
+    final id = Ids.newId();
+    db.insert('cash_handovers', {
+      'id': id, 'user_id': userId, 'date': date ?? ctx.today(), 'amount': amount, 'received_by': actor.userId,
+      'note': note, 'created_at': ctx.now(),
+    });
+    ctx.audit(actor, 'cash.handover', entity: 'user', entityId: userId, details: {'amount': amount});
+    return id;
+  }
+
+  void cancelHandover(Actor actor, String id, String reason) {
+    actor.require(Perm.closingApprove);
+    ctx.guardWrite();
+    require(reason.trim().length >= 3, 'reason_required', 'Reason required');
+    db.exec("UPDATE cash_handovers SET status = 'cancelled', note = COALESCE(note,'') || ? WHERE id = ? AND status = 'posted'",
+        [' (cancelled: $reason)', id]);
+    ctx.audit(actor, 'cash.handover_cancel', entity: 'cash_handover', entityId: id, details: {'reason': reason});
+  }
+
+  /// Every money and order activity in one list, newest first, with who did it.
+  List<Row> activity(Actor actor, {required String from, required String to, String? userId}) {
+    actor.require(Perm.reportsView);
+    final u = userId == null ? '' : ' AND x.created_by = ?';
+    final args = <Object?>[];
+    for (var i = 0; i < 5; i++) {
+      args.addAll([from, to]);
+      if (userId != null) args.add(userId);
+    }
+    return db.query('''
+SELECT y.*, us.display_name by_name FROM (
+  SELECT 'invoice' type, x.id, x.invoice_no no, x.date, c.name party, x.total amount, x.status, x.created_by, x.created_at
+    FROM invoices x JOIN customers c ON c.id = x.customer_id WHERE x.date BETWEEN ? AND ?$u
+  UNION ALL
+  SELECT CASE x.kind WHEN 'sale_payment' THEN 'payment' ELSE 'recovery' END, x.id, x.receipt_no, x.date, c.name, x.amount,
+    x.status, x.created_by, x.created_at FROM receipts x JOIN customers c ON c.id = x.customer_id WHERE x.date BETWEEN ? AND ?$u
+  UNION ALL
+  SELECT 'expense', x.id, x.expense_no, x.date, ec.name, x.amount, x.status, x.created_by, x.created_at
+    FROM expenses x JOIN expense_categories ec ON ec.id = x.category_id WHERE x.date BETWEEN ? AND ?$u
+  UNION ALL
+  SELECT 'order', x.id, x.order_no, x.date, c.name, x.total, x.status, x.created_by, x.created_at
+    FROM orders x JOIN customers c ON c.id = x.customer_id WHERE x.date BETWEEN ? AND ?$u
+  UNION ALL
+  SELECT 'cash_handover', x.id, '', x.date, us2.display_name, x.amount, x.status, x.received_by, x.created_at
+    FROM cash_handovers x LEFT JOIN users us2 ON us2.id = x.user_id WHERE x.date BETWEEN ? AND ?${userId == null ? '' : ' AND x.user_id = ?'}
+) y LEFT JOIN users us ON us.id = y.created_by ORDER BY y.created_at DESC LIMIT 500''', args);
+  }
+
+  /// Who changed or cancelled what (the audit log), newest first.
+  List<Row> changes(Actor actor, {int limit = 200}) {
+    actor.require(Perm.auditView);
+    return db.query("SELECT a.at, a.action, a.entity, a.details, u.display_name by_name FROM audit_log a "
+        "LEFT JOIN users u ON u.id = a.user_id WHERE a.action NOT IN ('login') ORDER BY a.at DESC LIMIT ?", [limit]);
+  }
+
   static String mapLink(double lat, double lng) => 'https://www.google.com/maps/search/?api=1&query=$lat,$lng';
 }

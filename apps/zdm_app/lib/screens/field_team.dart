@@ -672,6 +672,7 @@ class _TeamTodayScreenState extends State<TeamTodayScreen> {
       ],
       body: ListView(padding: const EdgeInsets.all(12), children: [
         Text(d, style: Theme.of(context).textTheme.titleMedium),
+        _staffCash(context, app),
         if (team.isEmpty) EmptyState(context.tr('no_team'), icon: Icons.groups_outlined),
         LayoutBuilder(builder: (context, box) {
           final cols = box.maxWidth >= 1100 ? 3 : box.maxWidth >= 700 ? 2 : 1;
@@ -734,6 +735,65 @@ class _TeamTodayScreenState extends State<TeamTodayScreen> {
         ),
       ]),
     );
+  }
+
+  /// Who holds how much cash, and the office receiving it.
+  Widget _staffCash(BuildContext context, AppState app) {
+    final cash = app.core.team.staffCash(app.actor!);
+    if (cash.isEmpty) return const SizedBox.shrink();
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      SectionTitle(context.tr('staff_cash')),
+      for (final c in cash)
+        ZCard(
+          margin: const EdgeInsets.only(bottom: 8),
+          padding: const EdgeInsets.all(12),
+          child: Row(children: [
+            LetterAvatar('${c['name']}', size: 36),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('${c['name']} • ${context.tr('cash_in_hand')}: ${rs(c['in_hand'])}', style: const TextStyle(fontWeight: FontWeight.w800)),
+                Text('Collected ${rs(c['collected'])} • spent ${rs(c['spent'])} • given to office ${rs(c['handed'])}',
+                    style: TextStyle(color: Z.sub(context), fontSize: 12.5)),
+                if (c['last_handover'] != null)
+                  Text('Last: ${c['last_handover']}', style: TextStyle(color: Z.sub(context), fontSize: 12)),
+              ]),
+            ),
+            if (app.can(Perm.closingApprove) && (c['in_hand'] as int) > 0)
+              FilledButton.icon(
+                key: Key('receive_cash_${c['user_id']}'),
+                icon: const Icon(Icons.payments),
+                label: const Text('Receive cash'),
+                onPressed: () async {
+                  final amt = TextEditingController(text: Money.format(c['in_hand'] as int, symbol: false));
+                  final note = TextEditingController();
+                  final ok = await showDialog<bool>(
+                    context: context,
+                    builder: (d) => ZDialog(
+                      title: Text('Cash from ${c['name']}'),
+                      content: Column(mainAxisSize: MainAxisSize.min, children: [
+                        TextField(controller: amt, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Amount received')),
+                        TextField(controller: note, decoration: const InputDecoration(labelText: 'Note (optional)')),
+                      ]),
+                      actions: [
+                        OutlinedButton(onPressed: () => Navigator.pop(d, false), child: Text(context.tr('cancel'))),
+                        FilledButton(
+                          onPressed: () => Navigator.pop(d, guarded(d, () {
+                                app.core.team.receiveCash(app.actor!, userId: c['user_id'] as String, amount: paisa(amt),
+                                    note: note.text.trim().isEmpty ? null : note.text.trim());
+                                return true;
+                              }) ?? false),
+                          child: Text(context.tr('save')),
+                        ),
+                      ],
+                    ),
+                  );
+                  if (ok == true) setState(() {});
+                },
+              ),
+          ]),
+        ),
+    ]);
   }
 
   Widget _kv(BuildContext context, String k, String v) => Text.rich(TextSpan(children: [

@@ -7,7 +7,7 @@
 /// * quantity columns are INTEGER base units of the product
 /// * dates are TEXT 'YYYY-MM-DD' (Asia/Karachi business date)
 /// * timestamps are TEXT ISO-8601 UTC
-const List<String> zdmMigrations = [_v1, _v2, _v3, _v4];
+const List<String> zdmMigrations = [_v1, _v2, _v3, _v4, _v5];
 
 const _v1 = r'''
 CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT);
@@ -417,4 +417,12 @@ CREATE TABLE m_visits_done (customer_id TEXT NOT NULL, date TEXT NOT NULL, outco
 CREATE TABLE cloud_log (
   id TEXT PRIMARY KEY, at TEXT NOT NULL, direction TEXT NOT NULL, kind TEXT NOT NULL, device_id TEXT,
   status TEXT NOT NULL, message TEXT);
+''';
+
+/// v5 (1.2): cash a staff member hands to the office (staff cash in hand).
+const _v5 = r'''
+CREATE TABLE cash_handovers (
+  id TEXT PRIMARY KEY, user_id TEXT NOT NULL, date TEXT NOT NULL, amount INTEGER NOT NULL CHECK (amount > 0),
+  received_by TEXT, note TEXT, status TEXT NOT NULL DEFAULT 'posted', created_at TEXT NOT NULL);
+CREATE INDEX ix_handover_user ON cash_handovers(user_id, date);
 ''';

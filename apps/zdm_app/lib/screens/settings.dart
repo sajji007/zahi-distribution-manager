@@ -376,15 +376,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 initialValue: role,
                 decoration: InputDecoration(labelText: context.tr('role')),
                 items: [for (final r in roles) DropdownMenuItem(value: r['name'] as String, child: Text(r['name'] as String))],
-                onChanged: (v) => set(() => role = v!),
+                onChanged: (v) => set(() {
+                  role = v!;
+                  // Staff type follows the role; it can still be changed below.
+                  staffKind = switch (role) {
+                    DefaultRoles.salesman || DefaultRoles.orderBooker => 'salesman',
+                    DefaultRoles.driver => 'driver',
+                    DefaultRoles.warehouse => 'warehouse',
+                    DefaultRoles.accountant => 'accountant',
+                    DefaultRoles.cashier => 'cashier',
+                    DefaultRoles.manager || DefaultRoles.admin || DefaultRoles.owner => 'manager',
+                    _ => 'other',
+                  };
+                }),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text('This role can do ${core.users.rolePermissions(role).length} of ${Perm.all.length} things. '
+                    'After saving, tap the user to tick or untick single permissions.',
+                    style: const TextStyle(fontSize: 12)),
               ),
               DropdownButtonFormField<String>(
+                key: ValueKey('kind_$staffKind'),
                 initialValue: staffKind,
                 decoration: const InputDecoration(labelText: 'Staff type (for commission and vehicles)'),
                 items: [for (final k in ['salesman', 'driver', 'warehouse', 'accountant', 'cashier', 'manager', 'other']) DropdownMenuItem(value: k, child: Text(k))],
                 onChanged: (v) => set(() => staffKind = v!),
               ),
-              TextField(controller: password, obscureText: true, decoration: InputDecoration(labelText: '${context.tr('password')} (8+ characters)')),
+              TextField(controller: password, obscureText: true, decoration: InputDecoration(labelText: '${context.tr('password')} (6+ characters)')),
               TextField(controller: pin, obscureText: true, keyboardType: TextInputType.number, decoration: InputDecoration(labelText: '${context.tr('pin')} (4-6 digits, optional)')),
             ]),
           ),

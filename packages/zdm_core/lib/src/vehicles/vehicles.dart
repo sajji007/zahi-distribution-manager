@@ -557,6 +557,22 @@ class ExpenseService {
     ctx.audit(actor, 'expense.reject', entity: 'expense', entityId: expenseId, details: {'reason': reason});
   }
 
+  /// Cancels a posted expense by a reversal entry (a pending one is rejected).
+  void cancel(Actor actor, String expenseId, String reason) {
+    actor.require(Perm.expensesApprove);
+    ctx.guardWrite();
+    require(reason.trim().length >= 3, 'reason_required', 'Reason required');
+    final e = db.one('SELECT * FROM expenses WHERE id = ?', [expenseId]);
+    require(e != null && (e['status'] == 'posted' || e['status'] == 'pending'), 'not_found', 'Expense not found or already cancelled');
+    if (e!['status'] == 'pending') return reject(actor, expenseId, reason);
+    ctx.ensureVehicleDayOpen(e['vehicle_id'] as String?, e['date'] as String);
+    db.tx(() {
+      ledger.reverse(e['journal_id'] as String, date: ctx.today(), reason: reason, createdBy: actor.userId);
+      db.exec("UPDATE expenses SET status = 'cancelled' WHERE id = ?", [expenseId]);
+      ctx.audit(actor, 'expense.cancel', entity: 'expense', entityId: expenseId, details: {'reason': reason, 'amount': e['amount']});
+    });
+  }
+
   List<Row> list({String? from, String? to, String? status, String? vehicleId}) => db.query(
       'SELECT e.*, c.name category, c.name_ur category_ur FROM expenses e JOIN expense_categories c ON c.id = e.category_id WHERE 1=1 '
       '${from == null ? '' : 'AND e.date >= ? '}${to == null ? '' : 'AND e.date <= ? '}${status == null ? '' : 'AND e.status = ? '}'

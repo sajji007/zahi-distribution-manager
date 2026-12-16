@@ -167,4 +167,30 @@ void main() {
     expect(core.users.login('ayan', '9999', pin: true).userId, uid);
     expect(() => core.users.setRole(w.owner, w.owner.userId, DefaultRoles.manager), throwsA(isA<ValidationError>()));
   });
+
+  test('staff cash in hand, handover to office, activity list and cancelling a recovery and an expense', () {
+    final core = w.core;
+    final staff = core.staff.create(w.owner, name: 'Bilal', kind: 'salesman');
+    final uid = core.users.create(w.owner, username: 'bilal', displayName: 'Bilal', role: DefaultRoles.manager, pin: '1234', staffId: staff);
+    final bilal = core.users.actorFor(uid);
+    final cust = w.customer('Shop A', openingRs: 5000);
+    final r = core.sales.recordReceipt(bilal, customerId: cust, amount: w.rs(3000), method: 'cash');
+    core.expenses.create(bilal, categoryId: core.expenses.categories().first['id'] as String, amount: w.rs(200), description: 'fuel');
+    var cash = core.team.staffCash(w.owner).singleWhere((c) => c['user_id'] == uid);
+    expect(cash['in_hand'], w.rs(2800));
+    core.team.receiveCash(w.owner, userId: uid, amount: w.rs(2000));
+    cash = core.team.staffCash(w.owner).singleWhere((c) => c['user_id'] == uid);
+    expect(cash['in_hand'], w.rs(800));
+    final d = core.ctx.today();
+    final act = core.team.activity(w.owner, from: d, to: d);
+    expect(act.map((a) => a['type']).toSet(), containsAll(['recovery', 'expense', 'cash_handover']));
+    expect(act.firstWhere((a) => a['type'] == 'recovery')['by_name'], 'Bilal');
+    core.sales.cancelReceipt(w.owner, r, 'wrong amount');
+    expect(core.customers.balance(cust), w.rs(5000));
+    final exp = act.firstWhere((a) => a['type'] == 'expense')['id'] as String;
+    core.expenses.cancel(w.owner, exp, 'entered twice');
+    cash = core.team.staffCash(w.owner).singleWhere((c) => c['user_id'] == uid);
+    expect(cash['in_hand'], -w.rs(2000));
+    expect(core.team.changes(w.owner).map((c) => c['action']), containsAll(['receipt.cancel', 'expense.cancel', 'cash.handover']));
+  });
 }
