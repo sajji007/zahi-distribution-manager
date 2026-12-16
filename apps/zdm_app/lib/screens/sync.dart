@@ -344,6 +344,23 @@ class _DeviceSyncViewState extends State<_DeviceSyncView> {
             style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
           ),
         ],
+        if ((app.db.setting('sync_office_host') ?? '').isNotEmpty)
+          SwitchListTile(
+            key: const Key('lan_auto'),
+            contentPadding: EdgeInsets.zero,
+            secondary: Icon(app.lanOnline == true ? Icons.wifi : Icons.wifi_off,
+                color: app.lanOnline == true ? Colors.green : null),
+            title: const Text('Live sync on office Wi-Fi'),
+            subtitle: Text(app.db.setting('lan_auto_sync') == 'off'
+                ? 'Off: tap Sync now to send and receive'
+                : app.lanOnline == true
+                    ? 'Connected to the office computer. Work is sent within seconds.'
+                    : app.lanOnline == false
+                        ? 'Office computer not reachable. Working offline; it will sync by itself on the office Wi-Fi.'
+                        : 'Checking the office computer...'),
+            value: app.db.setting('lan_auto_sync') != 'off',
+            onChanged: (v) => setState(() => app.db.setSetting('lan_auto_sync', v ? 'on' : 'off')),
+          ),
         if (app.deviceCloud.ready)
           SwitchListTile(
             contentPadding: EdgeInsets.zero,

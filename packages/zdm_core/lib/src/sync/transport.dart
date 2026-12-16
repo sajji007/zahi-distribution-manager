@@ -11,7 +11,9 @@ class SyncServer {
   final OfficeSync office;
   HttpServer? _server;
   final int maxBody;
-  SyncServer(this.office, {this.maxBody = 20 * 1024 * 1024});
+  /// Called after a phone synced or paired, so the office screen refreshes.
+  final void Function()? onSynced;
+  SyncServer(this.office, {this.maxBody = 20 * 1024 * 1024, this.onSynced});
 
   int? get port => _server?.port;
   bool get running => _server != null;
@@ -47,6 +49,7 @@ class SyncServer {
         _ => throw ValidationError('not_found', 'Unknown address'),
       };
       res.write(jsonEncode(out));
+      if (req.uri.path != '/zdm/ping') onSynced?.call();
     } on ZdmException catch (e) {
       res.statusCode = HttpStatus.badRequest;
       res.write(jsonEncode({'error': e.code, 'message': e.message}));

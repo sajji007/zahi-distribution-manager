@@ -72,6 +72,25 @@ void main() {
     expect(os.devices().single['status'], 'active');
   });
 
+  test('a manager phone with no vehicle sees warehouse stock and sells from the warehouse', () async {
+    final mgrStaff = office.staff.create(w.owner, name: 'Ayan', kind: 'manager');
+    final mgr = office.users.create(w.owner, username: 'ayan', displayName: 'Ayan', role: DefaultRoles.manager,
+        pin: '5555', staffId: mgrStaff);
+    final f = Field.create(w.clock, 'phone-m');
+    final qr = await os.startPairing(w.owner, deviceName: 'Ayan phone', userId: mgr, host: '127.0.0.1');
+    await f.sync.finishPairing(qr, await client.post('/zdm/pair', await f.sync.pairingRequest(qr)));
+    final actor = f.core.users.login('ayan', '5555', pin: true, deviceId: f.sync.deviceId);
+    expect(f.sync.available(product), 150); // 200 opening - 50 loaded on the van
+    final sale = f.sync.sell(actor, customerId: other, lines: [SaleLineInput(productId: product, unitId: unit, qty: 10)]);
+    expect(f.sync.available(product), 140);
+    expect(() => f.sync.sell(actor, customerId: other, lines: [SaleLineInput(productId: product, unitId: unit, qty: 141)]),
+        throwsA(isA<ValidationError>()));
+    await lanSync(f);
+    expect(office.stock.onHand(product, w.warehouse), 140);
+    expect(office.stock.onHand(product, office.vehicles.locationOf(vehicle)), 50);
+    expect(office.sales.invoice(sale.id)['kind'], 'counter');
+  });
+
   test('offline sale and recovery sync to the office exactly once', () async {
     final (f, actor) = await pair();
     final sale = f.sync.sell(actor, customerId: cust,

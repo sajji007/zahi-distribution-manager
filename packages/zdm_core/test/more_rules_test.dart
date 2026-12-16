@@ -151,4 +151,20 @@ void main() {
     c.attachments.removeProductPhoto(w.owner, p);
     expect(c.attachments.productPhoto(p), isNull);
   });
+
+  test('an admin edits a user: role, single permissions, password and PIN; not their own role', () {
+    final core = w.core;
+    final uid = core.users.create(w.owner, username: 'ayan', displayName: 'Ayan', role: DefaultRoles.salesman, pin: '1234');
+    core.users.setRole(w.owner, uid, DefaultRoles.manager, extra: [Perm.stockAdjust], denied: [Perm.ordersApprove]);
+    final a = core.users.actorFor(uid);
+    expect(a.roleName, DefaultRoles.manager);
+    expect(a.can(Perm.stockAdjust), isTrue);
+    expect(a.can(Perm.ordersApprove), isFalse);
+    expect(core.users.access(uid).extra, [Perm.stockAdjust]);
+    core.users.changePassword(w.owner, uid, newPassword: 'secret99');
+    core.users.setPin(w.owner, uid, '9999');
+    expect(core.users.login('ayan', 'secret99').userId, uid);
+    expect(core.users.login('ayan', '9999', pin: true).userId, uid);
+    expect(() => core.users.setRole(w.owner, w.owner.userId, DefaultRoles.manager), throwsA(isA<ValidationError>()));
+  });
 }

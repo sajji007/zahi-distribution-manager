@@ -218,10 +218,13 @@ class UserService {
 
   void setRole(Actor actor, String userId, String role, {List<String> extra = const [], List<String> denied = const []}) {
     actor.require(Perm.usersManage);
+    ctx.guardWrite();
+    require(actor.userId != userId, 'self', 'You cannot change your own role or permissions');
+    require([...extra, ...denied].every(Perm.all.contains), 'bad_permission', 'Unknown permission');
     final rid = roleId(role);
     require({..._rolePerms(rid), ...extra}.every(actor.can), 'cannot_grant', 'You cannot grant permissions you do not have');
-    db.update('users', {'role_id': rid, 'extra_permissions': jsonEncode(extra), 'denied_permissions': jsonEncode(denied)},
-        'id = ?', [userId]);
+    db.exec('UPDATE users SET role_id = ?, extra_permissions = ?, denied_permissions = ?, rev = rev + 1 WHERE id = ?',
+        [rid, jsonEncode(extra), jsonEncode(denied), userId]);
     ctx.audit(actor, 'user.role', entity: 'user', entityId: userId, details: {'role': role, 'extra': extra, 'denied': denied});
   }
 
@@ -230,6 +233,20 @@ class UserService {
     require(actor.userId != userId, 'self', 'You cannot deactivate yourself');
     db.exec('UPDATE users SET active = ? WHERE id = ?', [active ? 1 : 0, userId]);
     ctx.audit(actor, active ? 'user.activate' : 'user.deactivate', entity: 'user', entityId: userId);
+  }
+
+  /// Permissions a role gives, by role name.
+  Set<String> rolePermissions(String role) => _rolePerms(roleId(role));
+
+  /// One user's role and their extra / removed permissions, for editing.
+  ({String role, List<String> extra, List<String> denied}) access(String userId) {
+    final u = db.one('SELECT r.name role, u.extra_permissions, u.denied_permissions FROM users u JOIN roles r ON r.id = u.role_id WHERE u.id = ?',
+        [userId])!;
+    return (
+      role: u['role'] as String,
+      extra: (jsonDecode(u['extra_permissions'] as String) as List).cast<String>(),
+      denied: (jsonDecode(u['denied_permissions'] as String) as List).cast<String>(),
+    );
   }
 
   List<Row> users() => db.query(

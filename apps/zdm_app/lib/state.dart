@@ -25,6 +25,12 @@ class AppState extends ChangeNotifier {
   DateTime _lastActivity = DateTime.now();
   Timer? _timer;
   Timer? _cloudTimer;
+  Timer? _lanTimer;
+  bool _lanBusy = false;
+  int _lanTicks = 0;
+  /// Last Wi-Fi sync result on a phone: null = not tried yet.
+  bool? lanOnline;
+  DateTime? lanLastOk;
   OfficeCloud? _cloud;
   DeviceCloud? _deviceCloud;
   bool _cloudBusy = false;
@@ -33,6 +39,47 @@ class AppState extends ChangeNotifier {
   AppState(this.core, {required this.dataDir, required this.dbPath}) {
     _timer = Timer.periodic(const Duration(minutes: 1), (_) => _tick());
     _cloudTimer = Timer.periodic(const Duration(seconds: 30), (_) => unawaited(cloudTick()));
+    _lanTimer = Timer.periodic(const Duration(seconds: 10), (_) => unawaited(lanTick()));
+  }
+
+  /// Live Wi-Fi/LAN sync for a paired phone. Every 10 seconds it sends any
+  /// new work; with nothing to send it still fetches office changes every
+  /// 30 seconds. With no Wi-Fi the call fails quietly and the phone keeps
+  /// working offline; the next tick on Wi-Fi catches up.
+  Future<void> lanTick({bool force = false}) async {
+    if (_lanBusy || dbPath == ':memory:' && !force || !isFieldDevice) return;
+    final host = db.setting('sync_office_host');
+    if (host == null || host.isEmpty || db.setting('lan_auto_sync') == 'off') return;
+    _lanTicks++;
+    final hasWork = db.intOf("SELECT COUNT(*) FROM outbox WHERE status IN ('pending','sent')") > 0;
+    if (!force && !hasWork && _lanTicks % 3 != 0) return;
+    _lanBusy = true;
+    try {
+      final port = int.tryParse(db.setting('sync_office_port') ?? '') ?? 47321;
+      final msg = await device.buildMessage();
+      final reply = await SyncClient(host, port, timeout: const Duration(seconds: 8)).post('/zdm/sync', msg);
+      await device.handleReply(reply);
+      lanOnline = true;
+      lanLastOk = DateTime.now();
+      notifyListeners();
+    } catch (_) {
+      if (lanOnline != false) {
+        lanOnline = false;
+        notifyListeners();
+      }
+    } finally {
+      _lanBusy = false;
+    }
+  }
+
+  /// The office PC turns Wi-Fi sync back on by itself if it was on before.
+  Future<void> resumeOfficeServer() async {
+    if (isFieldDevice || dbPath == ':memory:' || db.setting('office_sync_on') != '1' || server != null) return;
+    try {
+      await startServer();
+    } catch (_) {
+      // Port busy (another copy open): the Sync screen shows it is off.
+    }
   }
 
   static Future<AppState> open(String dataDir, {Clock? clock}) async {
@@ -41,6 +88,7 @@ class AppState extends ChangeNotifier {
     final core = ZdmCore.open(ZdmDatabase.open(path), clock: clock, licensePublicKey: licensePublicKey);
     final s = AppState(core, dataDir: dataDir, dbPath: path);
     await s.refreshLicense();
+    unawaited(s.resumeOfficeServer());
     return s;
   }
 
@@ -160,13 +208,16 @@ class AppState extends ChangeNotifier {
   }
 
   Future<int> startServer() async {
-    server ??= SyncServer(office);
+    server ??= SyncServer(office, onSynced: notifyListeners);
     serverPort = await server!.start();
+    if (!isFieldDevice) db.setSetting('office_sync_on', '1');
     notifyListeners();
     return serverPort!;
   }
 
-  Future<void> stopServer() async {
+  /// [remember] false when stopping only for a restore or reopen.
+  Future<void> stopServer({bool remember = true}) async {
+    if (remember && !isFieldDevice) db.setSetting('office_sync_on', '0');
     await server?.stop();
     serverPort = null;
     notifyListeners();
@@ -174,7 +225,7 @@ class AppState extends ChangeNotifier {
 
   /// After a restore the database file was replaced; open it again.
   Future<void> reopen() async {
-    await stopServer();
+    await stopServer(remember: false);
     server = null;
     _device = null;
     _office = null;
@@ -220,7 +271,7 @@ class AppState extends ChangeNotifier {
   /// Replaces the company data with a backup. A safety copy of the current
   /// data is made first, so a wrong restore can be undone.
   Future<String?> restoreFrom(String backupPath, String secret) async {
-    await stopServer();
+    await stopServer(remember: false);
     server = null;
     _device = null;
     _office = null;
@@ -246,6 +297,7 @@ class AppState extends ChangeNotifier {
   void dispose() {
     _timer?.cancel();
     _cloudTimer?.cancel();
+    _lanTimer?.cancel();
     super.dispose();
   }
 }

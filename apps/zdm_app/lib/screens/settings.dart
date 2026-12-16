@@ -170,6 +170,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
           _section(context, context.tr('users')),
           for (final u in core.users.users())
             ListTile(
+              key: Key('user_${u['username']}'),
+              onTap: () async {
+                if (await _editUser(context, u)) setState(() {});
+              },
               leading: Icon(Icons.badge, color: (u['active'] as int) == 1 ? null : Colors.grey),
               title: Text('${u['display_name']} (${u['username']})'),
               subtitle: Text('${u['role']}${(u['active'] as int) == 1 ? '' : ' • blocked'}'),
@@ -253,6 +257,99 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ],
       ),
     );
+  }
+
+  /// Edit a user: role, single permissions on top of the role, new
+  /// password or PIN. Your own role cannot be changed here.
+  Future<bool> _editUser(BuildContext context, Map<String, Object?> u) async {
+    final app = AppScope.read(context);
+    final core = app.core;
+    final uid = u['id'] as String;
+    final self = uid == app.actor?.userId;
+    final access = core.users.access(uid);
+    var role = access.role;
+    final roles = core.users.roles();
+    Set<String> rolePerms() => core.users.rolePermissions(role);
+    // What the user can do now: the role, plus extras, minus removed ones.
+    var granted = {...rolePerms(), ...access.extra}..removeAll(access.denied);
+    final password = TextEditingController();
+    final pin = TextEditingController();
+    String label(String p) {
+      final parts = p.split('.');
+      final words = parts.map((w) => w.replaceAll('_', ' ')).toList();
+      return '${words.first[0].toUpperCase()}${words.first.substring(1)}: ${words.skip(1).join(' ')}';
+    }
+
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => StatefulBuilder(
+        builder: (c, set) => ZDialog(
+          title: Text('Edit ${u['display_name']} (${u['username']})'),
+          content: SizedBox(
+            width: 460,
+            height: 520,
+            child: ListView(children: [
+              DropdownButtonFormField<String>(
+                key: const Key('edit_role'),
+                initialValue: role,
+                decoration: InputDecoration(labelText: context.tr('role')),
+                items: [for (final r in roles) DropdownMenuItem(value: r['name'] as String, child: Text(r['name'] as String))],
+                onChanged: self
+                    ? null
+                    : (v) => set(() {
+                          role = v!;
+                          granted = rolePerms();
+                        }),
+              ),
+              if (self)
+                const Padding(padding: EdgeInsets.only(top: 6), child: Text('You cannot change your own role or permissions.')),
+              TextField(controller: password, obscureText: true,
+                  decoration: InputDecoration(labelText: 'New ${context.tr('password')} (leave empty to keep)')),
+              TextField(controller: pin, obscureText: true, keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'New PIN for phone (4-6 digits, leave empty to keep)')),
+              const SizedBox(height: 12),
+              const Text('Permissions', style: TextStyle(fontWeight: FontWeight.bold)),
+              const Text('Ticked by the role; you can add or remove single ones for this user.'),
+              for (final p in Perm.all)
+                CheckboxListTile(
+                  dense: true,
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(label(p)),
+                  subtitle: rolePerms().contains(p) == granted.contains(p) ? null : const Text('changed for this user'),
+                  value: granted.contains(p),
+                  onChanged: self || !app.can(p) ? null : (v) => set(() => v! ? granted.add(p) : granted.remove(p)),
+                ),
+            ]),
+          ),
+          actions: [
+            OutlinedButton(onPressed: () => Navigator.pop(c, false), child: Text(context.tr('cancel'))),
+            FilledButton(
+              key: const Key('edit_user_save'),
+              onPressed: () {
+                final r = guarded(c, () => core.db.tx(() {
+                      if (!self) {
+                        final base = rolePerms();
+                        core.users.setRole(app.actor!, uid, role,
+                            extra: [for (final p in granted) if (!base.contains(p)) p],
+                            denied: [for (final p in base) if (!granted.contains(p)) p]);
+                      }
+                      if (password.text.isNotEmpty) {
+                        // Your own password is changed from your profile, with the old one.
+                        if (self) throw ValidationError('self', 'Change your own password from your profile');
+                        core.users.changePassword(app.actor!, uid, newPassword: password.text);
+                      }
+                      if (pin.text.isNotEmpty) core.users.setPin(app.actor!, uid, pin.text);
+                      return true;
+                    }));
+                if (r != null) Navigator.pop(c, true);
+              },
+              child: Text(context.tr('save')),
+            ),
+          ],
+        ),
+      ),
+    );
+    return ok ?? false;
   }
 
   Future<bool> _addUser(BuildContext context) async {

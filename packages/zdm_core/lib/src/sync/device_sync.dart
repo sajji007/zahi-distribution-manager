@@ -128,7 +128,7 @@ class DeviceSync {
     for (final e in need.entries) {
       final have = available(e.key);
       require(e.value <= have, 'insufficient_stock',
-          'Only $have ${core.products.get(e.key)['base_unit']} of ${core.products.get(e.key)['name']} left in vehicle');
+          'Only $have ${core.products.get(e.key)['base_unit']} of ${core.products.get(e.key)['name']} left ${vehicleId == null ? 'in stock' : 'in vehicle'}');
     }
     final paid = payments.fold<int>(0, (a, p) => a + p.amount);
     require(paid <= draft.total, 'overpaid', 'Payment is more than the invoice');
@@ -144,7 +144,8 @@ class DeviceSync {
     containers -= empties.values.fold<int>(0, (a, b) => a + b);
     final no = core.ctx.docNo('invoice', 'INV-');
     final iid = _record(actor, 'invoice.create', {
-      'id': id ?? Ids.newId(), 'customer_id': customerId, 'kind': 'van', 'vehicle_id': vehicleId,
+      'id': id ?? Ids.newId(), 'customer_id': customerId, 'kind': vehicleId == null ? 'counter' : 'van', 'vehicle_id': vehicleId,
+      if (vehicleId == null && db.setting('sync_stock_location_id') != null) 'location_id': db.setting('sync_stock_location_id'),
       'lines': lines.map((l) => l.toJson()).toList(), 'payments': payments.map((p) => p.toJson()).toList(),
       'empties': empties, 'notes': notes, 'date': core.ctx.today(), 'invoice_no': no,
       if (attachments.isNotEmpty) 'attachments': [for (final a in attachments) a.toJson()],
@@ -534,6 +535,11 @@ class DeviceSync {
           db.exec("DELETE FROM settings WHERE key = 'sync_vehicle_id'");
         }
         db.setSetting('sync_user_id', dev['user_id'] as String);
+        if (dev['stock_location_id'] != null) {
+          db.setSetting('sync_stock_location_id', dev['stock_location_id'] as String);
+        } else {
+          db.exec("DELETE FROM settings WHERE key = 'sync_stock_location_id'");
+        }
         for (final e in ((s['settings'] as Map?) ?? const {}).entries) {
           if (e.value != null) db.setSetting('office_${e.key}', e.value as String);
         }

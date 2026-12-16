@@ -306,9 +306,12 @@ class OfficeSync {
     }
     switch (type) {
       case 'invoice.create':
-        final loc = vehicleLoc() ?? (p['location_id'] as String?) ?? (throw ValidationError('no_location', 'No stock location'));
+        final vloc = vehicleLoc();
+        final loc = vloc ?? (p['location_id'] as String?) ?? _phoneWarehouse() ?? (throw ValidationError('no_location', 'No stock location'));
+        // Without a vehicle the phone sold from the warehouse, not a van.
+        final kind = vloc == null && (p['kind'] as String? ?? 'van') == 'van' ? 'counter' : (p['kind'] as String? ?? 'van');
         final iid = core.sales.createInvoice(actor, id: p['id'] as String, customerId: p['customer_id'] as String,
-            kind: p['kind'] as String? ?? 'van', locationId: loc, lines: lines(), payments: pays(), emptiesCollected: empties(),
+            kind: kind, locationId: loc, lines: lines(), payments: pays(), emptiesCollected: empties(),
             invoiceDiscount: p['invoice_discount'] as int? ?? 0, notes: p['notes'] as String?, date: p['date'] as String?,
             invoiceNo: p['invoice_no'] as String?, deviceId: deviceId, creditApprover: approver);
         core.attachments.addAll(actor, 'invoice', iid,
@@ -374,6 +377,12 @@ class OfficeSync {
     return null;
   }
 
+  /// The warehouse a phone without a vehicle sells from (the first active one).
+  String? _phoneWarehouse() {
+    final w = core.stock.warehouses();
+    return w.isEmpty ? null : w.first['id'] as String;
+  }
+
   /// Master data and balances a field device needs to work offline.
   Map<String, Object?> snapshotFor(String deviceId) {
     final dev = device(deviceId);
@@ -391,14 +400,18 @@ class OfficeSync {
     }
     final ids = [for (final c in customers) c['id'] as String];
     final idList = ids.isEmpty ? "''" : ids.map((_) => '?').join(',');
-    final allocation = vehicleId == null
+    // A phone with a vehicle sells from that vehicle; a phone without one
+    // (manager, order booker selling direct) sells from the main warehouse.
+    final stockLoc = vehicleId != null ? core.vehicles.locationOf(vehicleId) : _phoneWarehouse();
+    final allocation = stockLoc == null
         ? <Row>[]
         : db.query('SELECT product_id, SUM(qty) qty FROM stock_balances WHERE location_id = ? GROUP BY product_id HAVING SUM(qty) > 0',
-            [core.vehicles.locationOf(vehicleId)]);
+            [stockLoc]);
     final user = db.one('SELECT * FROM users WHERE id = ?', [dev['user_id']])!;
     return {
       'at': core.ctx.now(),
-      'device': {'id': deviceId, 'number_prefix': dev['number_prefix'], 'vehicle_id': vehicleId, 'user_id': dev['user_id']},
+      'device': {'id': deviceId, 'number_prefix': dev['number_prefix'], 'vehicle_id': vehicleId, 'user_id': dev['user_id'],
+        'stock_location_id': stockLoc},
       // Field devices run under the office's signed license.
       'license': db.setting('license_text'),
       'settings': {
