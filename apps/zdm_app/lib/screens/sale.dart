@@ -138,8 +138,11 @@ class _SaleScreenState extends State<SaleScreen> {
     }
     final cid = c['id'] as String;
     final ls = [for (final l in lines) l.input];
+    // Cash beyond the bill and the old balance is change handed back, not a payment.
+    final dr = _lastDraft;
+    final cashTaken = dr == null ? paisa(cash) : _cashTaken(dr);
     final payments = [
-      if (paisa(cash) > 0) PaymentInput('cash', paisa(cash)),
+      if (cashTaken > 0) PaymentInput('cash', cashTaken),
       if (paisa(digital) > 0) PaymentInput(digitalMethod, paisa(digital)),
     ];
     final emp = {for (final e in empties.entries) if (intOf(e.value) > 0) e.key: intOf(e.value)};
@@ -263,6 +266,8 @@ class _SaleScreenState extends State<SaleScreen> {
       ],
       totals: [
         PrintKV(t('total'), Money.format(total), strong: true),
+        PrintKV(t('previous'), Money.format(balance - total + paid)),
+        PrintKV(t('total_due'), Money.format(balance + paid), strong: true),
         PrintKV(t('paid'), Money.format(paid)),
         PrintKV(t('balance'), Money.format(balance), strong: true),
       ],
@@ -287,6 +292,7 @@ class _SaleScreenState extends State<SaleScreen> {
       empties.putIfAbsent(t['id'] as String, TextEditingController.new);
     }
     final bal = customer == null ? 0 : customerBalance(app, customer!['id'] as String);
+    _bal = bal;
     final title = widget.orderMode ? context.tr('book_order') : context.tr('new_sale');
     final width = MediaQuery.sizeOf(context).width;
     // Windows: products on the left like a shop, the cart on the right.
@@ -435,7 +441,20 @@ class _SaleScreenState extends State<SaleScreen> {
         ),
       );
 
+  InvoiceDraft? _lastDraft;
+  int _bal = 0;
+
+  /// What the customer owes now: this bill plus the old balance.
+  int _owed(InvoiceDraft d) => d.total + _bal;
+
+  int _cashTaken(InvoiceDraft d) {
+    final maxCash = _owed(d) - paisa(digital);
+    final c = paisa(cash);
+    return maxCash <= 0 ? (c < d.total - paisa(digital) ? c : 0) : (c > maxCash ? maxCash : c);
+  }
+
   Widget _payment(AppState app, InvoiceDraft? d) {
+    _lastDraft = d;
     return ZCard(
       padding: const EdgeInsets.all(14),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -448,6 +467,15 @@ class _SaleScreenState extends State<SaleScreen> {
                 onTap: () => setState(() {
                       cash.text = Money.format(d.total - paisa(digital)).replaceAll('Rs ', '');
                     })),
+            if (_bal > 0 && !widget.orderMode) ...[
+              const SizedBox(width: 8),
+              ZPill('Bill + old balance',
+                  key: const Key('full_payment'),
+                  leading: const Icon(Icons.done_all_rounded, size: 16, color: Z.g2),
+                  onTap: () => setState(() {
+                        cash.text = Money.format(_owed(d) - paisa(digital)).replaceAll('Rs ', '');
+                      })),
+            ],
           ],
         ]),
         const SizedBox(height: 12),
@@ -547,7 +575,9 @@ class _SaleScreenState extends State<SaleScreen> {
   }
 
   Widget _totals(BuildContext context, InvoiceDraft d, int bal) {
-    final paid = paisa(cash) + paisa(digital);
+    final taken = _cashTaken(d);
+    final change = paisa(cash) - taken;
+    final paid = taken + paisa(digital);
     Widget row(String k, int v, {bool bold = false, Color? color}) => Padding(
           padding: const EdgeInsets.symmetric(vertical: 3),
           child: Row(children: [
@@ -565,7 +595,10 @@ class _SaleScreenState extends State<SaleScreen> {
         const Padding(padding: EdgeInsets.symmetric(vertical: 6), child: Divider()),
         row(context.tr('total'), d.total, bold: true, color: Z.accent(context)),
         if (!widget.orderMode) ...[
+          if (bal != 0) row('Previous balance', bal),
+          if (bal != 0) row('Total due', bal + d.total, bold: true),
           row(context.tr('paid'), paid),
+          if (change > 0) row('Change to give back', change, bold: true, color: Z.red),
           row('${context.tr('balance')} (after)', after, bold: true, color: after > 0 ? Z.o2 : null),
         ],
       ]),

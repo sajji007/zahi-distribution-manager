@@ -22,6 +22,7 @@ class ProductInput {
   String baseUnit;
   int purchasePrice, retailPrice, wholesalePrice, distributorPrice; // per base unit
   int minStock, maxStock, taxRateBp;
+  int minPrice; // lowest sale rate per base unit; 0 = no limit
   bool taxInclusive, trackBatch, trackExpiry, active;
   List<UnitDef> units; // additional units (base unit added automatically)
   ProductInput({
@@ -41,6 +42,7 @@ class ProductInput {
     this.wholesalePrice = 0,
     this.distributorPrice = 0,
     this.minStock = 0,
+    this.minPrice = 0,
     this.maxStock = 0,
     this.taxRateBp = 0,
     this.taxInclusive = true,
@@ -104,6 +106,31 @@ class ProductService {
     });
   }
 
+  /// Deletes a product with no stock or sales history; a used one is made
+  /// inactive instead. Returns true when the record was really deleted.
+  bool delete(Actor actor, String productId) {
+    actor.require(Perm.productsManage);
+    ctx.guardWrite();
+    get(productId);
+    final used = db.one('SELECT 1 FROM stock_movements WHERE product_id = ? UNION ALL SELECT 1 FROM invoice_lines WHERE product_id = ? '
+        'UNION ALL SELECT 1 FROM order_lines WHERE product_id = ? LIMIT 1', [productId, productId, productId]);
+    if (used != null) {
+      db.exec('UPDATE products SET active = 0, rev = rev + 1 WHERE id = ?', [productId]);
+      ctx.audit(actor, 'product.deactivate', entity: 'product', entityId: productId);
+      return false;
+    }
+    db.tx(() {
+      for (final t in ['customer_prices', 'supplier_prices', 'product_costs', 'product_units', 'batches']) {
+        try {
+          db.exec('DELETE FROM $t WHERE product_id = ?', [productId]);
+        } catch (_) {}
+      }
+      db.exec('DELETE FROM products WHERE id = ?', [productId]);
+      ctx.audit(actor, 'product.delete', entity: 'product', entityId: productId);
+    });
+    return true;
+  }
+
   /// Adds a unit. Factors of units with stock history cannot be changed,
   /// which prevents wrong stock deductions after conversions change.
   String addUnit(Actor actor, String productId, UnitDef u) {
@@ -146,6 +173,7 @@ class ProductService {
         'tax_rate_bp': p.taxRateBp, 'tax_inclusive': p.taxInclusive ? 1 : 0,
         'track_batch': p.trackBatch ? 1 : 0, 'track_expiry': p.trackExpiry ? 1 : 0,
         'container_type_id': p.containerTypeId, 'active': p.active ? 1 : 0,
+        'min_price': p.minPrice,
       };
 
   Row get(String id) {

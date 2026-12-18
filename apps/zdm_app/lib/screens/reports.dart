@@ -17,9 +17,10 @@ class _Report {
 }
 
 const _reports = [
-  _Report('sales', 'Sales', Perm.reportsView, groups: ['day', 'month', 'customer', 'salesman', 'route', 'vehicle', 'product', 'category', 'kind']),
+  _Report('sales', 'Sales', Perm.reportsView, groups: ['day', 'month', 'customer', 'salesman', 'route', 'vehicle', 'product', 'category', 'kind', 'business']),
   _Report('recovery', 'Recovery', Perm.reportsView, groups: ['salesman', 'day', 'method', 'vehicle', 'customer']),
   _Report('receivables', 'Receivables (customer balances)', Perm.reportsView, dates: false),
+  _Report('outstanding_route', 'Market outstanding by route', Perm.reportsView, dates: false),
   _Report('aging', 'Receivables by age', Perm.reportsView, dates: false),
   _Report('stock', 'Stock', Perm.reportsView, dates: false),
   _Report('containers', 'Bottles and containers', Perm.reportsView, dates: false),
@@ -76,6 +77,17 @@ class _ReportsScreenState extends State<ReportsScreen> {
         return r.recovery(a, from: from, to: to, groupBy: group!);
       case 'receivables':
         return r.receivables(a);
+      case 'outstanding_route':
+        a.require(Perm.reportsView);
+        final by = <String, int>{};
+        final routes = {for (final x in app.core.routes.routes()) x['id']: x['name'] as String};
+        for (final c in app.core.customers.listFor(a)) {
+          final b = app.core.customers.balance(c['id'] as String);
+          if (b == 0) continue;
+          final k = routes[c['route_id']] ?? 'No route';
+          by[k] = (by[k] ?? 0) + b;
+        }
+        return [for (final e in by.entries) {'route': e.key, 'outstanding': e.value}];
       case 'aging':
         a.require(Perm.reportsView);
         return app.core.customers.aging();
@@ -150,7 +162,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
   }
 
   static bool _isMoney(String col) => const [
-        'total', 'amount', 'balance', 'debit', 'credit', 'sales', 'paid', 'value', 'cost', 'profit', 'expected_cash', 'handed_cash',
+        'total', 'amount', 'outstanding', 'balance', 'debit', 'credit', 'sales', 'paid', 'value', 'cost', 'profit', 'expected_cash', 'handed_cash',
         'difference', 'recovery', 'commission', 'expense', 'bal', 'deposit', 'net', 'discount', 'tax', 'current', 'd30', 'd60', 'd90', 'over90', 'held', 'gross',
       ].any((m) => col == m || col.endsWith('_$m') || col.startsWith('${m}_'));
 

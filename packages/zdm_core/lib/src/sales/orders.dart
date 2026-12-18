@@ -169,7 +169,7 @@ class OrderService {
     // Order prices were approved at booking; delivery keeps them.
     final pricing = Actor(
         userId: actor.userId, displayName: actor.displayName, roleName: actor.roleName,
-        permissions: {...actor.permissions, Perm.priceOverride, Perm.salesDiscount}, staffId: actor.staffId,
+        permissions: {...actor.permissions, Perm.priceOverride, Perm.salesDiscount, Perm.setup}, staffId: actor.staffId,
         deviceId: actor.deviceId);
     return db.tx(() {
       final iid = sales.createInvoice(pricing, id: invoiceId, customerId: o['customer_id'] as String, kind: 'order',
@@ -190,6 +190,50 @@ class OrderService {
       }
       return iid;
     });
+  }
+
+  /// Office edits a booked order before billing: new lines replace the old.
+  void updateLines(Actor actor, String id, List<SaleLineInput> newLines) {
+    actor.require(Perm.ordersApprove);
+    ctx.guardWrite();
+    final o = get(id);
+    require([OrderStatus.draft, OrderStatus.booked].contains(o['status']), 'bad_status', 'Only a booked order can be edited');
+    require(newLines.isNotEmpty, 'no_lines', 'Add at least one product');
+    final draft = sales.price(actor, customerId: o['customer_id'] as String, lines: newLines);
+    db.tx(() {
+      db.exec('DELETE FROM order_lines WHERE order_id = ?', [id]);
+      for (final l in draft.lines) {
+        db.insert('order_lines', {
+          'id': Ids.newId(), 'order_id': id, 'product_id': l.input.productId, 'unit_id': l.input.unitId,
+          'unit_name': l.unit['name'], 'factor': l.unit['factor'], 'qty': l.input.qty, 'base_qty': l.baseQty,
+          'price': l.price, 'discount': l.input.discount, 'free_base_qty': l.freeBaseQty, 'scheme_id': l.scheme.schemeId,
+        });
+      }
+      db.exec('UPDATE orders SET subtotal = ?, discount = ?, total = ?, updated_at = ?, rev = rev + 1 WHERE id = ?',
+          [draft.subtotal, draft.discount, draft.total, ctx.now(), id]);
+      ctx.audit(actor, 'order.edit', entity: 'order', entityId: id, details: {'total': [o['total'], draft.total]});
+    });
+  }
+
+  /// Office finalizes: every picked booked order becomes a bill from
+  /// [warehouseId] in one go. Returns the new invoice ids; an order that
+  /// fails (no stock, credit limit) is skipped and listed in [failed].
+  List<String> billAll(Actor actor, List<String> orderIds, String warehouseId, {Map<String, String>? failed}) {
+    actor.require(Perm.ordersApprove);
+    actor.require(Perm.salesCreate);
+    final out = <String>[];
+    for (final id in orderIds) {
+      try {
+        db.tx(() {
+          final o = get(id);
+          if ([OrderStatus.draft, OrderStatus.booked].contains(o['status'])) approve(actor, id, warehouseId);
+          out.add(deliver(actor, id, locationId: warehouseId));
+        });
+      } on ZdmException catch (e) {
+        failed?[id] = e.message;
+      }
+    }
+    return out;
   }
 
   void deliveryFailed(Actor actor, String orderId, String reason) {

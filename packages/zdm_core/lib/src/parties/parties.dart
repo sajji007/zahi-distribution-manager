@@ -14,6 +14,7 @@ class CustomerInput {
   String? shopName, mobile, whatsapp, address, areaId, cityId, routeId, salesmanId, notes;
   String category, priceTier, billingMode, deliveryDays;
   int creditLimit, paymentTermsDays, visitSeq;
+  int business; // 1 or 2
   double? lat, lng;
   CustomerInput({
     required this.name,
@@ -33,6 +34,7 @@ class CustomerInput {
     this.creditLimit = 0,
     this.paymentTermsDays = 0,
     this.visitSeq = 0,
+    this.business = 1,
     this.lat,
     this.lng,
   });
@@ -42,9 +44,11 @@ class CustomerInput {
         'area_id': areaId, 'city_id': cityId, 'route_id': routeId, 'salesman_id': salesmanId, 'notes': notes,
         'category': category, 'price_tier': priceTier, 'billing_mode': billingMode, 'delivery_days': deliveryDays,
         'credit_limit': creditLimit, 'payment_terms_days': paymentTermsDays, 'visit_seq': visitSeq, 'lat': lat, 'lng': lng,
+        'business': business,
       };
 
   factory CustomerInput.fromJson(Map<String, Object?> j) => CustomerInput(
+        business: j['business'] as int? ?? 1,
         name: j['name'] as String, shopName: j['shop_name'] as String?, mobile: j['mobile'] as String?,
         whatsapp: j['whatsapp'] as String?, address: j['address'] as String?, areaId: j['area_id'] as String?,
         cityId: j['city_id'] as String?, routeId: j['route_id'] as String?, salesmanId: j['salesman_id'] as String?,
@@ -126,6 +130,32 @@ class CustomerService {
         details: {'credit_limit': [old['credit_limit'], c.creditLimit]});
   }
 
+  /// Deletes a customer with no history; one with sales, payments or
+  /// orders is archived instead, so its khata stays. Returns true when
+  /// the record was really deleted.
+  bool delete(Actor actor, String id) {
+    actor.require(Perm.customersManage);
+    ctx.guardWrite();
+    get(id);
+    final used = db.one('SELECT 1 FROM invoices WHERE customer_id = ? UNION ALL SELECT 1 FROM receipts WHERE customer_id = ? '
+        'UNION ALL SELECT 1 FROM orders WHERE customer_id = ? UNION ALL SELECT 1 FROM journal_lines WHERE party_id = ? LIMIT 1',
+        [id, id, id, id]);
+    if (used != null) {
+      setArchived(actor, id, true);
+      return false;
+    }
+    db.tx(() {
+      for (final t in ['customer_prices', 'visits', 'm_last_lines', 'm_visits_done']) {
+        try {
+          db.exec('DELETE FROM $t WHERE customer_id = ?', [id]);
+        } catch (_) {}
+      }
+      db.exec('DELETE FROM customers WHERE id = ?', [id]);
+      ctx.audit(actor, 'customer.delete', entity: 'customer', entityId: id);
+    });
+    return true;
+  }
+
   /// Archiving hides a customer from new transactions; history stays.
   void setArchived(Actor actor, String id, bool archived) {
     actor.require(Perm.customersManage);
@@ -151,6 +181,7 @@ class CustomerService {
         'visit_seq': c.visitSeq, 'category': c.category, 'price_tier': c.priceTier, 'salesman_id': c.salesmanId,
         'credit_limit': c.creditLimit, 'payment_terms_days': c.paymentTermsDays, 'lat': c.lat, 'lng': c.lng,
         'delivery_days': c.deliveryDays, 'billing_mode': c.billingMode, 'notes': c.notes,
+        'business': c.business == 2 ? 2 : 1,
       };
 
   Row get(String id) {

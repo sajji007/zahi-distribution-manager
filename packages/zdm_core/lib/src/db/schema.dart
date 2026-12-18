@@ -7,7 +7,7 @@
 /// * quantity columns are INTEGER base units of the product
 /// * dates are TEXT 'YYYY-MM-DD' (Asia/Karachi business date)
 /// * timestamps are TEXT ISO-8601 UTC
-const List<String> zdmMigrations = [_v1, _v2, _v3, _v4, _v5];
+const List<String> zdmMigrations = [_v1, _v2, _v3, _v4, _v5, _v6];
 
 const _v1 = r'''
 CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT);
@@ -425,4 +425,11 @@ CREATE TABLE cash_handovers (
   id TEXT PRIMARY KEY, user_id TEXT NOT NULL, date TEXT NOT NULL, amount INTEGER NOT NULL CHECK (amount > 0),
   received_by TEXT, note TEXT, status TEXT NOT NULL DEFAULT 'posted', created_at TEXT NOT NULL);
 CREATE INDEX ix_handover_user ON cash_handovers(user_id, date);
+''';
+
+/// v6 (1.3): two businesses in one company (customers carry their
+/// business; products and stock are shared) and a minimum sale rate.
+const _v6 = r'''
+ALTER TABLE customers ADD COLUMN business INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE products ADD COLUMN min_price INTEGER NOT NULL DEFAULT 0;
 ''';

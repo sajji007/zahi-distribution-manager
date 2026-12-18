@@ -25,7 +25,11 @@ Future<PrintFonts> loadFonts() async =>
 Paper paperFromSetting(String? s) => Paper.values.firstWhere((p) => p.name == s, orElse: () => Paper.a4);
 
 /// Asks for paper size (A4, 80mm, 58mm), then prints or shares a PDF.
-Future<void> showDocument(BuildContext context, PrintDoc Function(String lang) build, {required String fileName}) async {
+Future<void> showDocument(BuildContext context, PrintDoc Function(String lang) build, {required String fileName}) =>
+    showDocuments(context, (l) => [build(l)], fileName: fileName);
+
+/// Prints or shares several documents as one PDF (e.g. all bills of a route).
+Future<void> showDocuments(BuildContext context, List<PrintDoc> Function(String lang) build, {required String fileName}) async {
   final app = AppScope.read(context);
   var paper = paperFromSetting(app.db.setting('default_paper'));
   var lang = app.lang;
@@ -62,7 +66,7 @@ Future<void> showDocument(BuildContext context, PrintDoc Function(String lang) b
   if (action == null || !context.mounted) return;
   app.db.setSetting('default_paper', paper.name);
   await guardedAsync(context, () async {
-    final bytes = await PdfRenderer.render(build(lang), paper, await loadFonts());
+    final bytes = await PdfRenderer.renderAll(build(lang), paper, await loadFonts());
     if (action == 'print') {
       await Printing.layoutPdf(onLayout: (_) async => bytes, name: fileName, format: PdfRenderer.format(paper));
     } else {

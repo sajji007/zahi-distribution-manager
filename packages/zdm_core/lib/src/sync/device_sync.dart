@@ -131,7 +131,7 @@ class DeviceSync {
           'Only $have ${core.products.get(e.key)['base_unit']} of ${core.products.get(e.key)['name']} left ${vehicleId == null ? 'in stock' : 'in vehicle'}');
     }
     final paid = payments.fold<int>(0, (a, p) => a + p.amount);
-    require(paid <= draft.total, 'overpaid', 'Payment is more than the invoice');
+    // More than the bill is allowed: the office puts the rest against the old balance.
     final limit = c['credit_limit'] as int;
     final newBal = customerBalance(customerId) + draft.total - paid;
     if (limit > 0 && newBal > limit && draft.total > paid && !actor.can(Perm.creditOverride)) {
@@ -357,7 +357,7 @@ class DeviceSync {
     }
     require(total > 0 || stock.isNotEmpty, 'nothing_to_deliver', 'Nothing left to deliver on this order');
     final paid = payments.fold<int>(0, (a, p) => a + p.amount);
-    require(paid <= total, 'overpaid', 'Payment is more than the delivery');
+    // More than the delivery is allowed: the rest goes against the old balance.
     final iid = Ids.newId();
     final n = db.intOf("SELECT COUNT(*) FROM outbox WHERE type = 'order.deliver'") + 1;
     _record(actor, 'order.deliver', {

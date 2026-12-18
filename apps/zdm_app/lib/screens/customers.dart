@@ -23,6 +23,7 @@ class CustomersScreen extends StatefulWidget {
 class _CustomersScreenState extends State<CustomersScreen> {
   String q = '';
   String filter = 'all'; // all | due | clear
+  int? biz; // null = both businesses
 
   @override
   Widget build(BuildContext context) {
@@ -31,8 +32,10 @@ class _CustomersScreenState extends State<CustomersScreen> {
     final bals = {for (final r in all) r['id'] as String: customerBalance(app, r['id'] as String)};
     final rows = all.where((r) {
       final b = bals[r['id']]!;
+      if (biz != null && ((r['business'] as int?) ?? 1) != biz) return false;
       return filter == 'all' || (filter == 'due' ? b > 0 : b <= 0);
     }).toList();
+    final b2 = app.db.setting('business2_name') ?? '';
     final due = bals.values.where((b) => b > 0);
     final wide = MediaQuery.sizeOf(context).width >= 900;
     Future<void> add() async {
@@ -74,6 +77,10 @@ class _CustomersScreenState extends State<CustomersScreen> {
           ZPill(context.tr('all'), selected: filter == 'all', onTap: () => setState(() => filter = 'all')),
           ZPill(context.tr('udhaar'), selected: filter == 'due', onTap: () => setState(() => filter = 'due')),
           ZPill('Clear', selected: filter == 'clear', onTap: () => setState(() => filter = 'clear')),
+          if (b2.isNotEmpty) ...[
+            ZPill(app.db.setting('business_name') ?? 'Business 1', selected: biz == 1, onTap: () => setState(() => biz = biz == 1 ? null : 1)),
+            ZPill(b2, selected: biz == 2, onTap: () => setState(() => biz = biz == 2 ? null : 2)),
+          ],
         ]),
         const SizedBox(height: 12),
         if (rows.isEmpty) EmptyState(context.tr('no_data'), icon: Icons.people_outline_rounded),
@@ -131,22 +138,30 @@ class _CustomerCard extends StatelessWidget {
   }
 }
 
-Future<bool> showCustomerForm(BuildContext context) async {
+/// Adds a customer, or edits [existing] (admin).
+Future<bool> showCustomerForm(BuildContext context, {DbRow? existing}) async {
   final app = AppScope.read(context);
   final form = GlobalKey<FormState>();
-  final name = TextEditingController();
-  final shop = TextEditingController();
-  final mobile = TextEditingController();
-  final address = TextEditingController();
-  final limit = TextEditingController();
+  final e = existing;
+  String? t(String k) => e?[k] as String?;
+  final name = TextEditingController(text: t('name'));
+  final shop = TextEditingController(text: t('shop_name'));
+  final mobile = TextEditingController(text: t('mobile'));
+  final address = TextEditingController(text: t('address'));
+  final limit = TextEditingController(text: e == null || (e['credit_limit'] as int) == 0 ? '' : Money.format(e['credit_limit'] as int, symbol: false));
   final opening = TextEditingController();
-  String? salesmanId = app.actor!.staffId;
+  final seq = TextEditingController(text: e == null || (e['visit_seq'] as int) == 0 ? '' : '${e['visit_seq']}');
+  String? salesmanId = e == null ? app.actor!.staffId : t('salesman_id');
+  String? routeId = t('route_id');
+  var business = (e?['business'] as int?) ?? 1;
+  final b2 = app.db.setting('business2_name') ?? '';
+  final routes = app.isFieldDevice ? <DbRow>[] : app.core.routes.routes();
   final salesmen = app.isFieldDevice ? <DbRow>[] : app.core.staff.all(kind: 'salesman');
   final ok = await showDialog<bool>(
     context: context,
     builder: (c) => StatefulBuilder(
       builder: (c, set) => ZDialog(
-        title: Text('${context.tr('add')} ${context.tr('customer')}'),
+        title: Text('${e == null ? context.tr('add') : 'Edit'} ${context.tr('customer')}'),
         content: SizedBox(
           width: 480,
           child: Form(
@@ -164,9 +179,43 @@ Future<bool> showCustomerForm(BuildContext context) async {
                 TextFormField(controller: address, decoration: InputDecoration(labelText: context.tr('address'))),
                 const SizedBox(height: 12),
                 MoneyField(controller: limit, label: '${context.tr('credit_limit')} (0 = none)'),
+                if (b2.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  SegmentedButton<int>(
+                    segments: [
+                      ButtonSegment(value: 1, label: Text(app.db.setting('business_name') ?? 'Business 1')),
+                      ButtonSegment(value: 2, label: Text(b2)),
+                    ],
+                    selected: {business},
+                    onSelectionChanged: (v) => set(() => business = v.first),
+                  ),
+                ],
+                if (routes.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Row(children: [
+                    Expanded(
+                      child: DropdownButtonFormField<String?>(
+                        key: const Key('c_route'),
+                        initialValue: routeId,
+                        decoration: InputDecoration(labelText: context.tr('route')),
+                        items: [
+                          const DropdownMenuItem(value: null, child: Text('-')),
+                          for (final r in routes) DropdownMenuItem(value: r['id'] as String, child: Text('${r['name']}')),
+                        ],
+                        onChanged: (v) => set(() => routeId = v),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    SizedBox(
+                      width: 110,
+                      child: TextFormField(key: const Key('c_seq'), controller: seq, keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(labelText: 'Shop no.')),
+                    ),
+                  ]),
+                ],
                 if (!app.isFieldDevice) ...[
                   const SizedBox(height: 12),
-                  MoneyField(key: const Key('c_opening'), controller: opening, label: context.tr('opening_balance')),
+                  if (e == null) MoneyField(key: const Key('c_opening'), controller: opening, label: context.tr('opening_balance')),
                   if (salesmen.isNotEmpty)
                     DropdownButtonFormField<String?>(
                       initialValue: salesmanId,
@@ -196,7 +245,28 @@ Future<bool> showCustomerForm(BuildContext context) async {
                 address: address.text.trim().isEmpty ? null : address.text.trim(),
                 creditLimit: paisa(limit),
                 salesmanId: salesmanId,
+                routeId: routeId,
+                visitSeq: int.tryParse(seq.text.trim()) ?? 0,
+                business: business,
+                category: t('category') ?? 'general',
+                priceTier: t('price_tier') ?? 'retail',
+                billingMode: t('billing_mode') ?? 'per_delivery',
+                deliveryDays: t('delivery_days') ?? '',
+                paymentTermsDays: (e?['payment_terms_days'] as int?) ?? 0,
+                areaId: t('area_id'),
+                cityId: t('city_id'),
+                notes: t('notes'),
+                lat: (e?['lat'] as num?)?.toDouble(),
+                lng: (e?['lng'] as num?)?.toDouble(),
               );
+              if (e != null) {
+                final r = guarded(c, () {
+                  app.core.customers.update(app.actor!, e['id'] as String, input);
+                  return true;
+                });
+                if (r != null && c.mounted) Navigator.pop(c, true);
+                return;
+              }
               Object? r;
               try {
                 r = app.isFieldDevice
@@ -276,6 +346,21 @@ class _CustomerDetailState extends State<CustomerDetail> {
                 builder: (_) => AppScope(state: app, child: CustomerPricesScreen(customerId: widget.customerId))))),
       if (!app.isFieldDevice && app.can(Perm.cloudManage) && app.cloud.linked && app.db.setting('shop_enabled') == '1')
         ('customer_shop_link', Icons.language_rounded, 3, context.tr('online_order_link'), () => shopLinkDialog(context, c)),
+      if (app.can(Perm.customersManage) && !app.isFieldDevice)
+        ('customer_edit', Icons.edit_rounded, 1, 'Edit', () async {
+          if (await showCustomerForm(context, existing: c)) setState(() {});
+        }),
+      if (app.can(Perm.customersManage) && !app.isFieldDevice && app.can(Perm.setup))
+        ('customer_delete', Icons.delete_rounded, 6, 'Delete', () async {
+          if (!await confirm(context, 'Delete ${c['name']}? A customer with sales or payments is archived instead, so the khata stays.') ||
+              !context.mounted) {
+            return;
+          }
+          final deleted = guarded(context, () => core.customers.delete(app.actor!, widget.customerId));
+          if (deleted == null || !context.mounted) return;
+          toast(context, deleted ? 'Deleted.' : 'Archived: this customer has history, so the khata is kept.');
+          Navigator.of(context).pop();
+        }),
       if (c['lat'] != null && c['lng'] != null)
         ('customer_map', Icons.map_rounded, 1, 'Map',
             () => launchUrl(Uri.parse('https://www.google.com/maps/search/?api=1&query=${c['lat']},${c['lng']}'), mode: LaunchMode.externalApplication)),

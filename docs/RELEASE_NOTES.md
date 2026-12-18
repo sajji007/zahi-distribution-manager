@@ -1,5 +1,20 @@
 # Release notes
 
+## 1.3.0 (19 December 2026, office finalize and two businesses, unverified on devices)
+Installs over 1.2.0 on the PC and keeps all data (the company file upgrades itself to schema 6).
+- Phone without a vehicle (manager) sees warehouse stock and sells from it.
+- Users: tap a user to change role, single permissions, password and PIN. Add user sets staff type from the role.
+- Live Wi-Fi/LAN sync: a paired phone syncs every few seconds on the office network and works offline otherwise; the PC remembers "Office sync on".
+- Activity screen: every sale, payment, recovery, expense, order and cash handover with who did it; admin edits or deletes (reversal), reprints bills and receipts, change log.
+- Staff cash: cash in hand per person, "Receive cash" with today's recoveries ticked one by one, recovery voucher print.
+- Orders: office edits booked orders and makes bills for all ticked orders in one click; print all bills of a day or route in shop order.
+- Dispatch: vehicle is optional (bill straight from the warehouse); load sheet print.
+- Bills print Subtotal, Total, Previous balance, Total due, Paid, Balance.
+- Sale: "Bill + old balance" button, change to give back, payment above the bill goes to the old balance.
+- Minimum sale rate per product (only admin can sell lower). Admin edits and deletes customers and products (archived/inactive when they have history).
+- Two businesses: set a second business name in Settings; each customer belongs to one; both show in New Sale; bills carry the customer's business name; sales report by business.
+- Customer form: route and shop number. Reports: market outstanding by route. Team today: route progress.
+
 ## 1.2.0 (15 December 2026, field team and cloud, unverified on devices)
 Everything from 1.1.0 stays, with the same "Hara Bazaar" look.
 - Fixed: on a PC without the Microsoft Visual C++ Redistributable, ZDM and the License Generator stopped with "VCRUNTIME140_1.dll was not found". The needed runtime files now come with the installer and the portable zip.

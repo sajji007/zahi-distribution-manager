@@ -3,6 +3,7 @@ import 'package:zdm_core/zdm_core.dart' hide Row;
 
 import '../i18n.dart';
 import '../state.dart';
+import '../ui/documents.dart';
 import '../ui/zui.dart';
 import '../ui/proof.dart';
 import '../ui/widgets.dart';
@@ -18,13 +19,24 @@ class OrdersScreen extends StatefulWidget {
 
 class _OrdersScreenState extends State<OrdersScreen> {
   String? status = OrderStatus.booked;
+  final picked = <String>{};
 
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     final rows = app.core.orders.list(status: status);
+    final canBill = status == OrderStatus.booked && app.can(Perm.ordersApprove) && app.can(Perm.salesCreate);
+    picked.removeWhere((id) => !rows.any((o) => o['id'] == id));
     return PageFrame(
       title: context.tr('orders'),
+      actions: [
+        IconButton(
+          key: const Key('print_route_bills'),
+          tooltip: 'Print all bills of a day / route',
+          icon: const Icon(Icons.print),
+          onPressed: () => printDayBills(context),
+        ),
+      ],
       fab: app.can(Perm.ordersCreate)
           ? FloatingActionButton.extended(
               onPressed: () async {
@@ -44,6 +56,23 @@ class _OrdersScreenState extends State<OrdersScreen> {
               ChoiceChip(label: Text(s[0].toUpperCase() + s.substring(1).replaceAll('_', ' ')), selected: status == s, onSelected: (_) => setState(() => status = s)),
           ]),
         ),
+        if (canBill && rows.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Wrap(spacing: 8, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+              Checkbox(
+                value: picked.length == rows.length,
+                onChanged: (v) => setState(() => v == true ? picked.addAll(rows.map((o) => o['id'] as String)) : picked.clear()),
+              ),
+              Text('${context.tr('select_all')} (${rows.length})'),
+              FilledButton.icon(
+                key: const Key('bill_orders'),
+                icon: const Icon(Icons.receipt_long),
+                label: Text('Make bills (${picked.length})'),
+                onPressed: picked.isEmpty ? null : () => _billPicked(context),
+              ),
+            ]),
+          ),
         Expanded(
           child: rows.isEmpty
               ? EmptyState(context.tr('no_data'), icon: Icons.inbox_outlined)
@@ -61,6 +90,11 @@ class _OrdersScreenState extends State<OrdersScreen> {
                         setState(() {});
                       },
                       child: Row(children: [
+                        if (canBill)
+                          Checkbox(
+                            value: picked.contains(o['id']),
+                            onChanged: (v) => setState(() => v == true ? picked.add(o['id'] as String) : picked.remove(o['id'])),
+                          ),
                         LetterAvatar('${o['customer_name']}', size: 44),
                         const SizedBox(width: 12),
                         Expanded(
@@ -81,6 +115,74 @@ class _OrdersScreenState extends State<OrdersScreen> {
         ),
       ]),
     );
+  }
+
+  /// Office finalize: every ticked booked order becomes a bill from the
+  /// warehouse in one go, then all the new bills can be printed together.
+  Future<void> _billPicked(BuildContext context) async {
+    final app = AppScope.read(context);
+    final core = app.core;
+    final w = core.stock.warehouses();
+    if (w.isEmpty) return;
+    if (!await confirm(context, 'Make bills for ${picked.length} orders from ${w.first['name']}?') || !context.mounted) return;
+    final failed = <String, String>{};
+    final ids = guarded(context, () => core.orders.billAll(app.actor!, picked.toList(), w.first['id'] as String, failed: failed));
+    if (ids == null || !context.mounted) return;
+    setState(picked.clear);
+    app.changed();
+    if (failed.isNotEmpty) {
+      toast(context, '${failed.length} not billed: ${failed.values.toSet().join('; ')}', error: true);
+    }
+    if (ids.isNotEmpty && await confirm(context, '${ids.length} bills made. Print them all now?') && context.mounted) {
+      await showDocuments(context, (l) => [for (final i in ids) core.printing.invoice(app.actor!, i, lang: l)], fileName: 'Bills');
+    }
+  }
+
+  /// Office edits quantities of a booked order before billing (0 removes a line).
+  Future<bool> _editOrder(BuildContext context, String id) async {
+    final app = AppScope.read(context);
+    final core = app.core;
+    final lines = core.orders.lines(id);
+    final ctl = [for (final l in lines) TextEditingController(text: '${l['qty']}')];
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (c) => ZDialog(
+        title: const Text('Edit order'),
+        content: SizedBox(
+          width: 420,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            for (var i = 0; i < lines.length; i++)
+              Row(children: [
+                Expanded(child: Text('${lines[i]['product']} (${lines[i]['unit_name']})')),
+                SizedBox(
+                  width: 90,
+                  child: TextField(key: Key('edit_qty_$i'), controller: ctl[i], keyboardType: TextInputType.number, textAlign: TextAlign.end),
+                ),
+              ]),
+          ]),
+        ),
+        actions: [
+          OutlinedButton(onPressed: () => Navigator.pop(c, false), child: Text(context.tr('cancel'))),
+          FilledButton(
+            key: const Key('edit_order_save'),
+            onPressed: () {
+              final r = guarded(c, () {
+                core.orders.updateLines(app.actor!, id, [
+                  for (var i = 0; i < lines.length; i++)
+                    if ((int.tryParse(ctl[i].text.trim()) ?? 0) > 0)
+                      SaleLineInput(productId: lines[i]['product_id'] as String, unitId: lines[i]['unit_id'] as String,
+                          qty: int.parse(ctl[i].text.trim()), price: lines[i]['price'] as int, discount: 0),
+                ]);
+                return true;
+              });
+              if (r != null) Navigator.pop(c, true);
+            },
+            child: Text(context.tr('save')),
+          ),
+        ],
+      ),
+    );
+    return ok ?? false;
   }
 
   Future<void> _detail(BuildContext context, DbRow o) async {
@@ -106,6 +208,14 @@ class _OrdersScreenState extends State<OrdersScreen> {
           ),
         ),
         actions: [
+          if (app.can(Perm.ordersApprove) && [OrderStatus.booked, OrderStatus.draft].contains(st))
+            OutlinedButton(
+              key: const Key('edit_order'),
+              onPressed: () async {
+                if (await _editOrder(c, id) && c.mounted) Navigator.pop(c);
+              },
+              child: const Text('Edit'),
+            ),
           if (app.can(Perm.ordersApprove) && [OrderStatus.booked, OrderStatus.draft].contains(st))
             FilledButton(
               onPressed: () async {
@@ -204,4 +314,52 @@ Future<String?> _askReason(BuildContext context, String title) async {
       ],
     ),
   );
+}
+
+/// Prints every bill of one day (one route or all), in the route's shop order.
+Future<void> printDayBills(BuildContext context) async {
+  final app = AppScope.read(context);
+  final core = app.core;
+  var date = core.ctx.today();
+  String? routeId;
+  final routes = core.routes.routes();
+  final go = await showDialog<bool>(
+    context: context,
+    builder: (c) => StatefulBuilder(
+      builder: (c, set) => ZDialog(
+        title: const Text('Print bills'),
+        content: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.calendar_month),
+            title: Text(date),
+            onTap: () async {
+              final p = await showDatePicker(context: c, firstDate: DateTime(2020), lastDate: DateTime.now(), initialDate: DateTime.parse(date));
+              if (p != null) set(() => date = p.toIso8601String().substring(0, 10));
+            },
+          ),
+          DropdownButtonFormField<String?>(
+            initialValue: routeId,
+            decoration: InputDecoration(labelText: context.tr('route')),
+            items: [
+              const DropdownMenuItem(value: null, child: Text('All routes')),
+              for (final r in routes) DropdownMenuItem(value: r['id'] as String, child: Text('${r['name']}')),
+            ],
+            onChanged: (v) => set(() => routeId = v),
+          ),
+        ]),
+        actions: [
+          OutlinedButton(onPressed: () => Navigator.pop(c, false), child: Text(context.tr('cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: Text(context.tr('print'))),
+        ],
+      ),
+    ),
+  );
+  if (go != true || !context.mounted) return;
+  final ids = core.printing.dayInvoiceIds(date, routeId: routeId);
+  if (ids.isEmpty) {
+    toast(context, 'No bills on $date');
+    return;
+  }
+  await showDocuments(context, (l) => [for (final i in ids) core.printing.invoice(app.actor!, i, lang: l)], fileName: 'Bills $date');
 }

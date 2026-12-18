@@ -4,6 +4,7 @@ import 'package:zdm_core/zdm_core.dart' hide Row;
 
 import '../i18n.dart';
 import '../state.dart';
+import '../ui/documents.dart';
 import '../ui/proof.dart';
 import '../ui/widgets.dart';
 import '../ui/zui.dart';
@@ -480,6 +481,7 @@ class DispatchScreen extends StatefulWidget {
 class _DispatchScreenState extends State<DispatchScreen> {
   final picked = <String>{};
   String? vehicleId;
+  bool noVehicle = false;
   String? warehouseId;
   int tab = 0;
 
@@ -492,7 +494,7 @@ class _DispatchScreenState extends State<DispatchScreen> {
     picked.removeWhere((id) => !ready.any((o) => o['id'] == id));
     final vehicles = core.vehicles.all();
     final warehouses = core.stock.warehouses();
-    vehicleId ??= vehicles.firstOrNull?['id'] as String?;
+    if (!noVehicle) vehicleId ??= vehicles.firstOrNull?['id'] as String?;
     warehouseId ??= warehouses.firstOrNull?['id'] as String?;
     final counts = core.dispatch.boardCounts(date);
     final wide = MediaQuery.sizeOf(context).width >= 1100;
@@ -532,12 +534,20 @@ class _DispatchScreenState extends State<DispatchScreen> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
         Text(context.tr('load_sheet'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
         const SizedBox(height: 8),
-        DropdownButtonFormField<String>(
+        DropdownButtonFormField<String?>(
           key: const Key('dispatch_vehicle'),
+          isExpanded: true,
           initialValue: vehicleId,
           decoration: InputDecoration(labelText: context.tr('vehicle')),
-          items: [for (final v in vehicles) DropdownMenuItem(value: v['id'] as String, child: Text('${v['number']}'))],
-          onChanged: (v) => setState(() => vehicleId = v),
+          items: [
+            for (final v in vehicles) DropdownMenuItem(value: v['id'] as String, child: Text('${v['number']}')),
+            // Vehicle is optional: bills straight from the warehouse.
+            const DropdownMenuItem(value: null, child: Text('No vehicle (bill from warehouse)', overflow: TextOverflow.ellipsis)),
+          ],
+          onChanged: (v) => setState(() {
+            vehicleId = v;
+            noVehicle = v == null;
+          }),
         ),
         const SizedBox(height: 8),
         DropdownButtonFormField<String>(
@@ -556,7 +566,46 @@ class _DispatchScreenState extends State<DispatchScreen> {
               Text(core.products.describeQty(s['product_id'] as String, s['base_qty'] as int), style: const TextStyle(fontWeight: FontWeight.w700)),
             ]),
           ),
+        const SizedBox(height: 8),
+        OutlinedButton.icon(
+          key: const Key('print_load_sheet'),
+          icon: const Icon(Icons.print),
+          label: Text('${context.tr('print')} ${context.tr('load_sheet')}'),
+          onPressed: summary.isEmpty
+              ? null
+              : () => showDocument(
+                    context,
+                    (l) => core.printing.loadSheet(lang: l, meta: [
+                      PrintKV('Date', date),
+                      PrintKV(context.tr('vehicle'), vehicleId == null ? '-' : '${vehicles.firstWhere((x) => x['id'] == vehicleId)['number']}'),
+                      PrintKV(context.tr('orders'), '${picked.length}'),
+                    ], items: [
+                      for (final s in summary) ('${s['name']}', core.products.describeQty(s['product_id'] as String, s['base_qty'] as int)),
+                    ]),
+                    fileName: 'Load sheet $date',
+                  ),
+        ),
         const SizedBox(height: 12),
+        if (vehicleId == null)
+          GradientButton(
+            key: const Key('bill_no_vehicle'),
+            label: 'Make bills (${picked.length})',
+            icon: Icons.receipt_long,
+            onPressed: picked.isEmpty || warehouseId == null || !app.can(Perm.salesCreate)
+                ? null
+                : () async {
+                    if (!await confirm(context, 'Make ${picked.length} bills from the warehouse?') || !context.mounted) return;
+                    final failed = <String, String>{};
+                    final ids = guarded(context, () => core.orders.billAll(app.actor!, picked.toList(), warehouseId!, failed: failed));
+                    if (ids == null || !context.mounted) return;
+                    setState(picked.clear);
+                    if (failed.isNotEmpty) toast(context, '${failed.length} not billed: ${failed.values.toSet().join('; ')}', error: true);
+                    if (ids.isNotEmpty) {
+                      await showDocuments(context, (l) => [for (final i in ids) core.printing.invoice(app.actor!, i, lang: l)], fileName: 'Bills $date');
+                    }
+                  },
+          )
+        else
         GradientButton(
           key: const Key('dispatch_go'),
           label: '${context.tr('dispatch')} (${picked.length})',
@@ -704,6 +753,8 @@ class _TeamTodayScreenState extends State<TeamTodayScreen> {
                     const SizedBox(height: 8),
                     Wrap(spacing: 14, runSpacing: 4, children: [
                       _kv(context, context.tr('visited'), '${t['visits']} (${t['productive']} ${context.tr('productive')})'),
+                      if (_planned(app, t['user_id'] as String, d) case final p? when p > 0)
+                        _kv(context, 'Route', '${t['visits']}/$p ${(t['visits'] as int) >= p ? '✓ done' : 'shops'}'),
                       _kv(context, context.tr('orders'), '${t['orders']} • ${rs(t['order_value'])}'),
                       _kv(context, context.tr('sales'), rs(t['sales'])),
                       _kv(context, context.tr('delivered'), '${t['delivered']}'),
@@ -737,6 +788,15 @@ class _TeamTodayScreenState extends State<TeamTodayScreen> {
     );
   }
 
+  /// Shops planned on this person's routes for the day (by visit days).
+  int? _planned(AppState app, String userId, String date) {
+    try {
+      return app.core.visits.routePlan(app.core.users.actorFor(userId), date).length;
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// Who holds how much cash, and the office receiving it.
   Widget _staffCash(BuildContext context, AppState app) {
     final cash = app.core.team.staffCash(app.actor!);
@@ -759,6 +819,12 @@ class _TeamTodayScreenState extends State<TeamTodayScreen> {
                   Text('Last: ${c['last_handover']}', style: TextStyle(color: Z.sub(context), fontSize: 12)),
               ]),
             ),
+            IconButton(
+              tooltip: 'Recovery voucher',
+              icon: const Icon(Icons.receipt),
+              onPressed: () => showDocument(context, (l) => app.core.printing.recoveryVoucher(app.actor!, c['user_id'] as String, today(context), lang: l),
+                  fileName: 'Voucher ${c['name']}'),
+            ),
             if (app.can(Perm.closingApprove) && (c['in_hand'] as int) > 0)
               FilledButton.icon(
                 key: Key('receive_cash_${c['user_id']}'),
@@ -767,14 +833,33 @@ class _TeamTodayScreenState extends State<TeamTodayScreen> {
                 onPressed: () async {
                   final amt = TextEditingController(text: Money.format(c['in_hand'] as int, symbol: false));
                   final note = TextEditingController();
+                  // Today's cash recoveries by this person: the office ticks each one it checked.
+                  final recs = app.core.db.query(
+                      "SELECT r.id, r.receipt_no, r.amount, cu.name FROM receipts r JOIN customers cu ON cu.id = r.customer_id "
+                      "WHERE r.created_by = ? AND r.date = ? AND r.method = 'cash' AND r.status = 'posted' ORDER BY r.created_at",
+                      [c['user_id'], today(context)]);
+                  final ticked = <String>{for (final r in recs) r['id'] as String};
                   final ok = await showDialog<bool>(
                     context: context,
-                    builder: (d) => ZDialog(
+                    builder: (d) => StatefulBuilder(builder: (d, set) => ZDialog(
                       title: Text('Cash from ${c['name']}'),
-                      content: Column(mainAxisSize: MainAxisSize.min, children: [
+                      content: SizedBox(width: 420, child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
+                        for (final r in recs)
+                          CheckboxListTile(
+                            dense: true,
+                            contentPadding: EdgeInsets.zero,
+                            value: ticked.contains(r['id']),
+                            title: Text('${r['name']} • ${r['receipt_no']}'),
+                            secondary: Text(rs(r['amount'])),
+                            onChanged: (v) => set(() {
+                              v == true ? ticked.add(r['id'] as String) : ticked.remove(r['id']);
+                              amt.text = Money.format(recs.where((x) => ticked.contains(x['id'])).fold<int>(0, (a, x) => a + (x['amount'] as int)),
+                                  symbol: false);
+                            }),
+                          ),
                         TextField(controller: amt, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Amount received')),
                         TextField(controller: note, decoration: const InputDecoration(labelText: 'Note (optional)')),
-                      ]),
+                      ]))),
                       actions: [
                         OutlinedButton(onPressed: () => Navigator.pop(d, false), child: Text(context.tr('cancel'))),
                         FilledButton(
@@ -786,7 +871,7 @@ class _TeamTodayScreenState extends State<TeamTodayScreen> {
                           child: Text(context.tr('save')),
                         ),
                       ],
-                    ),
+                    )),
                   );
                   if (ok == true) setState(() {});
                 },

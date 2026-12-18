@@ -169,7 +169,7 @@ class SetupService {
     const editable = {
       'business_name', 'owner_name', 'phone', 'whatsapp', 'email', 'address', 'city', 'ntn', 'strn', 'logo_path',
       'language', 'allow_negative_stock', 'allow_extra_empties', 'default_tax_bp', 'invoice_footer', 'receipt_footer',
-      'print_size', 'backup_folder', 'backup_daily', 'theme',
+      'print_size', 'backup_folder', 'backup_daily', 'theme', 'business2_name',
     };
     require(editable.contains(key), 'not_editable', 'This setting cannot be changed here');
     final old = db.setting(key);

@@ -32,7 +32,19 @@ class PdfRenderer {
         Paper.roll58 => const PdfPageFormat(58 * PdfPageFormat.mm, double.infinity, marginAll: 2.5 * PdfPageFormat.mm),
       };
 
-  static Future<Uint8List> render(PrintDoc d, Paper paper, PrintFonts fonts) async {
+  static Future<Uint8List> render(PrintDoc d, Paper paper, PrintFonts fonts) => renderAll([d], paper, fonts);
+
+  /// Several documents (e.g. every bill of a route) in one PDF, each on its own page.
+  static Future<Uint8List> renderAll(List<PrintDoc> docs, Paper paper, PrintFonts fonts) async {
+    final doc = pw.Document(title: docs.isEmpty ? 'ZDM' : docs.first.title,
+        author: docs.isEmpty ? '' : docs.first.businessName, creator: 'Zahi Distribution Manager');
+    for (final d in docs) {
+      _addPage(doc, d, paper, fonts);
+    }
+    return doc.save();
+  }
+
+  static void _addPage(pw.Document doc, PrintDoc d, Paper paper, PrintFonts fonts) {
     final small = paper != Paper.a4;
     final base = paper == Paper.roll58 ? 7.0 : (paper == Paper.roll80 ? 8.5 : 10.0);
     // Urdu documents use the Arabic-script font first so words are joined
@@ -101,13 +113,11 @@ class PdfRenderer {
       for (final f in d.footer) pw.Center(child: pw.Text(f, style: pw.TextStyle(fontSize: base - 1))),
     ];
 
-    final doc = pw.Document(theme: theme, title: d.title, author: d.businessName, creator: 'Zahi Distribution Manager');
     if (paper == Paper.a4) {
-      doc.addPage(pw.MultiPage(pageFormat: format(paper), textDirection: dir, build: (_) => body));
+      doc.addPage(pw.MultiPage(theme: theme, pageFormat: format(paper), textDirection: dir, build: (_) => body));
     } else {
-      doc.addPage(pw.Page(pageFormat: format(paper), textDirection: dir,
+      doc.addPage(pw.Page(theme: theme, pageFormat: format(paper), textDirection: dir,
           build: (_) => pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: body)));
     }
-    return doc.save();
   }
 }

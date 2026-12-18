@@ -21,7 +21,9 @@ void main() {
     expect(d.title, 'Sales Invoice');
     expect(d.lines.single.amount, '1,500');
     expect(d.totals.firstWhere((t) => t.label == 'Total').value, 'Rs 1,500');
-    expect(d.totals.firstWhere((t) => t.label == 'This bill due').value, 'Rs 1,000');
+    expect(d.totals.firstWhere((t) => t.label == 'Previous balance').value, 'Rs 1,000');
+    expect(d.totals.firstWhere((t) => t.label == 'Total due').value, 'Rs 2,500');
+    expect(d.totals.map((t) => t.label).take(3), ['Subtotal', 'Total', 'Previous balance']);
     expect(d.totals.firstWhere((t) => t.label == 'Total balance').value, 'Rs 2,000');
     final ur = c.printing.invoice(w.owner, invId, lang: 'ur');
     expect(ur.rtl, isTrue);

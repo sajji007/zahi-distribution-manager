@@ -193,4 +193,43 @@ void main() {
     expect(cash['in_hand'], -w.rs(2000));
     expect(core.team.changes(w.owner).map((c) => c['action']), containsAll(['receipt.cancel', 'expense.cancel', 'cash.handover']));
   });
+
+  test('1.3: office bills booked orders in one go, edits an order, overpayment clears old balance, min rate, delete, business 2', () {
+    final core = w.core;
+    final p = w.product('Cola', costRs: 100, priceRs: 150);
+    final u = w.baseUnit(p);
+    w.opening(p, 100);
+    final cust = w.customer('Shop B', openingRs: 1000);
+    final booker = w.role(DefaultRoles.manager);
+    final o1 = core.orders.create(w.owner, customerId: cust, lines: [SaleLineInput(productId: p, unitId: u, qty: 5)]);
+    final o2 = core.orders.create(w.owner, customerId: cust, lines: [SaleLineInput(productId: p, unitId: u, qty: 2)]);
+    core.orders.updateLines(w.owner, o2, [SaleLineInput(productId: p, unitId: u, qty: 3, price: w.rs(150))]);
+    expect(core.orders.get(o2)['total'], w.rs(450));
+    final failed = <String, String>{};
+    final ids = core.orders.billAll(w.owner, [o1, o2], w.warehouse, failed: failed);
+    expect(ids.length, 2);
+    expect(failed, isEmpty);
+    expect(core.stock.onHand(p, w.warehouse), 92);
+    expect(core.printing.dayInvoiceIds(core.ctx.today()).length, 2);
+    // Balance now 1000 + 750 + 450 = 2200. A sale of 300 paid with 2500 clears it all.
+    final inv = core.sales.createInvoice(w.owner, customerId: cust, kind: 'counter', locationId: w.warehouse,
+        lines: [SaleLineInput(productId: p, unitId: u, qty: 2)], payments: [PaymentInput('cash', w.rs(2500))]);
+    expect(core.customers.balance(cust), 0);
+    expect(core.sales.invoice(inv)['paid_at_sale'], w.rs(300));
+    final doc = core.printing.invoice(w.owner, inv);
+    expect(doc.totals.firstWhere((t) => t.label == 'Previous balance').value, 'Rs 2,200');
+    // Minimum rate: only an admin can sell below it.
+    core.db.exec('UPDATE products SET min_price = ? WHERE id = ?', [w.rs(140), p]);
+    expect(() => core.sales.price(booker, customerId: cust, lines: [SaleLineInput(productId: p, unitId: u, qty: 1, discount: w.rs(20))]),
+        throwsA(isA<ValidationError>()));
+    // Delete: used product is made inactive, unused one is removed; same for customers.
+    expect(core.products.delete(w.owner, p), isFalse);
+    final spare = w.product('Spare', sku: 'SP1');
+    expect(core.products.delete(w.owner, spare), isTrue);
+    expect(core.customers.delete(w.owner, cust), isFalse);
+    final empty = core.customers.create(w.owner, CustomerInput(name: 'New', business: 2));
+    expect(core.customers.get(empty)['business'], 2);
+    expect(core.customers.delete(w.owner, empty), isTrue);
+    expect(core.printing.recoveryVoucher(w.owner, w.owner.userId, core.ctx.today()).title, 'Recovery voucher');
+  });
 }

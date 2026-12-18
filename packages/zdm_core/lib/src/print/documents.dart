@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import '../accounting/ledger.dart';
 import '../context.dart';
 import '../db/database.dart';
 import '../security/permissions.dart';
@@ -78,6 +79,7 @@ class PrintLabels {
     'due': ['This bill due', 'اس بل کا بقایا'],
     'balance': ['Total balance', 'کل بقایا'],
     'previous': ['Previous balance', 'سابقہ بقایا'],
+    'total_due': ['Total due', 'کل واجب الادا'],
     'free': ['free', 'مفت'],
     'containers': ['Bottles with you', 'آپ کے پاس بوتلیں'],
     'method': ['Method', 'طریقہ'],
@@ -147,9 +149,10 @@ class PrintService {
 
   PrintDoc invoice(Actor actor, String invoiceId, {String lang = 'en'}) {
     actor.require(Perm.salesCreate);
-    final inv = db.one('SELECT i.*, c.name cname, c.code ccode, c.mobile cmobile FROM invoices i JOIN customers c ON c.id = i.customer_id WHERE i.id = ?', [invoiceId]);
+    final inv = db.one('SELECT i.*, c.name cname, c.code ccode, c.mobile cmobile, c.business FROM invoices i JOIN customers c ON c.id = i.customer_id WHERE i.id = ?', [invoiceId]);
     if (inv == null) throw ValidationError('not_found', 'Invoice not found');
-    final (bn, bl) = _business();
+    var (bn, bl) = _business();
+    if (inv['business'] == 2 && (db.setting('business2_name') ?? '').isNotEmpty) bn = db.setting('business2_name')!;
     final lines = <PrintLine>[];
     for (final l in db.query(
         'SELECT l.*, p.name, p.name_ur, p.base_unit FROM invoice_lines l JOIN products p ON p.id = l.product_id WHERE l.invoice_id = ? ORDER BY l.rowid',
@@ -163,7 +166,13 @@ class PrintService {
     }
     final total = inv['total'] as int;
     final paid = inv['paid_at_sale'] as int;
-    final bal = customerBalance(inv['customer_id'] as String);
+    // Balance before this bill (also right on a reprint months later).
+    final previous = db.intOf(
+        'SELECT COALESCE(SUM(l.debit - l.credit),0) FROM journal_lines l JOIN journal_entries e ON e.id = l.entry_id '
+        "JOIN accounts a ON a.id = l.account_id WHERE a.code = ? AND l.party_type = 'customer' AND l.party_id = ? "
+        'AND e.rowid < (SELECT rowid FROM journal_entries WHERE id = ?)',
+        [Acc.receivable, inv['customer_id'], inv['journal_id']]);
+    final bal = previous + total - paid;
     final cash = (inv['kind'] as String) == 'cash' && paid >= total;
     return PrintDoc(
       lang: lang,
@@ -184,12 +193,64 @@ class PrintService {
         if ((inv['discount'] as int) != 0) PrintKV(_l('discount', lang), _m(inv['discount'] as int)),
         if ((inv['tax'] as int) != 0) PrintKV(_l('tax', lang), _m(inv['tax'] as int)),
         PrintKV(_l('total', lang), _m(total), strong: true),
+        PrintKV(_l('previous', lang), _m(previous)),
+        PrintKV(_l('total_due', lang), _m(previous + total), strong: true),
         PrintKV(_l('paid', lang), _m(paid)),
-        PrintKV(_l('due', lang), _m(total - paid)),
         PrintKV(_l('balance', lang), _m(bal), strong: true),
         ..._containers(inv['customer_id'] as String, lang),
       ],
       footer: _footer('invoice_footer', lang),
+    );
+  }
+
+  /// Bills of one day (optionally one route), in the route's shop order,
+  /// for printing all at once.
+  List<String> dayInvoiceIds(String date, {String? routeId}) => [
+        for (final r in db.query(
+            "SELECT i.id FROM invoices i JOIN customers c ON c.id = i.customer_id WHERE i.date = ? AND i.status = 'posted' "
+            "${routeId == null ? '' : 'AND (i.route_id = ? OR c.route_id = ?) '}ORDER BY c.route_id, c.visit_seq, c.name, i.invoice_no",
+            [date, if (routeId != null) routeId, if (routeId != null) routeId]))
+          r['id'] as String
+      ];
+
+  /// Warehouse load sheet: what to take out for the picked orders.
+  PrintDoc loadSheet({required List<(String, String)> items, required List<PrintKV> meta, String lang = 'en'}) {
+    final (bn, bl) = _business();
+    return PrintDoc(
+      lang: lang, businessName: bn, businessLines: bl, logo: companyLogo(db), title: lang == 'ur' ? 'لوڈ شیٹ' : 'Load sheet',
+      meta: meta, columns: [_l('item', lang), _l('qty', lang), '', ''],
+      lines: [for (final i in items) PrintLine(i.$1, i.$2, '', '')],
+      footer: [_l('software', lang)],
+    );
+  }
+
+  /// One staff member's recovery voucher: what they collected and handed over.
+  PrintDoc recoveryVoucher(Actor actor, String userId, String date, {String lang = 'en'}) {
+    actor.require(Perm.teamView);
+    final (bn, bl) = _business();
+    final u = db.one('SELECT display_name FROM users WHERE id = ?', [userId]);
+    final rows = db.query(
+        "SELECT r.receipt_no, r.amount, r.method, c.name FROM receipts r JOIN customers c ON c.id = r.customer_id "
+        "WHERE r.created_by = ? AND r.date = ? AND r.status = 'posted' ORDER BY r.created_at", [userId, date]);
+    final cash = rows.where((r) => r['method'] == 'cash').fold<int>(0, (a, r) => a + (r['amount'] as int));
+    final other = rows.fold<int>(0, (a, r) => a + (r['amount'] as int)) - cash;
+    final handed = db.intOf("SELECT COALESCE(SUM(amount),0) FROM cash_handovers WHERE user_id = ? AND date = ? AND status = 'posted'",
+        [userId, date]);
+    return PrintDoc(
+      lang: lang, businessName: bn, businessLines: bl, logo: companyLogo(db),
+      title: lang == 'ur' ? 'وصولی واؤچر' : 'Recovery voucher',
+      meta: [PrintKV(_l('date', lang), date), PrintKV(lang == 'ur' ? 'نام' : 'Name', '${u?['display_name'] ?? '-'}')],
+      columns: [_l('customer', lang), _l('no', lang), _l('method', lang), _l('amount', lang)],
+      lines: [
+        for (final r in rows)
+          PrintLine('${r['name']}', '${r['receipt_no']}', _l(r['method'] as String, lang), Money.format(r['amount'] as int, symbol: false)),
+      ],
+      totals: [
+        PrintKV(lang == 'ur' ? 'نقد' : 'Cash', _m(cash), strong: true),
+        if (other > 0) PrintKV(lang == 'ur' ? 'دیگر' : 'Bank / other', _m(other)),
+        PrintKV(lang == 'ur' ? 'دفتر کو دیا' : 'Given to office', _m(handed)),
+      ],
+      footer: [_l('software', lang)],
     );
   }
 

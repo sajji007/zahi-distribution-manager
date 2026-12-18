@@ -122,6 +122,11 @@ class SalesService {
           : SchemeResult.none;
       final disc = l.discount + sch.discount;
       require(disc <= gross, 'discount_too_big', 'Discount more than line value for ${p['name']}');
+      // Minimum rate lock: only an admin can sell below it.
+      final minRate = (p['min_price'] as int? ?? 0) * (u['factor'] as int);
+      if (minRate > 0 && gross - disc < minRate * l.qty && !actor.can(Perm.setup)) {
+        throw ValidationError('below_min_rate', '${p['name']}: rate cannot go below ${Money.format(minRate)} per ${u['name']}');
+      }
       out.add(PricedLine(l, p, u, base, price, gross, disc, sch, sch.freeBaseQty));
     }
     final subtotal = out.fold<int>(0, (a, l) => a + l.gross);
@@ -199,13 +204,29 @@ class SalesService {
     final d = date ?? ctx.today();
     ctx.ensureVehicleDayOpen(vehicleId, d);
     final draft = price(actor, customerId: customerId, lines: lines, invoiceDiscount: invoiceDiscount, date: d);
-    final paid = payments.fold<int>(0, (a, p) => a + p.amount);
     for (final p in payments) {
       require(p.amount > 0, 'amount_positive', 'Payment amounts must be more than zero');
       require(Ledger.methods.contains(p.method), 'bad_method', 'Invalid payment method');
     }
-    require(paid <= draft.total, 'overpaid',
-        'Payment is more than the invoice. Record the extra as a recovery or advance.');
+    // More paid than the bill: the bill is paid in full and the rest goes
+    // to the customer's old balance (or stays as an advance).
+    final offered = payments.fold<int>(0, (a, p) => a + p.amount);
+    final extra = offered > draft.total ? offered - draft.total : 0;
+    String? extraMethod;
+    if (extra > 0) {
+      require(actor.can(Perm.recoveryCreate), 'overpaid', 'Payment is more than the invoice. Record the extra as a recovery or advance.');
+      extraMethod = payments.last.method;
+      var left = draft.total;
+      final capped = <PaymentInput>[];
+      for (final p in payments) {
+        if (left <= 0) break;
+        final take = p.amount < left ? p.amount : left;
+        capped.add(PaymentInput(p.method, take, ref: p.ref, id: p.id));
+        left -= take;
+      }
+      payments = capped;
+    }
+    final paid = payments.fold<int>(0, (a, p) => a + p.amount);
     // Credit limit: balance after this invoice must stay within the limit.
     final newBalance = draft.previousBalance + draft.total - paid;
     String? overrideBy;
@@ -304,6 +325,9 @@ class SalesService {
             invoiceId: iid, vehicleId: vehicleId, date: d, ref: p.ref, allocations: {iid: p.amount});
       }
       if (orderId != null) _refreshOrderStatus(orderId);
+      if (extra > 0) {
+        recordReceipt(actor, id: 'extra:$iid', customerId: customerId, amount: extra, method: extraMethod!, vehicleId: vehicleId, date: d);
+      }
       ctx.audit(actor, 'invoice.create', entity: 'invoice', entityId: iid,
           details: {'no': no, 'total': draft.total, 'paid': paid, if (overrideBy != null) 'credit_override_by': overrideBy});
       return iid;

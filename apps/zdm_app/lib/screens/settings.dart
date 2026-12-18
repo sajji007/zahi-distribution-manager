@@ -123,14 +123,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ]),
             );
           }),
-          for (final k in ['business_name', 'owner_name', 'phone', 'whatsapp', 'address', 'city', 'ntn', 'strn', 'invoice_footer', 'receipt_footer'])
+          for (final k in ['business_name', 'business2_name', 'owner_name', 'phone', 'whatsapp', 'address', 'city', 'ntn', 'strn', 'invoice_footer', 'receipt_footer'])
             ListTile(
               dense: true,
-              title: Text(k.replaceAll('_', ' ')),
-              subtitle: Text(company[k] ?? '-'),
+              title: Text(k == 'business2_name' ? 'Second business name (empty = one business)' : k.replaceAll('_', ' ')),
+              subtitle: Text((k == 'business2_name' ? core.db.setting(k) : company[k]) ?? '-'),
               trailing: const Icon(Icons.edit, size: 18),
               onTap: () async {
-                final v = await _ask(context, k.replaceAll('_', ' '), company[k] ?? '');
+                final v = await _ask(context, k.replaceAll('_', ' '), (k == 'business2_name' ? core.db.setting(k) : company[k]) ?? '');
                 if (v == null || !context.mounted) return;
                 guarded(context, () {
                   core.setup.setSetting(app.actor!, k, v);
@@ -205,7 +205,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         const Divider(),
         const ListTile(
           leading: Icon(Icons.info_outline),
-          title: Text('Zahi Distribution Manager 1.2.0'),
+          title: Text('Zahi Distribution Manager 1.3.0'),
           subtitle: Text('Zahi Tech • Stock • Sales • Delivery • Recovery'),
         ),
       ]),

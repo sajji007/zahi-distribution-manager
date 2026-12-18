@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:zdm_core/zdm_core.dart' hide Row;
 import '../i18n.dart';
 import '../state.dart';
+import '../ui/documents.dart';
 import '../ui/widgets.dart';
 import '../ui/zui.dart';
 
@@ -114,6 +115,12 @@ class _ActivityScreenState extends State<ActivityScreen> {
     final core = app.core;
     final type = r['type'] as String;
     final id = r['id'] as String;
+    // Reprint any bill or receipt, also an old or cancelled one.
+    if ((type == 'invoice' || type == 'recovery' || type == 'payment') && r['status'] != '') {
+      await showDocument(context, (l) => type == 'invoice' ? core.printing.invoice(app.actor!, id, lang: l) : core.printing.receipt(app.actor!, id, lang: l),
+          fileName: '${r['no']}');
+      return false;
+    }
     if (r['status'] != '') {
       toast(context, 'This entry is already ${r['status']}.');
       return false;
@@ -127,8 +134,9 @@ class _ActivityScreenState extends State<ActivityScreen> {
     };
     // Amount edit: recoveries, expenses and cash handovers. A sale is deleted and made again.
     final canEdit = canDelete && (type == 'recovery' || type == 'expense' || type == 'cash_handover');
-    if (!canDelete) {
-      toast(context, type == 'payment' ? 'This payment came with a sale: delete the sale instead.' : 'You cannot change this entry.');
+    final canPrint = type == 'invoice' || type == 'recovery' || type == 'payment';
+    if (!canDelete && !canPrint) {
+      toast(context, 'You cannot change this entry.');
       return false;
     }
     final amount = TextEditingController(text: Money.format(r['amount'] as int, symbol: false));
@@ -153,6 +161,10 @@ class _ActivityScreenState extends State<ActivityScreen> {
         ),
         actions: [
           OutlinedButton(onPressed: () => Navigator.pop(c), child: Text(context.tr('cancel'))),
+          if (canPrint)
+            OutlinedButton.icon(key: const Key('act_print'), icon: const Icon(Icons.print), onPressed: () => Navigator.pop(c, 'print'),
+                label: Text(context.tr('print'))),
+          if (canDelete)
           OutlinedButton(
             key: const Key('act_delete'),
             style: OutlinedButton.styleFrom(foregroundColor: Colors.red),
@@ -164,6 +176,11 @@ class _ActivityScreenState extends State<ActivityScreen> {
       ),
     );
     if (choice == null || !context.mounted) return false;
+    if (choice == 'print') {
+      await showDocument(context, (l) => type == 'invoice' ? core.printing.invoice(app.actor!, id, lang: l) : core.printing.receipt(app.actor!, id, lang: l),
+          fileName: '${r['no']}');
+      return false;
+    }
     final why = reason.text.trim();
     final newAmount = paisa(amount);
     final ok = guarded(context, () => core.db.tx(() {

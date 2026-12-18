@@ -65,7 +65,7 @@ class ReportService {
   static const salesGroups = {
     'day': 'i.date', 'month': 'substr(i.date,1,7)', 'customer': 'c.name', 'salesman': 's.name',
     'route': 'r.name', 'vehicle': 'v.number', 'product': 'p.name', 'category': "COALESCE(p.category,'-')",
-    'kind': 'i.kind',
+    'kind': 'i.kind', 'business': "CASE c.business WHEN 2 THEN 'Business 2' ELSE 'Business 1' END",
   };
 
   /// Sales grouped by one dimension. Product/category groups use line

@@ -201,6 +201,7 @@ Future<bool> showProductForm(BuildContext context, {DbRow? existing}) async {
   final retail = TextEditingController(text: m('retail_price'));
   final wholesale = TextEditingController(text: m('wholesale_price'));
   final minStock = TextEditingController(text: existing == null ? '' : s('min_stock'));
+  final minPrice = TextEditingController(text: existing == null || ((existing['min_price'] as int?) ?? 0) == 0 ? '' : m('min_price'));
   final carton = TextEditingController();
   final opening = TextEditingController();
   var active = existing == null || existing['active'] == 1;
@@ -265,6 +266,9 @@ Future<bool> showProductForm(BuildContext context, {DbRow? existing}) async {
                   const SizedBox(width: 10),
                   Expanded(child: IntField(controller: minStock, label: context.tr('low_stock'))),
                 ]),
+                const SizedBox(height: 12),
+                MoneyField(key: const Key('p_min_price'), controller: minPrice,
+                    label: 'Lowest sale rate per ${unit.text} (0 = no lock; only admin can sell lower)'),
                 if (existing == null) ...[
                   const SizedBox(height: 12),
                   Row(children: [
@@ -282,6 +286,19 @@ Future<bool> showProductForm(BuildContext context, {DbRow? existing}) async {
           ),
         ),
         actions: [
+          if (existing != null && app.can(Perm.setup))
+            TextButton(
+              key: const Key('p_delete'),
+              style: TextButton.styleFrom(foregroundColor: Colors.red),
+              onPressed: () async {
+                if (!await confirm(c, 'Delete ${existing['name']}? A product with stock or sales is made inactive instead.') || !c.mounted) return;
+                final del = guarded(c, () => core.products.delete(app.actor!, existing['id'] as String));
+                if (del == null || !c.mounted) return;
+                toast(c, del ? 'Deleted.' : 'Made inactive: it has stock or sales history.');
+                Navigator.pop(c, true);
+              },
+              child: const Text('Delete'),
+            ),
           OutlinedButton(onPressed: () => Navigator.pop(c, false), child: Text(context.tr('cancel'))),
           FilledButton(
             key: const Key('p_save'),
@@ -301,6 +318,7 @@ Future<bool> showProductForm(BuildContext context, {DbRow? existing}) async {
                 wholesalePrice: wholesaleP,
                 distributorPrice: wholesaleP,
                 minStock: intOf(minStock),
+                minPrice: paisa(minPrice),
                 active: active,
                 units: [if (intOf(carton) > 1) UnitDef('Carton', intOf(carton))],
               );
