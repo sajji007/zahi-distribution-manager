@@ -83,10 +83,39 @@ class _InsightsScreenState extends State<InsightsScreen> {
       ]),
     );
 
+    final topCust = core.reports.topCustomers(a, from: from, to: to, limit: 10);
+    final payers = core.reports.topPayers(a, from: from, to: to, limit: 10);
+    final methods = core.reports.paymentsByMethod(a, from: from, to: to);
+    Widget list(List<DbRow> rows, String name, String Function(DbRow) right, {String Function(DbRow)? sub}) => Column(children: [
+          if (rows.isEmpty) Text(context.tr('no_data'), style: TextStyle(color: Z.sub(context))),
+          for (var i = 0; i < rows.length; i++)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: Row(children: [
+                SizedBox(width: 22, child: Text('${i + 1}', style: TextStyle(color: Z.sub(context)))),
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('${rows[i][name]}', overflow: TextOverflow.ellipsis),
+                    if (sub != null) Text(sub(rows[i]), style: TextStyle(color: Z.sub(context), fontSize: 11.5)),
+                  ]),
+                ),
+                Text(right(rows[i]), style: const TextStyle(fontWeight: FontWeight.w700)),
+              ]),
+            ),
+        ]);
     final cards = <Widget>[
       panel('Sales, last ${trend.length} days: ${rs(total)}', Icons.show_chart, trendBars),
       panel('Best sellers ($days days)', Icons.trending_up, rank(top, good: true)),
       panel('Slow sellers ($days days)', Icons.trending_down, rank(slow, good: false)),
+      panel('Top customers ($days days)', Icons.emoji_events_outlined,
+          list(topCust, 'customer', (r) => rs(r['amount']), sub: (r) => '${r['bills']} bills • paid ${rs(r['paid'])} • owes ${rs(r['balance'])}')),
+      panel('Top payments ($days days)', Icons.payments_outlined, Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Wrap(spacing: 8, runSpacing: 6, children: [
+          for (final m in methods) Chip(label: Text('${PrintLabels.of(m['method'] as String, app.lang)}: ${rs(m['amount'])}')),
+        ]),
+        const SizedBox(height: 6),
+        list(payers, 'customer', (r) => rs(r['amount']), sub: (r) => '${r['payments']} payments • cash ${rs(r['cash'])}'),
+      ])),
       panel('Not sold in $days days, still in stock (${dead.length})', Icons.inventory_2_outlined, Column(children: [
         if (dead.isEmpty) Text('Everything in stock has sold.', style: TextStyle(color: Z.sub(context))),
         for (final r in dead.take(12))

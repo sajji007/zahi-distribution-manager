@@ -103,6 +103,40 @@ class ReportService {
         [from, to, limit]);
   }
 
+  /// Customers ranked by what they bought in the period, with what they
+  /// paid and what they still owe.
+  List<Row> topCustomers(Actor actor, {required String from, required String to, int limit = 20}) {
+    actor.require(Perm.reportsView);
+    return [
+      for (final r in db.query(
+          "SELECT c.id, c.name customer, COUNT(i.id) bills, COALESCE(SUM(i.total),0) amount, "
+          "(SELECT COALESCE(SUM(amount),0) FROM receipts r WHERE r.customer_id = c.id AND r.status = 'posted' AND r.date BETWEEN ? AND ?) paid "
+          "FROM customers c JOIN invoices i ON i.customer_id = c.id AND i.status = 'posted' AND i.date BETWEEN ? AND ? "
+          "GROUP BY c.id ORDER BY amount DESC LIMIT ?",
+          [from, to, from, to, limit]))
+        {...r, 'balance': customers.balance(r['id'] as String)}..remove('id'),
+    ];
+  }
+
+  /// Customers ranked by what they paid in the period (cash, bank, wallets).
+  List<Row> topPayers(Actor actor, {required String from, required String to, int limit = 20}) {
+    actor.require(Perm.reportsView);
+    return db.query(
+        "SELECT c.name customer, COUNT(*) payments, SUM(r.amount) amount, "
+        "SUM(CASE WHEN r.method = 'cash' THEN r.amount ELSE 0 END) cash, SUM(CASE WHEN r.method <> 'cash' THEN r.amount ELSE 0 END) other "
+        "FROM receipts r JOIN customers c ON c.id = r.customer_id WHERE r.status = 'posted' AND r.date BETWEEN ? AND ? "
+        "GROUP BY c.id ORDER BY amount DESC LIMIT ?",
+        [from, to, limit]);
+  }
+
+  /// Payments in the period by method (cash, JazzCash, bank...).
+  List<Row> paymentsByMethod(Actor actor, {required String from, required String to}) {
+    actor.require(Perm.reportsView);
+    return db.query(
+        "SELECT method, COUNT(*) payments, SUM(amount) amount FROM receipts WHERE status = 'posted' AND date BETWEEN ? AND ? "
+        "GROUP BY method ORDER BY amount DESC", [from, to]);
+  }
+
   /// Stock that did not sell at all since [since] (dead stock).
   List<Row> deadStock(Actor actor, {required String since}) => [
         for (final r in itemRanking(actor, from: since, to: '9999-12-31', slow: true, limit: 1000))

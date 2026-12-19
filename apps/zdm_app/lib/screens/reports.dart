@@ -26,6 +26,9 @@ const _reports = [
   _Report('top_items', 'Best selling items', Perm.reportsView),
   _Report('slow_items', 'Slow selling items', Perm.reportsView),
   _Report('dead_stock', 'Stock not sold in the period', Perm.reportsView),
+  _Report('top_customers', 'Top customers', Perm.reportsView),
+  _Report('top_payers', 'Top payments by customer', Perm.reportsView),
+  _Report('pay_methods', 'Payments by method', Perm.reportsView),
   _Report('stock_category', 'Stock value by category', Perm.pricesView, dates: false),
   _Report('containers', 'Bottles and containers', Perm.reportsView, dates: false),
   _Report('closings', 'Daily closings', Perm.reportsView),
@@ -103,6 +106,12 @@ class _ReportsScreenState extends State<ReportsScreen> {
         return r.itemRanking(a, from: from, to: to, slow: true, limit: 100);
       case 'dead_stock':
         return r.deadStock(a, since: from);
+      case 'top_customers':
+        return r.topCustomers(a, from: from, to: to, limit: 100);
+      case 'top_payers':
+        return r.topPayers(a, from: from, to: to, limit: 100);
+      case 'pay_methods':
+        return r.paymentsByMethod(a, from: from, to: to);
       case 'stock_category':
         return r.stockByCategory(a);
       case 'containers':
@@ -174,7 +183,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
   }
 
   static bool _isMoney(String col) => const [
-        'total', 'amount', 'outstanding', 'cost_value', 'sale_value', 'balance', 'debit', 'credit', 'sales', 'paid', 'value', 'cost', 'profit', 'expected_cash', 'handed_cash',
+        'total', 'amount', 'outstanding', 'cost_value', 'sale_value', 'cash', 'other', 'balance', 'debit', 'credit', 'sales', 'paid', 'value', 'cost', 'profit', 'expected_cash', 'handed_cash',
         'difference', 'recovery', 'commission', 'expense', 'bal', 'deposit', 'net', 'discount', 'tax', 'current', 'd30', 'd60', 'd90', 'over90', 'held', 'gross',
       ].any((m) => col == m || col.endsWith('_$m') || col.startsWith('${m}_'));
 
