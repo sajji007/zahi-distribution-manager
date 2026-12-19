@@ -33,14 +33,17 @@ android {
     // Zahi Tech's upload key is read from android/key.properties, which the
     // build workflow writes from GitHub secrets. Without it the build is
     // debug-signed: fine for testing, not accepted by the Play Store.
+    // Otherwise the Zahi Tech key kept in this private repo
+    // (zahitech-signing.properties) signs it, so every APK has the same
+    // signature and installs as an update over the old app.
     val keyProps = Properties()
-    val keyFile = rootProject.file("key.properties")
+    val keyFile = rootProject.file("key.properties").let { if (it.exists()) it else rootProject.file("zahitech-signing.properties") }
     if (keyFile.exists()) keyFile.inputStream().use { keyProps.load(it) }
 
     signingConfigs {
         if (keyFile.exists()) {
             create("release") {
-                storeFile = file(keyProps.getProperty("storeFile"))
+                storeFile = rootProject.file(keyProps.getProperty("storeFile"))
                 storePassword = keyProps.getProperty("storePassword")
                 keyAlias = keyProps.getProperty("keyAlias")
                 keyPassword = keyProps.getProperty("keyPassword")

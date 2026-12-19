@@ -82,7 +82,7 @@ jobs:
               "$PWD/upload-keystore.jks" "$KS_PASS" "$KEY_ALIAS" "$KEY_PASS" > key.properties
             echo "Signed with the Zahi Tech upload key."
           else
-            echo "::warning::No ANDROID_KEYSTORE_BASE64 secret: APK/AAB are debug-signed (fine for testing, not for the Play Store)."
+            echo "Signed with the Zahi Tech key kept in this private repo (zahitech-signing.properties)."
           fi
       - name: Build APK and App Bundle
         working-directory: apps/zdm_app
