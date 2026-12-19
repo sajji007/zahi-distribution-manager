@@ -32,21 +32,23 @@ class PdfRenderer {
         Paper.roll58 => const PdfPageFormat(58 * PdfPageFormat.mm, double.infinity, marginAll: 2.5 * PdfPageFormat.mm),
       };
 
-  static Future<Uint8List> render(PrintDoc d, Paper paper, PrintFonts fonts) => renderAll([d], paper, fonts);
+  static Future<Uint8List> render(PrintDoc d, Paper paper, PrintFonts fonts, {double scale = 1.0}) =>
+      renderAll([d], paper, fonts, scale: scale);
 
   /// Several documents (e.g. every bill of a route) in one PDF, each on its own page.
-  static Future<Uint8List> renderAll(List<PrintDoc> docs, Paper paper, PrintFonts fonts) async {
+  /// [scale] makes all print text smaller or larger (printer settings).
+  static Future<Uint8List> renderAll(List<PrintDoc> docs, Paper paper, PrintFonts fonts, {double scale = 1.0}) async {
     final doc = pw.Document(title: docs.isEmpty ? 'ZDM' : docs.first.title,
         author: docs.isEmpty ? '' : docs.first.businessName, creator: 'Zahi Distribution Manager');
     for (final d in docs) {
-      _addPage(doc, d, paper, fonts);
+      _addPage(doc, d, paper, fonts, scale);
     }
     return doc.save();
   }
 
-  static void _addPage(pw.Document doc, PrintDoc d, Paper paper, PrintFonts fonts) {
+  static void _addPage(pw.Document doc, PrintDoc d, Paper paper, PrintFonts fonts, double scale) {
     final small = paper != Paper.a4;
-    final base = paper == Paper.roll58 ? 7.0 : (paper == Paper.roll80 ? 8.5 : 10.0);
+    final base = (paper == Paper.roll58 ? 7.0 : (paper == Paper.roll80 ? 8.5 : 10.0)) * scale.clamp(0.7, 1.6);
     // Urdu documents use the Arabic-script font first so words are joined
     // and shaped right to left; English text falls back to Noto Sans.
     final main = d.rtl ? fonts.urdu : fonts.latin;

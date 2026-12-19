@@ -98,7 +98,7 @@ class PrintLabels {
     'difference': ['Difference', 'فرق'],
     'status': ['Status', 'حیثیت'],
     'thanks': ['Thank you for your business', 'آپ کے تعاون کا شکریہ'],
-    'software': ['Zahi Distribution Manager by Zahi Tech', 'زاہی ڈسٹری بیوشن مینیجر - زاہی ٹیک'],
+    'software': ['Software by Zahi Tech: 03018820444', 'سافٹ ویئر: زاہی ٹیک 03018820444'],
     'signature': ['Signature', 'دستخط'],
     'cash': ['Cash', 'نقد'],
     'bank': ['Bank', 'بینک'],
@@ -126,6 +126,7 @@ class PrintService {
       if ((s('phone') ?? '').isNotEmpty) 'Ph: ${s('phone')}',
       if ((s('ntn') ?? '').isNotEmpty) 'NTN: ${s('ntn')}',
       if ((s('strn') ?? '').isNotEmpty) 'STRN: ${s('strn')}',
+      if ((s('print_header') ?? '').isNotEmpty) s('print_header')!,
     ];
     return (s('business_name') ?? 'Zahi Distribution Manager', lines);
   }
@@ -134,7 +135,7 @@ class PrintService {
 
   List<String> _footer(String key, String lang) => [
         if ((db.setting(key) ?? '').isNotEmpty) db.setting(key)!,
-        _l('thanks', lang),
+        (db.setting('print_thanks') ?? '').isNotEmpty ? db.setting('print_thanks')! : _l('thanks', lang),
         _l('software', lang),
       ];
 

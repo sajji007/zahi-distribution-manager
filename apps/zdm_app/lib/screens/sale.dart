@@ -278,6 +278,7 @@ class _SaleScreenState extends State<SaleScreen> {
       footer: [
         'Provisional: the office posts this invoice at the next sync.',
         if ((company['invoice_footer'] ?? '').isNotEmpty) company['invoice_footer']!,
+        PrintLabels.of('software', lang),
       ],
     );
   }

@@ -1,5 +1,9 @@
 # Release notes
 
+## 1.4.1 (19 December 2026, bill branding and printer settings, unverified on devices)
+- Every bill ends with "Software by Zahi Tech: 03018820444".
+- Settings > Printer: bill text size (small to extra large), an extra line under the business name, and your own thank-you line.
+
 ## 1.4.0 (19 December 2026, businesses, routes, insights, WhatsApp bill picture, unverified on devices)
 - Each business keeps its own records in its own file; Add business in Settings; pick the business at login.
 - Route menu: add, edit and close routes, shop order within a route.

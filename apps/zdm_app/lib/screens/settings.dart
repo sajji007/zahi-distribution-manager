@@ -181,6 +181,43 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 setState(() {});
               },
             ),
+          _section(context, 'Printer'),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            child: Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+              const Text('Bill text size'),
+              for (final f in const [('Small', '0.9'), ('Normal', '1.0'), ('Large', '1.15'), ('Extra large', '1.3')])
+                ChoiceChip(
+                  key: Key('print_font_${f.$2}'),
+                  label: Text(f.$1),
+                  selected: (core.db.setting('print_font_scale') ?? '1.0') == f.$2,
+                  onSelected: (_) {
+                    guarded(context, () {
+                      core.setup.setSetting(app.actor!, 'print_font_scale', f.$2);
+                      return true;
+                    });
+                    setState(() {});
+                  },
+                ),
+            ]),
+          ),
+          for (final k in const [('print_header', 'Extra line under business name'), ('print_thanks', 'Thank-you line (empty = default)')])
+            ListTile(
+              dense: true,
+              title: Text(k.$2),
+              subtitle: Text(core.db.setting(k.$1) ?? '-'),
+              trailing: const Icon(Icons.edit, size: 18),
+              onTap: () async {
+                final v = await _ask(context, k.$2, core.db.setting(k.$1) ?? '');
+                if (v == null || !context.mounted) return;
+                guarded(context, () {
+                  core.setup.setSetting(app.actor!, k.$1, v);
+                  return true;
+                });
+                setState(() {});
+              },
+            ),
+          const ListTile(dense: true, leading: Icon(Icons.verified_outlined), title: Text('Every bill ends with: Software by Zahi Tech: 03018820444')),
           SwitchListTile(
             title: const Text('Allow selling below zero stock (owner approval needed)'),
             value: core.db.setting('allow_negative_stock') == '1',
@@ -247,7 +284,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         const Divider(),
         const ListTile(
           leading: Icon(Icons.info_outline),
-          title: Text('Zahi Distribution Manager 1.4.0'),
+          title: Text('Zahi Distribution Manager 1.4.1'),
           subtitle: Text('Zahi Tech • Stock • Sales • Delivery • Recovery'),
         ),
       ]),

@@ -168,7 +168,7 @@ class SetupService {
     actor.require(Perm.settingsManage);
     const editable = {
       'business_name', 'owner_name', 'phone', 'whatsapp', 'email', 'address', 'city', 'ntn', 'strn', 'logo_path',
-      'language', 'allow_negative_stock', 'allow_extra_empties', 'default_tax_bp', 'invoice_footer', 'receipt_footer',
+      'language', 'allow_negative_stock', 'allow_extra_empties', 'default_tax_bp', 'invoice_footer', 'receipt_footer', 'print_header', 'print_thanks', 'print_font_scale',
       'print_size', 'backup_folder', 'backup_daily', 'theme', 'business2_name',
     };
     require(editable.contains(key), 'not_editable', 'This setting cannot be changed here');

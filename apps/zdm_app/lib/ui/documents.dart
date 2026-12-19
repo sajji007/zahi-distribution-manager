@@ -66,7 +66,7 @@ Future<void> showDocuments(BuildContext context, List<PrintDoc> Function(String 
   if (action == null || !context.mounted) return;
   app.db.setSetting('default_paper', paper.name);
   await guardedAsync(context, () async {
-    final bytes = await PdfRenderer.renderAll(build(lang), paper, await loadFonts());
+    final bytes = await PdfRenderer.renderAll(build(lang), paper, await loadFonts(), scale: printScale(app));
     if (action == 'print') {
       await Printing.layoutPdf(onLayout: (_) async => bytes, name: fileName, format: PdfRenderer.format(paper));
     } else {
@@ -107,7 +107,7 @@ Future<void> sendDocOnWhatsApp(BuildContext context, {required String? phone, re
     required String fileName, required String caption}) async {
   final app = AppScope.read(context);
   await guardedAsync(context, () async {
-    final pdf = await PdfRenderer.render(build(app.lang), Paper.roll80, await loadFonts());
+    final pdf = await PdfRenderer.render(build(app.lang), Paper.roll80, await loadFonts(), scale: printScale(app));
     final page = await Printing.raster(pdf, dpi: 200).first;
     final png = await page.toPng();
     final safe = fileName.replaceAll(RegExp(r'[^A-Za-z0-9_.-]'), '_');
@@ -171,3 +171,6 @@ Future<({String name, Uint8List bytes, String? path})?> pickFile(BuildContext co
     return (name: f.name, bytes: bytes, path: f.path);
   });
 }
+
+/// Print text size from Settings > Printer (1.0 = normal).
+double printScale(AppState app) => double.tryParse(app.db.setting('print_font_scale') ?? '') ?? 1.0;
