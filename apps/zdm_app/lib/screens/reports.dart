@@ -18,6 +18,7 @@ class _Report {
 
 const _reports = [
   _Report('sales', 'Sales', Perm.reportsView, groups: ['day', 'month', 'customer', 'salesman', 'route', 'vehicle', 'product', 'category', 'kind', 'business']),
+  _Report('credit_day', 'Credit (udhaar) day by day', Perm.reportsView),
   _Report('recovery', 'Recovery', Perm.reportsView, groups: ['salesman', 'day', 'method', 'vehicle', 'customer']),
   _Report('receivables', 'Receivables (customer balances)', Perm.reportsView, dates: false),
   _Report('outstanding_route', 'Market outstanding by route', Perm.reportsView, dates: false),
@@ -78,6 +79,11 @@ class _ReportsScreenState extends State<ReportsScreen> {
     final r = app.core.reports;
     final a = app.actor!;
     switch (report.key) {
+      case 'credit_day':
+        return [
+          for (final x in r.sales(a, groupBy: 'day', from: from, to: to)..sort((p, q) => '${q['grp']}'.compareTo('${p['grp']}')))
+            {'day': x['grp'], 'bills': x['invoices'], 'sales': x['amount'], 'cash': x['paid'], 'credit': x['credit']},
+        ];
       case 'sales':
         return r.sales(a, groupBy: group!, from: from, to: to);
       case 'recovery':
@@ -242,6 +248,11 @@ class _ReportsScreenState extends State<ReportsScreen> {
             _DateButton(label: 'From', value: from, onChanged: (d) => setState(() => from = d)),
             _DateButton(label: 'To', value: to, onChanged: (d) => setState(() => to = d)),
           ],
+          if (report.dates)
+            QuickDates(from: from, to: to, onChanged: (f, t) => setState(() {
+                  from = f;
+                  to = t;
+                })),
         ])),
         const SizedBox(height: 8),
         if (error != null) Text(error, key: const Key('report_error'), style: TextStyle(color: Theme.of(context).colorScheme.error)),

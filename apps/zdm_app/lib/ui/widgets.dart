@@ -365,3 +365,41 @@ DbRow? Function(String) productScan(ZdmCore core) => (code) {
       if (hit == null || hit.product['active'] != 1) return null;
       return {...hit.product, 'scan_unit_id': hit.unit['id']};
     };
+
+/// Quick date choices for reports and the activity list: one tap shows
+/// today, yesterday, the last 7 days, this month or last month.
+class QuickDates extends StatelessWidget {
+  final String from;
+  final String to;
+  final void Function(String from, String to) onChanged;
+  const QuickDates({super.key, required this.from, required this.to, required this.onChanged});
+
+  static Map<String, (String, String)> ranges(String todayKey) {
+    final t = DateTime.parse(todayKey);
+    String k(DateTime d) => Clock.dateKey(d);
+    final y = t.subtract(const Duration(days: 1));
+    final firstThis = DateTime(t.year, t.month, 1);
+    final lastPrev = firstThis.subtract(const Duration(days: 1));
+    return {
+      'Today': (k(t), k(t)),
+      'Yesterday': (k(y), k(y)),
+      'Last 7 days': (k(t.subtract(const Duration(days: 6))), k(t)),
+      'This month': (k(firstThis), k(t)),
+      'Last month': (k(DateTime(lastPrev.year, lastPrev.month, 1)), k(lastPrev)),
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final r = ranges(today(context));
+    return Wrap(spacing: 6, runSpacing: 6, children: [
+      for (final e in r.entries)
+        ChoiceChip(
+          key: Key('qd_${e.key}'),
+          label: Text(e.key),
+          selected: from == e.value.$1 && to == e.value.$2,
+          onSelected: (_) => onChanged(e.value.$1, e.value.$2),
+        ),
+    ]);
+  }
+}

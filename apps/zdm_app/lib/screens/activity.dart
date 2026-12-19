@@ -20,6 +20,7 @@ class ActivityScreen extends StatefulWidget {
 class _ActivityScreenState extends State<ActivityScreen> {
   String? from, to, userId;
   bool showLog = false;
+  String q = '';
 
   static const _labels = {
     'invoice': 'Sale', 'payment': 'Payment with sale', 'recovery': 'Recovery', 'expense': 'Expense',
@@ -30,10 +31,14 @@ class _ActivityScreenState extends State<ActivityScreen> {
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     final core = app.core;
-    final f = from ?? today(context), t = to ?? today(context);
+    // A search by bill number or name looks through every day.
+    final searching = q.trim().isNotEmpty;
+    final f = searching ? '2000-01-01' : from ?? today(context), t = searching ? today(context) : to ?? today(context);
+    final needle = q.trim().toLowerCase();
     final users = core.users.users();
     final rows = [
       for (final r in core.team.activity(app.actor!, from: f, to: t, userId: userId))
+        if (!searching || '${r['no'] ?? ''} ${r['party'] ?? ''}'.toLowerCase().contains(needle))
         {...r, 'type_label': _labels[r['type']] ?? r['type'], 'status': r['status'] == 'posted' ? '' : r['status']},
     ];
     return PageFrame(
@@ -57,7 +62,20 @@ class _ActivityScreenState extends State<ActivityScreen> {
       ],
       body: ListView(padding: const EdgeInsets.all(12), children: [
         Wrap(spacing: 10, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-          Text(f == t ? f : '$f to $t', style: Theme.of(context).textTheme.titleMedium),
+          Text(searching ? 'All days' : f == t ? f : '$f to $t', style: Theme.of(context).textTheme.titleMedium),
+          SizedBox(
+            width: 240,
+            child: TextField(
+              key: const Key('act_search'),
+              decoration: const InputDecoration(prefixIcon: Icon(Icons.search), labelText: 'Bill no. or customer'),
+              onChanged: (v) => setState(() => q = v),
+            ),
+          ),
+          if (!searching)
+            QuickDates(from: f, to: t, onChanged: (a, b) => setState(() {
+                  from = a;
+                  to = b;
+                })),
           SizedBox(
             width: 220,
             child: DropdownButtonFormField<String?>(

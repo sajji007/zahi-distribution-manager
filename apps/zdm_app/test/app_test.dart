@@ -367,6 +367,48 @@ void main() {
     expect(tb.fold<int>(0, (a, r) => a + (r['debit'] as int)), tb.fold<int>(0, (a, r) => a + (r['credit'] as int)));
   });
 
+  testWidgets('cash to bank entry, activity search by bill number, credit day by day', (tester) async {
+    await big(tester);
+    final s = await newState(tester, setUp: true);
+    final actor = s.login('owner', 'secret123');
+    final core = s.core;
+    final pid = core.products.create(actor, ProductInput(name: 'Juice Box', sku: 'JB', baseUnit: 'Piece',
+        purchasePrice: Money.fromRupees(30), retailPrice: Money.fromRupees(50), wholesalePrice: Money.fromRupees(50), distributorPrice: Money.fromRupees(50)));
+    final unit = s.db.query('SELECT id FROM product_units WHERE product_id = ? AND is_base = 1', [pid]).single['id'] as String;
+    final wh = s.db.query('SELECT id FROM locations WHERE type = ?', ['warehouse']).first['id'] as String;
+    core.stock.openingStock(actor, productId: pid, locationId: wh, baseQty: 100, unitCost: Money.fromRupees(30));
+    final cid = core.customers.create(actor, CustomerInput(name: 'Bilal Store'));
+    final inv = core.sales.createInvoice(actor, customerId: cid, kind: 'counter', locationId: wh,
+        lines: [SaleLineInput(productId: pid, unitId: unit, qty: 10)], payments: [PaymentInput('cash', Money.fromRupees(300))]);
+    final no = s.db.one('SELECT invoice_no FROM invoices WHERE id = ?', [inv])!['invoice_no'] as String;
+
+    await tester.pumpWidget(host(s, const ManageScreen()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Accounts'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('cash_to_bank')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextFormField).first, '200');
+    await tester.tap(find.byKey(const Key('cash_bank_save')));
+    await tester.pumpAndSettle();
+    expect(core.ledger.balance(Acc.bank), Money.fromRupees(200));
+    expect(core.ledger.balance(Acc.cash), Money.fromRupees(100));
+
+    await tester.pumpWidget(host(s, const ActivityScreen()));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('qd_Today')), findsOneWidget);
+    await tester.enterText(find.byKey(const Key('act_search')), no);
+    await tester.pumpAndSettle();
+    expect(find.text('All days'), findsOneWidget);
+    expect(find.text(no), findsWidgets);
+
+    await tester.pumpWidget(host(s, const ReportsScreen(key: ValueKey('cd'), initialReport: 'credit_day')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('report_error')), findsNothing);
+    expect(find.text('Rs 200'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('sales return from the customer: good stock back, damaged kept apart, khata credited', (tester) async {
     await big(tester);
     final s = await newState(tester, setUp: true);
