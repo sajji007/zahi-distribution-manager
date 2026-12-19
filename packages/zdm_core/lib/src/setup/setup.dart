@@ -193,6 +193,45 @@ class SetupService {
   bool moduleOn(String m) => modules().contains(m) && (ctx.licensedModules()?.contains(m) ?? true);
   bool workflowOn(String w) => workflows().contains(w);
 
+  /// Screens and tools the owner can switch off (Settings > Features).
+  /// All are on until switched off; an off one is hidden everywhere.
+  static const features = <String, String>{
+    'recovery_list': 'Recovery list and WhatsApp reminders',
+    'route': 'Customer routes',
+    'purchases': 'Purchases and suppliers',
+    'reorder_low_stock': 'Order low stock (purchase orders)',
+    'supplier_dues': 'Supplier payments and reminders',
+    'expenses': 'Expenses',
+    'dispatch': 'Dispatch and load sheets',
+    'vehicles': 'Vehicles, loading and closing',
+    'team_today': 'Team today',
+    'reports': 'Reports',
+    'insights': 'Insights',
+    'activity': 'Activity (old bills, reprint)',
+    'zdm_cloud': 'ZDM Cloud (internet sync)',
+    'rate_list_whatsapp': 'Rate list on WhatsApp',
+    'day_summary_whatsapp': "Today's summary on WhatsApp",
+    'khata_pdf': 'Customer khata PDF',
+  };
+
+  Set<String> featuresOff() => {
+        ...((jsonDecode(db.setting('features_off') ?? '[]') as List).cast<String>()),
+        ...((jsonDecode(db.setting('office_features_off') ?? '[]') as List).cast<String>()),
+      };
+
+  /// True unless the owner switched [key] off. Keys that are not
+  /// switchable are always on.
+  bool featureOn(String key) => !features.containsKey(key) || !featuresOff().contains(key);
+
+  void setFeature(Actor actor, String key, bool on) {
+    actor.require(Perm.setup);
+    require(features.containsKey(key), 'bad_feature', 'Unknown feature');
+    final off = (jsonDecode(db.setting('features_off') ?? '[]') as List).cast<String>().toSet();
+    on ? off.remove(key) : off.add(key);
+    db.setSetting('features_off', jsonEncode(off.toList()..sort()));
+    ctx.audit(actor, 'settings.feature', details: {'feature': key, 'on': on});
+  }
+
   void setModule(Actor actor, String module, bool on) {
     actor.require(Perm.settingsManage);
     require(allModules.contains(module), 'bad_module', 'Unknown module');

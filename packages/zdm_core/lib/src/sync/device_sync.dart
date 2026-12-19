@@ -73,6 +73,16 @@ class DeviceSync {
     return id;
   }
 
+  /// Owner/admin phone: switch a feature on or off. It shows here at once
+  /// and goes to the office (and every phone) at the next sync.
+  String setFeature(Actor actor, String key, bool on) {
+    actor.require(Perm.setup);
+    final off = core.setup.featuresOff();
+    on ? off.remove(key) : off.add(key);
+    db.setSetting('office_features_off', jsonEncode(off.toList()..sort()));
+    return _record(actor, 'feature.set', {'key': key, 'on': on});
+  }
+
   /// Events not yet confirmed by the office (still affect local figures).
   List<Row> _open() => db.query("SELECT * FROM outbox WHERE status IN ('pending','sent','conflict') ORDER BY seq");
 

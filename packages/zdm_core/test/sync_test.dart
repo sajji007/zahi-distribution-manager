@@ -85,6 +85,14 @@ void main() {
     final o = g.sync.ownerView()!;
     expect((o['dash'] as Map)['receivables'], w.rs(2000));
     expect((o['top_due'] as List).first['name'], 'Assigned Shop');
+    // Owner/admin phone switches a feature off; the office follows after sync.
+    g.sync.setFeature(actor, 'insights', false);
+    expect(g.core.setup.featureOn('insights'), isFalse);
+    expect(office.setup.featureOn('insights'), isTrue);
+    await g.sync.handleReply(await client.post('/zdm/sync', await g.sync.buildMessage()));
+    expect(office.setup.featureOn('insights'), isFalse);
+    expect(g.core.setup.featureOn('insights'), isFalse);
+    expect(g.core.setup.featureOn('reports'), isTrue);
   });
 
   test('a manager phone with no vehicle sees warehouse stock and sells from the warehouse', () async {

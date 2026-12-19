@@ -419,7 +419,7 @@ class _CustomerDetailState extends State<CustomerDetail> {
           await receivePayment(context, widget.customerId);
           setState(() {});
         }),
-      if (!app.isFieldDevice)
+      if (!app.isFieldDevice && app.featureOn('khata_pdf'))
         ('customer_statement', Icons.picture_as_pdf_rounded, 3, 'Khata PDF', () {
           final to = core.ctx.today();
           final from = '${to.substring(0, 7)}-01';

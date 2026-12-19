@@ -43,6 +43,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
     return PageFrame(
       title: context.tr('products'),
       actions: [
+        if (app.featureOn('rate_list_whatsapp'))
         IconButton(
           key: const Key('rate_list_whatsapp'),
           tooltip: 'Send rate list on WhatsApp',

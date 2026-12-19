@@ -23,7 +23,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
       child: PageFrame(
         title: context.tr('purchases'),
         actions: [
-          if (app.can(Perm.purchasesManage))
+          if (app.can(Perm.purchasesManage) && app.featureOn('reorder_low_stock'))
             TextButton.icon(
               key: const Key('reorder_low'),
               icon: const Icon(Icons.playlist_add_check_rounded),

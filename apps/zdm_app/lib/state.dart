@@ -187,6 +187,17 @@ class AppState extends ChangeNotifier {
 
   bool can(String perm) => actor?.can(perm) ?? false;
   bool moduleOn(String m) => isFieldDevice || core.setup.moduleOn(m);
+  bool featureOn(String key) => core.setup.featureOn(key);
+
+  /// Switch a feature (owner/admin). A phone sends it to the office.
+  void setFeature(String key, bool on) {
+    if (isFieldDevice) {
+      device.setFeature(actor!, key, on);
+    } else {
+      core.setup.setFeature(actor!, key, on);
+    }
+    notifyListeners();
+  }
 
   Actor login(String username, String secret, {bool pin = false}) {
     final a = core.users.login(username, secret, pin: pin, deviceId: isFieldDevice ? device.deviceId : core.ctx.deviceId);

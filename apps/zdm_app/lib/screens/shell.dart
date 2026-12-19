@@ -84,7 +84,8 @@ class _ShellState extends State<Shell> {
   int _openSeq = 0;
 
   List<_Dest> _dests(AppState app) {
-    final pages = _pages(app);
+    // Pages the owner switched off in Settings > Features are hidden.
+    final pages = _pages(app).where((p) => app.core.setup.featureOn(p.key)).toList();
     if (app.isFieldDevice) return pages;
     final out = <_Dest>[];
     for (final (key, icon, keys) in _groups) {

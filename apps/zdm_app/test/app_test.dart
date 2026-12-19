@@ -755,4 +755,25 @@ void main() {
     expect(find.byKey(const Key('cf_token')), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('menu groups open their pages; a feature switched off disappears', (tester) async {
+    await big(tester);
+    final s = await newState(tester, setUp: true);
+    s.login('owner', 'secret123');
+    await tester.pumpWidget(host(s, const Shell()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('nav_hub_reports')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('open_insights')), findsOneWidget);
+    await tester.tap(find.byKey(const Key('open_reports')));
+    await tester.pumpAndSettle();
+    expect(find.byType(ReportsScreen), findsOneWidget);
+    s.setFeature('insights', false);
+    await tester.pumpWidget(host(s, Shell(key: UniqueKey())));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('nav_hub_reports')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('open_insights')), findsNothing);
+    expect(find.byKey(const Key('open_reports')), findsOneWidget);
+  });
 }

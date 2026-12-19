@@ -22,7 +22,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
   static const _secIcons = <String, IconData>{
     'Businesses': Icons.storefront_rounded, 'Language and look': Icons.palette_rounded, 'Security': Icons.shield_rounded,
     'Printer': Icons.print_rounded, 'Fresh start': Icons.restart_alt_rounded, 'About': Icons.info_rounded,
-    'Limits and safety': Icons.gpp_good_rounded,
+    'Limits and safety': Icons.gpp_good_rounded, 'Features': Icons.toggle_on_rounded,
   };
 
   @override
@@ -127,6 +127,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
           subtitle: Text(context.tr('owner_login_short')),
           onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const OwnerCloudScreen())),
         ),
+        if (app.can(Perm.setup)) ...[
+          _section(context, 'Features'),
+          Text(app.isFieldDevice
+              ? 'Switch off what this business does not use. It goes to the office and all phones at the next sync.'
+              : 'Switch off what this business does not use. It disappears from the menu, dashboard and phones.',
+              style: TextStyle(color: Z.sub(context), fontSize: 12)),
+          for (final e in SetupService.features.entries)
+            SwitchListTile(
+              key: Key('feature_${e.key}'),
+              contentPadding: EdgeInsets.zero,
+              dense: true,
+              title: Text(e.value),
+              value: app.featureOn(e.key),
+              onChanged: (v) => guarded(context, () => app.setFeature(e.key, v)),
+            ),
+        ],
         if (manage) ...[
           _section(context, 'Limits and safety'),
           _sub(context, 'Largest discount without approval (% of the bill)'),

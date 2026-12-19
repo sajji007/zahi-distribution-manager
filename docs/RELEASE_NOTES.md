@@ -10,6 +10,7 @@ Includes everything in 1.4.5 (which was built but not shared).
 - Recovery list (oldest udhaar first) with a WhatsApp reminder per shop; rate list to every shop on WhatsApp one by one; khata PDF for a customer (this month); today's summary on WhatsApp from the dashboard.
 - Purchases: "Order low stock" makes purchase orders per supplier. Money > Supplier payments shows what is due and when; the dashboard warns 3 days before.
 - Backup screen (PC): copy every backup to a Google Drive for desktop folder.
+- Settings > Features (owner and administrator, on PC or phone): switch any screen or tool off; it disappears from the menu, dashboard and phones. All are on by default. A phone's change reaches the office and other phones at the next sync.
 
 ## 1.4.5 (19 December 2026, compact phone look, staff totals hidden, owner phone, unverified on devices)
 - Phone screens use a compact look: smaller NotoSans text, flat white cards, slim customer rows, flat bottom bar, 4-column menu.

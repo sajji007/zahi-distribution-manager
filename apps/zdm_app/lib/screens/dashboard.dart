@@ -77,16 +77,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
               maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: Z.compact ? 18 : 22, fontWeight: FontWeight.w800)),
         ]),
       ),
-      SquareIconButton(
-          key: const Key('day_summary_whatsapp'),
-          icon: Icons.share_rounded,
-          tooltip: "Today's summary on WhatsApp",
-          onTap: () => openWhatsApp(context, null, daySummaryText(app, d))),
-      const SizedBox(width: 8),
+      if (app.featureOn('day_summary_whatsapp')) ...[
+        SquareIconButton(
+            key: const Key('day_summary_whatsapp'),
+            icon: Icons.share_rounded,
+            tooltip: "Today's summary on WhatsApp",
+            onTap: () => openWhatsApp(context, null, daySummaryText(app, d))),
+        const SizedBox(width: 8),
+      ],
       SquareIconButton(icon: Icons.refresh_rounded, tooltip: 'Refresh', onTap: () => setState(() {})),
     ]);
     // Alerts only when something needs a look, so the page stays light.
-    final dues = app.can(Perm.purchasesManage)
+    final dues = app.can(Perm.purchasesManage) && app.featureOn('supplier_dues')
         ? app.core.purchases.supplierDues(app.actor!).where((r) => (r['days_left'] as int) <= 3).toList()
         : const <Map<String, Object?>>[];
     final alerts = <Widget>[

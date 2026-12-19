@@ -14,7 +14,7 @@ import '../cloud/cloud.dart' show CloudCrypto;
 /// call with ids chosen on the device, so replays are harmless.
 const syncEventTypes = {
   'invoice.create', 'order.create', 'order.deliver', 'order.failed', 'receipt.create', 'expense.create',
-  'empties.collect', 'closing.submit', 'customer.create', 'visit.log',
+  'empties.collect', 'closing.submit', 'customer.create', 'visit.log', 'feature.set',
 };
 
 String eventHash(String eventId, String type, int seq, Object payload) =>
@@ -367,6 +367,9 @@ class OfficeSync {
       case 'closing.submit':
         return core.vehicles.submitClosing(actor, vehicleId: p['vehicle_id'] as String? ?? dev['vehicle_id'] as String,
             date: p['date'] as String, handedCash: p['handed_cash'] as int, explanation: p['explanation'] as String?);
+      case 'feature.set':
+        core.setup.setFeature(actor, p['key'] as String, p['on'] == true);
+        return null;
       case 'visit.log':
         return core.visits.log(actor, id: p['id'] as String, customerId: p['customer_id'] as String,
             outcome: p['outcome'] as String, reason: p['reason'] as String?, orderId: p['order_id'] as String?,
@@ -437,7 +440,7 @@ class OfficeSync {
       'license': db.setting('license_text'),
       'settings': {
         for (final k in ['business_name', 'phone', 'address', 'city', 'ntn', 'language', 'modules', 'workflows', 'invoice_footer',
-          'allow_extra_empties', 'discount_max:${actor.roleName}', 'login_hours'])
+          'allow_extra_empties', 'discount_max:${actor.roleName}', 'login_hours', 'features_off'])
           k: db.setting(k),
       },
       'tables': {
