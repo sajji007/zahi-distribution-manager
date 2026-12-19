@@ -69,39 +69,53 @@ class _RoutesTabState extends State<_RoutesTab> {
       floatingActionButton: FloatingActionButton.extended(
           key: const Key('add_route'),
           onPressed: () async {
-            if (await _routeForm(context)) setState(() {});
+            final id = await _routeForm(context);
+            if (id == null || !context.mounted) return;
+            setState(() {});
+            final r = core.routes.routes().where((x) => x['id'] == id).firstOrNull;
+            if (r != null) _openShops(context, r);
           },
           icon: const Icon(Icons.add_road),
           label: const Text('Route')),
       body: routes.isEmpty
           ? EmptyState(context.tr('no_data'), icon: Icons.inbox_outlined)
           : ListView(children: [
+              const Padding(
+                padding: EdgeInsets.fromLTRB(16, 12, 16, 4),
+                child: Text('Customer routes: tap a route to see its shops in visit order 1, 2, 3 and add or move shops.'),
+              ),
               for (final r in routes)
                 ListTile(
                   leading: Icon(Icons.alt_route, color: planned.contains(r['id']) ? Colors.green : null),
                   title: Text(r['name'] as String),
-                  subtitle: Text('${_days(r['visit_days'] as String)} • ${staff[r['salesman_id']] ?? 'no salesman'}'
+                  subtitle: Text('${core.routes.routeCustomers(r['id'] as String).length} shops • ${_days(r['visit_days'] as String)}'
+                      '${staff[r['salesman_id']] != null ? ' • booker: ${staff[r['salesman_id']]}' : ''}'
                       '${planned.contains(r['id']) ? ' • due today' : ''}'),
                   trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                    Text('${core.routes.routeCustomers(r['id'] as String).length} shops'),
                     IconButton(
                       key: Key('edit_route_${r['name']}'),
                       tooltip: 'Edit',
                       icon: const Icon(Icons.edit),
                       onPressed: () async {
-                        if (await _routeForm(context, existing: r)) setState(() {});
+                        if (await _routeForm(context, existing: r) != null) setState(() {});
                       },
                     ),
                   ]),
-                  onTap: () => Navigator.of(context)
-                      .push(MaterialPageRoute<void>(builder: (_) => AppScope(state: app, child: _RouteCustomers(route: r))))
-                      .then((_) => setState(() {})),
+                  onTap: () => _openShops(context, r),
                 ),
             ]),
     );
   }
 
-  Future<bool> _routeForm(BuildContext context, {DbRow? existing}) async {
+  void _openShops(BuildContext context, DbRow r) {
+    final app = AppScope.read(context);
+    Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => AppScope(state: app, child: _RouteCustomers(route: r))))
+        .then((_) => setState(() {}));
+  }
+
+  /// Returns the route id when saved, '' when closed, null when cancelled.
+  Future<String?> _routeForm(BuildContext context, {DbRow? existing}) async {
     final app = AppScope.read(context);
     final core = app.core;
     final e = existing;
@@ -117,7 +131,7 @@ class _RoutesTabState extends State<_RoutesTab> {
     // Any staff member can run a route (booker, salesman, manager).
     final salesmen = core.staff.all();
     final vehicles = core.vehicles.all();
-    final ok = await showDialog<bool>(
+    final ok = await showDialog<String>(
       context: context,
       builder: (c) => StatefulBuilder(
         builder: (c, set) => ZDialog(
@@ -131,7 +145,7 @@ class _RoutesTabState extends State<_RoutesTab> {
                 DropdownButtonFormField<String?>(
                   initialValue: salesman,
                   isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'Salesman'),
+                  decoration: const InputDecoration(labelText: 'Booker / salesman (optional)'),
                   items: [const DropdownMenuItem(value: null, child: Text('-')), for (final s in salesmen) DropdownMenuItem(value: s['id'] as String, child: Text(s['name'] as String))],
                   onChanged: (v) => set(() => salesman = v),
                 ),
@@ -139,7 +153,7 @@ class _RoutesTabState extends State<_RoutesTab> {
                 DropdownButtonFormField<String?>(
                   initialValue: vehicle,
                   isExpanded: true,
-                  decoration: const InputDecoration(labelText: 'Vehicle'),
+                  decoration: const InputDecoration(labelText: 'Vehicle (optional)'),
                   items: [const DropdownMenuItem(value: null, child: Text('-')), for (final v in vehicles) DropdownMenuItem(value: v['id'] as String, child: Text(v['number'] as String))],
                   onChanged: (v) => set(() => vehicle = v),
                 ),
@@ -165,11 +179,11 @@ class _RoutesTabState extends State<_RoutesTab> {
                         core.routes.updateRoute(app.actor!, e['id'] as String, {'active': 0});
                         return true;
                       }));
-                  if (r != null) Navigator.pop(c, true);
+                  if (r != null) Navigator.pop(c, '');
                 },
                 child: const Text('Close route'),
               ),
-            OutlinedButton(onPressed: () => Navigator.pop(c, false), child: Text(context.tr('cancel'))),
+            OutlinedButton(onPressed: () => Navigator.pop(c), child: Text(context.tr('cancel'))),
             FilledButton(
               key: const Key('route_save'),
               onPressed: () {
@@ -183,7 +197,7 @@ class _RoutesTabState extends State<_RoutesTab> {
                   return e['id'] as String;
                 }) ?? (e != null ? null : guarded(c, () => core.routes.createRoute(app.actor!, name: name.text, salesmanId: salesman, vehicleId: vehicle,
                     visitDays: (days.toList()..sort()).join(','), monthlyTarget: paisa(target), recoveryTarget: paisa(recTarget))));
-                if (r != null) Navigator.pop(c, true);
+                if (r != null) Navigator.pop(c, r);
               },
               child: Text(context.tr('save')),
             ),
@@ -191,7 +205,7 @@ class _RoutesTabState extends State<_RoutesTab> {
         ),
       ),
     );
-    return ok ?? false;
+    return ok;
   }
 }
 
@@ -205,6 +219,15 @@ class _RouteCustomers extends StatefulWidget {
 class _RouteCustomersState extends State<_RouteCustomers> {
   List<DbRow>? order;
 
+  // Every change is saved at once, so nothing is lost on leaving the page.
+  void _save(List<DbRow> list) {
+    final app = AppScope.read(context);
+    guarded(context, () {
+      app.core.routes.setVisitSequence(app.actor!, widget.route['id'] as String, [for (final c in list) c['id'] as String]);
+      return true;
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
@@ -212,45 +235,56 @@ class _RouteCustomersState extends State<_RouteCustomers> {
     final rid = widget.route['id'] as String;
     final list = order ??= [...core.routes.routeCustomers(rid)];
     return PageFrame(
-      title: '${widget.route['name']}: visit order',
-      actions: [
-        IconButton(
-          tooltip: 'Add customer',
-          icon: const Icon(Icons.person_add),
+      title: '${widget.route['name']}: shops in visit order',
+      body: Scaffold(
+        floatingActionButton: FloatingActionButton.extended(
+          key: const Key('route_add_shop'),
+          icon: const Icon(Icons.add_business),
+          label: const Text('Add shop'),
           onPressed: () async {
             final c = await pickRow(context, context.tr('customer'),
-                core.customers.listFor(app.actor!).where((c) => c['route_id'] != rid).toList(), (r) => r['name'] as String);
-            if (c != null) setState(() => list.add(c));
+                core.customers.listFor(app.actor!).where((c) => !list.any((x) => x['id'] == c['id'])).toList(),
+                (r) => '${r['name']}${r['route_id'] != null && r['route_id'] != rid ? ' (on another route)' : ''}');
+            if (c == null) return;
+            setState(() => list.add(c));
+            _save(list);
           },
         ),
-        IconButton(
-          tooltip: context.tr('save'),
-          icon: const Icon(Icons.save),
-          onPressed: () {
-            guarded(context, () {
-              core.routes.setVisitSequence(app.actor!, rid, [for (final c in list) c['id'] as String]);
-              return true;
-            }, success: 'Visit order saved');
-          },
-        ),
-      ],
-      body: list.isEmpty
-          ? const Center(child: Text('No customers on this route yet. Tap + to add.'))
-          : ReorderableListView(
-              onReorder: (a, b) => setState(() {
-                if (b > a) b--;
-                list.insert(b, list.removeAt(a));
-              }),
-              children: [
-                for (var i = 0; i < list.length; i++)
-                  ListTile(
-                    key: ValueKey(list[i]['id']),
-                    leading: CircleAvatar(child: Text('${i + 1}')),
-                    title: Text(list[i]['name'] as String),
-                    subtitle: Text('${list[i]['address'] ?? ''}'),
-                  ),
-              ],
-            ),
+        body: list.isEmpty
+            ? const Center(child: Text('No shops on this route yet. Tap Add shop.'))
+            : ReorderableListView(
+                padding: const EdgeInsets.only(bottom: 80),
+                header: const Padding(
+                  padding: EdgeInsets.fromLTRB(16, 8, 16, 4),
+                  child: Text('Hold and drag a shop to change its number.'),
+                ),
+                onReorder: (a, b) {
+                  setState(() {
+                    if (b > a) b--;
+                    list.insert(b, list.removeAt(a));
+                  });
+                  _save(list);
+                },
+                children: [
+                  for (var i = 0; i < list.length; i++)
+                    ListTile(
+                      key: ValueKey(list[i]['id']),
+                      leading: CircleAvatar(child: Text('${i + 1}')),
+                      title: Text(list[i]['name'] as String),
+                      subtitle: Text('${list[i]['address'] ?? ''}'),
+                      trailing: IconButton(
+                        key: Key('route_remove_$i'),
+                        tooltip: 'Remove from route',
+                        icon: const Icon(Icons.remove_circle_outline),
+                        onPressed: () {
+                          setState(() => list.removeAt(i));
+                          _save(list);
+                        },
+                      ),
+                    ),
+                ],
+              ),
+      ),
     );
   }
 }

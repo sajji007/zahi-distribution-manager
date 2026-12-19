@@ -542,6 +542,13 @@ class RouteService {
     actor.require(Perm.routesManage);
     ctx.guardWrite();
     db.tx(() {
+      // Shops taken off the list leave the route.
+      final keep = customerIdsInOrder.toSet();
+      for (final r in db.query('SELECT id FROM customers WHERE route_id = ?', [routeId])) {
+        if (!keep.contains(r['id'])) {
+          db.exec('UPDATE customers SET route_id = NULL, visit_seq = 0, rev = rev + 1 WHERE id = ?', [r['id']]);
+        }
+      }
       for (var i = 0; i < customerIdsInOrder.length; i++) {
         db.exec('UPDATE customers SET route_id = ?, visit_seq = ?, rev = rev + 1 WHERE id = ?',
             [routeId, i + 1, customerIdsInOrder[i]]);

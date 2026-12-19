@@ -190,6 +190,13 @@ Future<bool> showCustomerForm(BuildContext context, {DbRow? existing}) async {
                     onSelectionChanged: (v) => set(() => business = v.first),
                   ),
                 ],
+                if (routes.isEmpty && !app.isFieldDevice) ...[
+                  const SizedBox(height: 12),
+                  const Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: Text('Route: make a route first in the Route menu, then pick it here.'),
+                  ),
+                ],
                 if (routes.isNotEmpty) ...[
                   const SizedBox(height: 12),
                   Row(children: [
