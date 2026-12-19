@@ -1,5 +1,15 @@
 # Release notes
 
+## 1.4.0 (19 December 2026, businesses, routes, insights, WhatsApp bill picture, unverified on devices)
+- Each business keeps its own records in its own file; Add business in Settings; pick the business at login.
+- Route menu: add, edit and close routes, shop order within a route.
+- Users: edit and delete (users with work on record are blocked instead).
+- New sale: full-width cash box, Full cash and Bill + old balance buttons; delivery takes cash too.
+- Stock value total at cost and at sale price.
+- Insights dashboard and new reports: best and slow sellers, dead stock, stock by category, top customers, top payments, payment methods, outstanding by route.
+- WhatsApp sends the bill as a picture with previous balance, this bill, total due, cash and balance.
+- Colours: Royal Indigo by default; Hara Bazaar, Teal, Gold and Sky in Settings.
+
 ## 1.3.0 (19 December 2026, office finalize and two businesses, unverified on devices)
 Installs over 1.2.0 on the PC and keeps all data (the company file upgrades itself to schema 6).
 - Phone without a vehicle (manager) sees warehouse stock and sells from it.
