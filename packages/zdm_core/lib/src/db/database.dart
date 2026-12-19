@@ -16,6 +16,45 @@ class ZdmDatabase {
   int _depth = 0;
   int _sp = 0;
 
+  /// Counts writes since this connection opened. With [session] it tells an
+  /// owner phone whether the office data changed since its copy was made.
+  int writeSeq = 0;
+  final String session = Ids.newId();
+
+  /// Owner phone working on a copy of the office data: every committed
+  /// write is recorded here and [onJournal] gets each finished batch, to
+  /// send it to the office PC.
+  bool journaling = false;
+  final List<List<Object?>> _journal = [];
+  void Function(List<List<Object?>> statements)? onJournal;
+
+  /// Bookkeeping writes (sync counters, last seen) that change no business
+  /// data, so they do not count in [writeSeq].
+  T uncounted<T>(T Function() body) {
+    final before = writeSeq;
+    try {
+      return body();
+    } finally {
+      writeSeq = before;
+    }
+  }
+
+  void _w(String sql, [List<Object?> args = const []]) {
+    raw.execute(sql, args);
+    writeSeq++;
+    if (journaling) {
+      _journal.add([sql, ...args]);
+      if (_depth == 0) _flush();
+    }
+  }
+
+  void _flush() {
+    if (_journal.isEmpty) return;
+    final batch = List<List<Object?>>.of(_journal);
+    _journal.clear();
+    onJournal?.call(batch);
+  }
+
   ZdmDatabase._(this.raw, this.path);
 
   factory ZdmDatabase.open(String path) {
@@ -67,18 +106,23 @@ class ZdmDatabase {
     if (_depth == 0) {
       raw.execute('BEGIN IMMEDIATE');
       _depth++;
+      _journal.clear();
+      final T r;
       try {
-        final r = body();
+        r = body();
         raw.execute('COMMIT');
-        return r;
       } catch (e) {
         raw.execute('ROLLBACK');
+        _journal.clear();
         rethrow;
       } finally {
         _depth--;
       }
+      _flush();
+      return r;
     }
     final name = 'sp${_sp++}';
+    final mark = _journal.length;
     raw.execute('SAVEPOINT $name');
     _depth++;
     try {
@@ -86,6 +130,7 @@ class ZdmDatabase {
       raw.execute('RELEASE $name');
       return r;
     } catch (e) {
+      _journal.removeRange(mark, _journal.length);
       raw.execute('ROLLBACK TO $name');
       raw.execute('RELEASE $name');
       rethrow;
@@ -116,26 +161,26 @@ class ZdmDatabase {
     return (v as num).toInt();
   }
 
-  void exec(String sql, [List<Object?> args = const []]) => raw.execute(sql, args);
+  void exec(String sql, [List<Object?> args = const []]) => _w(sql, args);
 
   int get changes => raw.updatedRows;
 
   void insert(String table, Row values) {
     final cols = values.keys.toList();
     final ph = List.filled(cols.length, '?').join(',');
-    raw.execute('INSERT INTO $table (${cols.join(',')}) VALUES ($ph)', values.values.toList());
+    _w('INSERT INTO $table (${cols.join(',')}) VALUES ($ph)', values.values.toList());
   }
 
   void update(String table, Row values, String where, [List<Object?> args = const []]) {
     final set = values.keys.map((k) => '$k = ?').join(', ');
-    raw.execute('UPDATE $table SET $set WHERE $where', [...values.values, ...args]);
+    _w('UPDATE $table SET $set WHERE $where', [...values.values, ...args]);
   }
 
   /// Next number in a named sequence, e.g. INV-000001. Must run in a tx.
   String nextNo(String name, String prefix, {int width = 6}) {
     final cur = intOf('SELECT next FROM sequences WHERE name = ?', [name]);
     final n = cur == 0 ? 1 : cur;
-    raw.execute('INSERT INTO sequences(name, next) VALUES (?, ?) '
+    _w('INSERT INTO sequences(name, next) VALUES (?, ?) '
         'ON CONFLICT(name) DO UPDATE SET next = excluded.next', [name, n + 1]);
     return '$prefix${n.toString().padLeft(width, '0')}';
   }
@@ -143,7 +188,7 @@ class ZdmDatabase {
   String? setting(String key) => scalar<String>('SELECT value FROM settings WHERE key = ?', [key]);
 
   void setSetting(String key, String? value) {
-    raw.execute('INSERT INTO settings(key, value) VALUES (?, ?) '
+    _w('INSERT INTO settings(key, value) VALUES (?, ?) '
         'ON CONFLICT(key) DO UPDATE SET value = excluded.value', [key, value]);
   }
 

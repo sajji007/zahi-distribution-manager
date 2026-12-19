@@ -46,7 +46,12 @@ class ZdmApp extends StatelessWidget {
               // Phones get the compact look (small text, flat cards).
               Z.compact = mq.size.width < 600 || app.db.setting('ui_look') == 'compact';
               Widget body = Listener(onPointerDown: (_) => app.touch(), child: child!);
-              if (Z.compact) body = Theme(data: zCompactTheme(Theme.of(c), urdu: app.rtl), child: body);
+              // One plain font everywhere on the phone (buttons and titles too).
+              if (Z.compact) {
+                final plain = zahiTheme(Theme.of(c).brightness, urdu: app.rtl, font: 'NotoSans');
+                final cat = MaterialLocalizations.of(c).scriptCategory;
+                body = Theme(data: zCompactTheme(ThemeData.localize(plain, plain.typography.geometryThemeFor(cat)), urdu: app.rtl), child: body);
+              }
               return MediaQuery(
                 data: mq.copyWith(textScaler: TextScaler.linear(fitTextScale(mq, app.textScale))),
                 child: Directionality(

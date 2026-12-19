@@ -455,7 +455,20 @@ class DeviceSync {
     require(reply['to'] == deviceId && reply['from'] == db.setting('sync_office_id'), 'wrong_device', 'This data is for another device');
     final body = (await SyncCrypto.open(reply, db.setting('sync_key')!) as Map).cast<String, Object?>();
     db.setSetting('office_view_at', body['at'] as String);
+    db.setSetting('office_view_base', body['base'] as String?);
+    db.setSetting('office_view_edit', body['edit'] == true ? '1' : '0');
     return base64Decode(body['db'] as String);
+  }
+
+  /// Owner/admin phone: sends the writes made on its office copy to the
+  /// office PC. Returns status ok (saved there), stale (office changed
+  /// first, nothing saved) or failed, plus the office's new base.
+  Future<Map<String, Object?>> sendOfficeChanges(SyncClient client, String base, List<List<Object?>> statements) async {
+    require(paired, 'not_paired', 'Pair this device with the office first');
+    final env = await _seal({'base': base, 'statements': statements}, 'apply');
+    final reply = await client.post('/zdm/apply', env);
+    require(reply['to'] == deviceId && reply['from'] == db.setting('sync_office_id'), 'wrong_device', 'This data is for another device');
+    return (await SyncCrypto.open(reply, db.setting('sync_key')!) as Map).cast<String, Object?>();
   }
 
   /// Message for a Wi-Fi sync.

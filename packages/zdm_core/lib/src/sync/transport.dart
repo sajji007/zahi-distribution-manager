@@ -46,6 +46,7 @@ class SyncServer {
         '/zdm/pair' => await office.completePairing(body),
         '/zdm/sync' => await office.handle(body),
         '/zdm/mirror' => await office.mirror(body),
+        '/zdm/apply' => await office.applyOffice(body),
         '/zdm/ping' => {'ok': true, 'office': (await office.identity()).id},
         _ => throw ValidationError('not_found', 'Unknown address'),
       };

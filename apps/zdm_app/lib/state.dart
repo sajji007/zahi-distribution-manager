@@ -226,6 +226,9 @@ class AppState extends ChangeNotifier {
   /// True for the view-only copy of the office data (owner phone).
   bool viewOnly = false;
 
+  /// True for the office copy on the owner phone (view only or editable).
+  bool officeView = false;
+
   /// Set on the office copy: "logout" there just closes the copy.
   VoidCallback? onLogout;
 
@@ -252,19 +255,79 @@ class AppState extends ChangeNotifier {
 
   bool get hasOfficeView => dbPath != ':memory:' && File(officeViewPath).existsSync();
 
-  /// Opens the office copy as its own app state, view only, signed in as
-  /// this phone's owner/admin.
+  /// Owner/admin phone (1.4.8): work done on the office copy goes to the
+  /// office PC at once over Wi-Fi. [officeBase] marks the office data the
+  /// copy matches; the PC refuses a change made on an older copy.
+  String? officeBase;
+  final officeStatus = ValueNotifier<String?>(null);
+  bool officeBroken = false;
+  bool officeChanged = false;
+  Future<void> _officeChain = Future.value();
+
+  bool get officeCanEdit =>
+      isFieldDevice && can(Perm.setup) && db.setting('office_view_edit') == '1' && (db.setting('office_view_base') ?? '').isNotEmpty;
+
+  /// Opens the office copy as its own app state, signed in as this phone's
+  /// owner/admin. With [officeCanEdit] every change is sent to the office
+  /// PC as it is made; otherwise it is view only.
   Future<AppState> openOfficeView({String? path}) async {
     final src = path ?? officeViewPath;
     final dir = await Directory.systemTemp.createTemp('zdm_view');
     final copy = '${dir.path}${Platform.pathSeparator}office.zdb';
     await File(src).copy(copy);
     final c = ZdmCore.open(ZdmDatabase.open(copy), licensePublicKey: licensePublicKey);
-    c.ctx.writeBlockReason = () => 'View only: this is a copy of the office data. Make changes on the office PC.';
+    final edit = officeCanEdit;
     final s = AppState(c, dataDir: dir.path, dbPath: copy)
-      ..viewOnly = true
+      ..viewOnly = !edit
+      ..officeView = true
       ..actor = c.users.actorFor(actor!.userId);
+    if (!edit) {
+      c.ctx.writeBlockReason = () => 'View only: this is a copy of the office data. Make changes on the office PC.';
+      return s;
+    }
+    s.officeBase = db.setting('office_view_base');
+    c.db
+      ..journaling = true
+      ..onJournal = (batch) {
+        final send = officeSendable(batch);
+        if (send.isEmpty) return;
+        s._officeChain = s._officeChain.then((_) => _sendOffice(s, send));
+      };
     return s;
+  }
+
+  Future<void> _sendOffice(AppState view, List<List<Object?>> statements) async {
+    if (view.officeBroken) return;
+    view.officeChanged = true;
+    view.officeStatus.value = 'sending';
+    String? problem;
+    try {
+      final host = db.setting('sync_office_host') ?? '';
+      final port = int.tryParse(db.setting('sync_office_port') ?? '') ?? 47321;
+      final r = await device.sendOfficeChanges(SyncClient(host, port, timeout: const Duration(seconds: 20)), view.officeBase!, statements);
+      if (r['status'] == 'ok') {
+        view.officeBase = r['base'] as String;
+        view.officeStatus.value = 'saved';
+        return;
+      }
+      problem = r['status'] == 'stale'
+          ? 'Someone changed the office data on the PC just now, so this was not saved. Bring fresh office data and do it again.'
+          : '${r['message'] ?? 'The office PC did not save this.'} Bring fresh office data and do it again.';
+    } catch (_) {
+      problem = 'Could not reach the office PC (same Wi-Fi?). This may not be saved. Bring fresh office data and check.';
+    }
+    view.officeBroken = true;
+    view.core.ctx.writeBlockReason = () => problem!;
+    view.officeStatus.value = problem;
+  }
+
+  /// After the office copy closes: a copy that was changed is out of date,
+  /// so it is not used for changes again until fresh data comes.
+  void officeViewClosed(AppState view) {
+    if (view.officeChanged || view.officeBroken) {
+      db.setSetting('office_view_base', '');
+      unawaited(refreshOfficeView(force: true).catchError((_) => false));
+    }
   }
 
   /// Screens call this on any tap so the app locks itself only when idle.

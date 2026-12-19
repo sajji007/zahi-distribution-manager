@@ -141,7 +141,7 @@ class Z {
 }
 
 /// Theme for the whole app (light and dark).
-ThemeData zahiTheme(Brightness b, {required bool urdu}) {
+ThemeData zahiTheme(Brightness b, {required bool urdu, String? font}) {
   final dark = b == Brightness.dark;
   final ink = dark ? Z.dInk : Z.ink;
   final muted = dark ? Z.dMuted : Z.muted;
@@ -170,7 +170,7 @@ ThemeData zahiTheme(Brightness b, {required bool urdu}) {
     surfaceContainerHigh: dark ? const Color(0xFF1B3127) : const Color(0xFFF1F6F3),
     surfaceContainerHighest: dark ? const Color(0xFF203A2E) : const Color(0xFFEAF2ED),
   );
-  final family = urdu ? 'NotoNaskh' : 'Poppins';
+  final family = urdu ? 'NotoNaskh' : (font ?? 'Poppins');
   final fallback = urdu ? const ['Poppins', 'NotoSans', 'Noto Color Emoji', 'Segoe UI Emoji'] : const ['NotoSans', 'NotoNaskh', 'Noto Color Emoji', 'Segoe UI Emoji'];
   final radius16 = BorderRadius.circular(16);
   final base = ThemeData(useMaterial3: true, brightness: b, colorScheme: scheme, fontFamily: family, fontFamilyFallback: fallback);

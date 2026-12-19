@@ -132,7 +132,7 @@ class OfficeSync {
 
   Future<Map<String, Object?>> _seal(String deviceId, Object body, {String kind = 'lan'}) async {
     final d = db.one('SELECT key_b64 FROM devices WHERE id = ?', [deviceId])!;
-    final counter = db.nextNo('office_out:$deviceId', '');
+    final counter = db.uncounted(() => db.nextNo('office_out:$deviceId', ''));
     return SyncCrypto.seal(keyB64: d['key_b64'] as String, from: (await identity()).id, to: deviceId,
         counter: int.parse(counter), ts: core.ctx.now(), body: body, kind: kind);
   }
@@ -147,10 +147,10 @@ class OfficeSync {
     // Wi-Fi messages must be strictly newer. File packages can arrive out
     // of order; they are de-duplicated by package id and every event is
     // idempotent, so an old package cannot apply anything twice.
-    if (kind == 'lan') require(counter > last, 'replay', 'Old or repeated sync message was rejected');
+    if (kind == 'lan' || kind == 'apply') require(counter > last, 'replay', 'Old or repeated sync message was rejected');
     final body = await SyncCrypto.open(env, d['key_b64'] as String) as Map<String, Object?>;
-    db.exec('UPDATE devices SET last_counter = MAX(last_counter, ?), last_seen = ?, via = ? WHERE id = ?',
-        [counter, core.ctx.now(), via, devId]);
+    db.uncounted(() => db.exec('UPDATE devices SET last_counter = MAX(last_counter, ?), last_seen = ?, via = ? WHERE id = ?',
+        [counter, core.ctx.now(), via, devId]));
     return body;
   }
 
@@ -177,8 +177,52 @@ class OfficeSync {
     final dev = device(devId);
     final actor = core.users.actorFor(dev['user_id'] as String, deviceId: devId);
     require(actor.can(Perm.totalsView) && actor.can(Perm.reportsView), 'not_allowed', 'Only the owner or admin phone gets office data');
+    final base = officeBase;
     final bytes = mirrorBytes();
-    return _seal(devId, {'db': base64Encode(bytes), 'at': core.ctx.now()}, kind: 'mirror');
+    return _seal(devId, {'db': base64Encode(bytes), 'at': core.ctx.now(), 'base': base, 'edit': actor.can(Perm.setup)}, kind: 'mirror');
+  }
+
+  /// Marks the office data as it is now; changes with every write.
+  String get officeBase => '${db.session}:${db.writeSeq}';
+
+  /// Owner/admin phone working on its office copy: the writes it made are
+  /// run here, but only when the office data has not changed since the
+  /// phone's copy ([base]); otherwise the phone brings fresh data and the
+  /// person does it again. All or nothing.
+  Future<Map<String, Object?>> applyOffice(Map<String, Object?> env) async {
+    final body = await _open(env, kind: 'apply');
+    final devId = env['from'] as String;
+    final dev = device(devId);
+    final actor = core.users.actorFor(dev['user_id'] as String, deviceId: devId);
+    require(actor.can(Perm.setup) && actor.can(Perm.totalsView), 'not_allowed', 'Only the owner or admin phone can make office changes');
+    String status = 'ok';
+    String? message;
+    if (body['base'] != officeBase) {
+      status = 'stale';
+    } else {
+      final stmts = [for (final s in (body['statements'] as List)) (s as List).cast<Object?>()];
+      try {
+        core.ctx.guardWrite();
+        db.tx(() {
+          for (final st in stmts) {
+            final sql = st.first as String;
+            final args = st.sublist(1);
+            if (!officeStatementAllowed(sql, args)) {
+              if (sql.startsWith('INSERT INTO settings')) continue;
+              throw ValidationError('not_allowed', 'This change can only be made on the office PC');
+            }
+            db.exec(sql, args);
+          }
+        });
+      } on ZdmException catch (e) {
+        status = 'failed';
+        message = e.message;
+      } catch (e) {
+        status = 'failed';
+        message = 'The office PC could not save this change';
+      }
+    }
+    return _seal(devId, {'status': status, 'message': message, 'base': officeBase}, kind: 'apply');
   }
 
   /// The office database copied and cleaned of secrets.
@@ -546,3 +590,34 @@ class OfficeSync {
   }
 }
 
+
+
+/// Settings that belong to one computer (sync keys, cloud, license, look,
+/// backups); an owner phone's office copy never sends changes to these.
+bool officeOnlySetting(String key) {
+  final k = key.toLowerCase();
+  return k.startsWith('sync') || k.startsWith('pairing:') || k.startsWith('cloud') || k.contains('priv') ||
+      k.contains('token') || k.contains('secret') || k.contains('recovery') || k.contains('password') ||
+      k == 'office_sync_on' || k.startsWith('backup') || k.startsWith('license') || k.startsWith('office_') ||
+      k.startsWith('ui_') || k.startsWith('theme') || k.startsWith('lan_') || k.startsWith('last_') ||
+      k == 'text_scale' || k == 'lang' || k == 'auto_lock_minutes';
+}
+
+/// What an owner phone may change in the office data.
+bool officeStatementAllowed(String sql, List<Object?> args) {
+  final s = sql.trimLeft();
+  final upper = s.toUpperCase();
+  if (!(upper.startsWith('INSERT INTO ') || upper.startsWith('UPDATE ') || upper.startsWith('DELETE FROM '))) return false;
+  if (sql.contains(';')) return false;
+  final table = RegExp(r'^(?:INSERT INTO|UPDATE|DELETE FROM)\s+([A-Za-z_][A-Za-z0-9_]*)', caseSensitive: false).firstMatch(s)?.group(1)?.toLowerCase();
+  if (table == null || const {'devices', 'inbox', 'outbox', 'sqlite_master', 'sqlite_sequence'}.contains(table)) return false;
+  if (table == 'settings') return args.isNotEmpty && args.first is String && !officeOnlySetting(args.first as String);
+  return true;
+}
+
+/// The statements of [batch] that go to the office (device-only settings
+/// are left on the phone).
+List<List<Object?>> officeSendable(List<List<Object?>> batch) => [
+      for (final st in batch)
+        if (!((st.first as String).startsWith('INSERT INTO settings') && !officeStatementAllowed(st.first as String, st.sublist(1)))) st
+    ];

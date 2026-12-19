@@ -36,6 +36,7 @@ class _OfficeViewScreenState extends State<OfficeViewScreen> {
       view.onLogout = () => Navigator.of(c).maybePop();
       return AppScope(state: view, child: _OfficeFrame(at: app.db.setting('office_view_at') ?? ''));
     }));
+    app.officeViewClosed(view);
     view.dispose();
     view.db.close();
     try {
@@ -46,7 +47,7 @@ class _OfficeViewScreenState extends State<OfficeViewScreen> {
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
-    final at = (app.db.setting('office_view_at') ?? '').replaceFirst('T', ' ');
+    final at = app.db.setting('office_view_at') ?? '';
     return PageFrame(
       title: 'Office',
       body: ListView(padding: EdgeInsets.all(Z.compact ? 12 : 20), children: [
@@ -56,7 +57,8 @@ class _OfficeViewScreenState extends State<OfficeViewScreen> {
             const SizedBox(height: 4),
             Text(
                 app.hasOfficeView
-                    ? 'Office data from ${at.length > 16 ? at.substring(0, 16) : at}. Reports, stock, products, customers, activity and more. View only: make changes on the office PC.'
+                    ? 'Office data from ${localTime(at)}. Reports, stock, products, customers, activity and more. '
+                        '${app.officeCanEdit ? 'Changes you make here go to the office PC at once (same Wi-Fi).' : app.can(Perm.setup) ? 'Bring office data to make changes.' : 'View only: make changes on the office PC.'}'
                     : 'Connect to the office Wi-Fi and tap "Bring office data". After that it updates by itself on every sync.',
                 style: TextStyle(color: Z.sub(context), fontSize: 12.5)),
             const SizedBox(height: 12),
@@ -85,6 +87,7 @@ class _OfficeFrame extends StatelessWidget {
   const _OfficeFrame({required this.at});
   @override
   Widget build(BuildContext context) {
+    final app = AppScope.of(context);
     return Scaffold(
       body: Column(children: [
         SafeArea(
@@ -100,10 +103,24 @@ class _OfficeFrame extends StatelessWidget {
                 icon: const Icon(Icons.close_rounded, color: Colors.white),
                 onPressed: () => Navigator.of(context).maybePop(),
               ),
-              const Expanded(
-                child: Text('Office data (view only)', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13)),
+              Expanded(
+                child: ValueListenableBuilder<String?>(
+                  valueListenable: app.officeStatus,
+                  builder: (c, st, _) => Text(
+                    app.viewOnly
+                        ? 'Office data (view only)'
+                        : st == null
+                            ? 'Office: changes go to the PC'
+                            : st == 'sending'
+                                ? 'Saving on the office PC...'
+                                : st == 'saved'
+                                    ? 'Saved on the office PC'
+                                    : 'Not saved: tap X and bring fresh data',
+                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13),
+                  ),
+                ),
               ),
-              if (at.isNotEmpty) Text(at.length > 16 ? at.substring(11, 16) : at, style: const TextStyle(color: Colors.white70, fontSize: 12)),
+              if (at.isNotEmpty) Text(localTime(at).length > 11 ? localTime(at).substring(11) : localTime(at), style: const TextStyle(color: Colors.white70, fontSize: 12)),
             ]),
           ),
         ),
@@ -111,4 +128,13 @@ class _OfficeFrame extends StatelessWidget {
       ]),
     );
   }
+}
+
+/// Office times come in UTC; shows them in this phone's own time.
+String localTime(String iso) {
+  final t = DateTime.tryParse(iso);
+  if (t == null) return iso.replaceFirst('T', ' ');
+  final l = t.toLocal();
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${l.year}-${two(l.month)}-${two(l.day)} ${two(l.hour)}:${two(l.minute)}';
 }

@@ -110,6 +110,34 @@ void main() {
     expect(m.intOf('SELECT COUNT(*) FROM users WHERE password_hash IS NOT NULL OR pin_hash IS NOT NULL'), 0);
     expect(m.setting('business_name'), office.db.setting('business_name'));
     m.close();
+    // Working on the copy: changes go to the office PC as they are made.
+    final base = g.core.db.setting('office_view_base')!;
+    expect(g.core.db.setting('office_view_edit'), '1');
+    final mc = ZdmCore.open(ZdmDatabase.open(tmp.path), clock: w.clock);
+    final batches = <List<List<Object?>>>[];
+    mc.db
+      ..journaling = true
+      ..onJournal = batches.add;
+    final ma = mc.users.actorFor(admin);
+    mc.customers.update(ma, cust, CustomerInput(name: 'Renamed On Phone', salesmanId: staff));
+    mc.db.setSetting('sync_office_host', '1.2.3.4'); // device-only setting: never sent
+    // A sync with nothing new (phones do this every 30 seconds) changes nothing.
+    await g.sync.handleReply(await client.post('/zdm/sync', await g.sync.buildMessage()));
+    final send = [for (final b in batches) ...officeSendable(b)];
+    expect(send.where((st) => (st.first as String).contains('settings')), isEmpty);
+    batches.clear();
+    final r = await g.sync.sendOfficeChanges(client, base, send);
+    expect(r['status'], 'ok');
+    expect(office.customers.get(cust)['name'], 'Renamed On Phone');
+    // The office changed after that: an old copy is refused, nothing saved.
+    office.customers.update(w.owner, cust, CustomerInput(name: 'Office Name', salesmanId: staff));
+    mc.customers.update(ma, cust, CustomerInput(name: 'Late Phone Name', salesmanId: staff));
+    final r2 = await g.sync.sendOfficeChanges(client, r['base'] as String, [for (final b in batches) ...b]);
+    expect(r2['status'], 'stale');
+    expect(office.customers.get(cust)['name'], 'Office Name');
+    expect(officeStatementAllowed('UPDATE devices SET key_b64 = ?', const ['x']), isFalse);
+    expect(officeStatementAllowed('INSERT INTO settings(key, value) VALUES (?, ?)', const ['sync_key', 'x']), isFalse);
+    mc.db.close();
   });
 
   test('a manager phone with no vehicle sees warehouse stock and sells from the warehouse', () async {

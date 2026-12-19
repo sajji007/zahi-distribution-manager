@@ -87,10 +87,13 @@ class _Tile extends StatelessWidget {
             borderRadius: BorderRadius.circular(Z.compact ? 10 : 16),
             color: Z.card(context),
             border: Border.all(color: Z.lineOf(context)),
-            gradient: LinearGradient(
-              colors: [colors.last.withValues(alpha: .10), Z.card(context)],
-              stops: const [0, .55],
-            ),
+            // Phone: plain white tile, colour only on the icon.
+            gradient: Z.compact
+                ? null
+                : LinearGradient(
+                    colors: [colors.last.withValues(alpha: .10), Z.card(context)],
+                    stops: const [0, .55],
+                  ),
           ),
           child: Row(children: [
             Container(

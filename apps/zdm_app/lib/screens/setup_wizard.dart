@@ -136,7 +136,7 @@ class _SetupWizardState extends State<SetupWizard> {
                 Chip3D(icon: Icons.phone_android_rounded, colors: Z.chip(1), size: 40),
                 const SizedBox(width: 12),
                 const Expanded(
-                  child: Text('This is a salesman or driver phone: connect it to the office',
+                  child: Text('Connect this phone to the office (owner, manager or staff phone)',
                       style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5)),
                 ),
                 Icon(Icons.chevron_right_rounded, color: Z.sub(context)),

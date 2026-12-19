@@ -86,7 +86,10 @@ class _ShellState extends State<Shell> {
 
   List<_Dest> _dests(AppState app) {
     // Pages the owner switched off in Settings > Features are hidden.
-    final pages = _pages(app).where((p) => app.core.setup.featureOn(p.key)).toList();
+    // On the owner phone's office copy, backup, license, phones and cloud
+    // stay on the office PC.
+    const pcOnly = {'backup', 'license', 'sync', 'zdm_cloud'};
+    final pages = _pages(app).where((p) => app.core.setup.featureOn(p.key) && !(app.officeView && pcOnly.contains(p.key))).toList();
     if (app.isFieldDevice) return pages;
     final out = <_Dest>[];
     for (final (key, icon, keys) in _groups) {
