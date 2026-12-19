@@ -196,13 +196,16 @@ class RowsTable extends StatelessWidget {
   final Set<String> money;
   final Map<String, String> headers;
   final void Function(DbRow)? onTap;
-  const RowsTable({super.key, required this.rows, required this.columns, this.money = const {}, this.headers = const {}, this.onTap});
+  /// Adds a Total line that adds up the money columns.
+  final bool total;
+  const RowsTable({super.key, required this.rows, required this.columns, this.money = const {}, this.headers = const {}, this.onTap, this.total = false});
 
   @override
   Widget build(BuildContext context) {
     if (rows.isEmpty) return Padding(padding: const EdgeInsets.all(12), child: EmptyState(context.tr('no_data'), icon: Icons.inbox_outlined));
     String cell(DbRow r, String c) => money.contains(c) ? rs(r[c]) : '${r[c] ?? ''}';
     String head(String c) => headers[c] ?? context.tr(c);
+    final sums = {for (final c in columns) if (total && money.contains(c)) c: rows.fold<int>(0, (a, r) => a + ((r[c] as num?)?.toInt() ?? 0))};
     // Phones get one card per row, which is easier to read than a wide table.
     if (MediaQuery.sizeOf(context).width < 600 && columns.length > 1) {
       return Column(children: [
@@ -226,13 +229,26 @@ class RowsTable extends StatelessWidget {
               ]),
             ]),
           ),
+        if (sums.isNotEmpty)
+          ZCard(
+            key: const Key('rows_total'),
+            margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+            color: Z.softOf(context),
+            child: Wrap(spacing: 14, runSpacing: 2, children: [
+              const Text('Total', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+              for (final e in sums.entries) Text('${head(e.key)}: ${rs(e.value)}', style: const TextStyle(fontWeight: FontWeight.w800)),
+            ]),
+          ),
       ]);
     }
     return ZCard(
       padding: const EdgeInsets.symmetric(vertical: 4),
       margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      child: SingleChildScrollView(
+      child: LayoutBuilder(builder: (context, box) => SingleChildScrollView(
         scrollDirection: Axis.horizontal,
+        child: ConstrainedBox(
+        constraints: BoxConstraints(minWidth: box.maxWidth),
         child: DataTable(
           showCheckboxColumn: false,
           columns: [for (final c in columns) DataColumn(label: Text(head(c)), numeric: money.contains(c))],
@@ -246,9 +262,20 @@ class RowsTable extends StatelessWidget {
                         style: money.contains(c) ? const TextStyle(fontWeight: FontWeight.w700) : null)),
                 ],
               ),
+            if (sums.isNotEmpty)
+              DataRow(
+                key: const ValueKey('rows_total'),
+                color: WidgetStatePropertyAll(Z.softOf(context)),
+                cells: [
+                  for (final (i, c) in columns.indexed)
+                    DataCell(Text(sums.containsKey(c) ? rs(sums[c]) : (i == 0 ? 'Total' : ''),
+                        style: const TextStyle(fontWeight: FontWeight.w800))),
+                ],
+              ),
           ],
         ),
       ),
+      )),
     );
   }
 }

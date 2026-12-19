@@ -338,7 +338,7 @@ class _SaleScreenState extends State<SaleScreen> {
     final title = widget.orderMode ? context.tr('book_order') : context.tr('new_sale');
     final width = MediaQuery.sizeOf(context).width;
     // Windows: products on the left like a shop, the cart on the right.
-    final split = width >= 1150 && !app.isFieldDevice;
+    final split = width >= 900 && !app.isFieldDevice;
 
     final cart = <Widget>[
       _customerCard(app, bal),
@@ -375,21 +375,70 @@ class _SaleScreenState extends State<SaleScreen> {
 
     final Widget body;
     if (split) {
+      // PC, top to bottom: customer, product box, cart; payment and totals on the right.
+      final right = <Widget>[
+        if (!widget.orderMode) ...[_sourcePicker(app), const SizedBox(height: 6)],
+        if (!widget.orderMode) ...[
+          SectionTitle(context.tr('paid')),
+          _payment(app, d),
+          for (final t in containerTypes) ...[
+            const SizedBox(height: 12),
+            IntField(controller: empties[t['id']]!, label: '${context.tr('empties_back')}: ${t['name']}'),
+          ],
+        ],
+        const SizedBox(height: 12),
+        TextField(controller: notes, decoration: InputDecoration(labelText: context.tr('notes'), prefixIcon: const Icon(Icons.sticky_note_2_outlined))),
+        if (!widget.orderMode) ...[const SizedBox(height: 10), ProofSection(proof: proof)],
+        const SizedBox(height: 14),
+        if (d != null) _totals(context, d, bal),
+      ];
       body = Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Expanded(child: _catalog(app)),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 0, 12, 16),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              _customerCard(app, bal),
+              const SizedBox(height: 10),
+              _productSearch(app),
+              const SizedBox(height: 10),
+              Expanded(
+                flex: 3,
+                child: ZCard(
+                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    Row(children: [
+                      Text('${context.tr('cart')} (${lines.length})', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                      const Spacer(),
+                      TextButton.icon(key: const Key('add_line'), onPressed: addLine, icon: const Icon(Icons.list_alt_rounded, size: 18),
+                          label: const Text('All products')),
+                      const SizedBox(width: 6),
+                      ZPill(_tiles ? 'Hide pictures' : 'Product pictures',
+                          key: const Key('sale_tiles'),
+                          leading: const Icon(Icons.grid_view_rounded, size: 16),
+                          onTap: () => setState(() => _tiles = !_tiles)),
+                    ]),
+                    Expanded(
+                      child: lines.isEmpty
+                          ? Center(child: Text('Type a product name or item code above and press Enter', style: TextStyle(color: Z.sub(context))))
+                          : ListView(children: [for (var i = 0; i < lines.length; i++) _lineTile(app, i, d)]),
+                    ),
+                  ]),
+                ),
+              ),
+              if (_tiles) ...[const SizedBox(height: 10), Expanded(flex: 2, child: _catalog(app, withSearch: false))],
+            ]),
+          ),
+        ),
         Container(
-          width: 430,
+          width: 420,
           margin: const EdgeInsets.fromLTRB(0, 0, 16, 16),
-          decoration: BoxDecoration(color: Z.card(context), borderRadius: BorderRadius.circular(26), boxShadow: Z.shadow(context)),
+          decoration: BoxDecoration(color: Z.card(context), borderRadius: BorderRadius.circular(18), boxShadow: Z.shadow(context)),
           clipBehavior: Clip.antiAlias,
           child: Column(children: [
             Expanded(
-              child: Container(
-                color: Z.bgOf(context).withValues(alpha: .55),
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: cart),
-                ),
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: right),
               ),
             ),
             Padding(padding: const EdgeInsets.all(14), child: saveBar),
@@ -458,7 +507,7 @@ class _SaleScreenState extends State<SaleScreen> {
                 key: const Key('sale_customer_search'),
                 controller: ctl,
                 focusNode: focus,
-                autofocus: MediaQuery.sizeOf(context).width >= 1150 && !app.isFieldDevice,
+                autofocus: MediaQuery.sizeOf(context).width >= 900 && !app.isFieldDevice,
                 onSubmitted: (_) => onDone(),
                 decoration: const InputDecoration(
                   prefixIcon: Icon(Icons.person_search_rounded),
@@ -605,13 +654,78 @@ class _SaleScreenState extends State<SaleScreen> {
     );
   }
 
-  Widget _catalog(AppState app) {
+  bool _tiles = false;
+
+  /// Product box: type a name or item code, pick from the list (Enter takes
+  /// the first), then the quantity box opens.
+  Widget _productSearch(AppState app) => ZCard(
+        padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
+        child: RawAutocomplete<DbRow>(
+          textEditingController: _search,
+          focusNode: _prodFocus,
+          displayStringForOption: (r) => '',
+          optionsBuilder: (v) {
+            final q = v.text.trim();
+            if (q.isEmpty) return const Iterable<DbRow>.empty();
+            return app.core.products.search(q, limit: 10);
+          },
+          onSelected: (p) {
+            setState(() => _q = _search.text = '');
+            _askQty(app, p);
+          },
+          fieldViewBuilder: (context, ctl, focus, onDone) => TextField(
+            key: const Key('sale_search'),
+            controller: ctl,
+            focusNode: focus,
+            decoration: const InputDecoration(
+              prefixIcon: Icon(Icons.search_rounded),
+              hintText: 'Product name, item code or barcode, then Enter',
+              border: InputBorder.none,
+            ),
+            onChanged: (v) => setState(() => _q = v),
+            onSubmitted: (v) {
+              final code = v.trim();
+              if (code.isEmpty) return;
+              final hit = productScan(app.core)(code) ??
+                  app.core.products.search(code, limit: 50).where((p) => '${p['sku']}'.toLowerCase() == code.toLowerCase()).firstOrNull;
+              if (hit != null) {
+                setState(() => _q = _search.text = '');
+                _askQty(app, hit);
+              } else {
+                onDone();
+              }
+            },
+          ),
+          optionsViewBuilder: (context, onSelect, options) => Align(
+            alignment: Alignment.topLeft,
+            child: Material(
+              elevation: 6,
+              borderRadius: BorderRadius.circular(14),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 340, maxWidth: 560),
+                child: ListView(padding: EdgeInsets.zero, shrinkWrap: true, children: [
+                  for (final p in options)
+                    ListTile(
+                      dense: true,
+                      title: Text(p['name'] as String, style: const TextStyle(fontWeight: FontWeight.w700)),
+                      subtitle: Text('${p['sku']} • ${context.tr('stock')}: ${app.core.products.describeQty(p['id'] as String, availableBase(app, p['id'] as String))}'),
+                      trailing: Text(rs(p['retail_price']), style: const TextStyle(fontWeight: FontWeight.w800)),
+                      onTap: () => onSelect(p),
+                    ),
+                ]),
+              ),
+            ),
+          ),
+        ),
+      );
+
+  Widget _catalog(AppState app, {bool withSearch = true}) {
     _photos ??= ProductPhotos(app.core);
     final all = _q.isEmpty ? app.core.products.all(activeOnly: true) : app.core.products.search(_q, limit: 300);
     final cats = {for (final p in app.core.products.all(activeOnly: true)) if ((p['category'] as String? ?? '').isNotEmpty) p['category'] as String}.toList()..sort();
     final rows = _cat == null ? all : all.where((p) => p['category'] == _cat).toList();
     return Column(children: [
-      Padding(
+      if (withSearch) Padding(
         padding: const EdgeInsets.fromLTRB(20, 0, 16, 8),
         child: TextField(
           key: const Key('sale_search'),

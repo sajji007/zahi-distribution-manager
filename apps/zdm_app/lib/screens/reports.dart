@@ -118,7 +118,17 @@ class _ReportsScreenState extends State<ReportsScreen> {
         a.require(Perm.reportsView);
         return app.core.customers.aging();
       case 'stock':
-        return r.stockReport(a);
+        // Item, quantity and its value at cost and at sale price, with totals at the bottom.
+        final prices = app.can(Perm.pricesView);
+        return [
+          for (final x in r.stockReport(a))
+            {
+              'product': x['name'], 'sku': x['sku'], 'category': x['category'] ?? '-',
+              'qty': app.core.products.describeQty(x['id'] as String, x['qty'] as int? ?? 0),
+              if (prices) 'cost_value': StockService.valueOf([x]).cost,
+              if (prices) 'sale_value': StockService.valueOf([x]).sale,
+            },
+        ];
       case 'top_items':
         return r.itemRanking(a, from: from, to: to, limit: 100);
       case 'slow_items':
@@ -255,12 +265,12 @@ class _ReportsScreenState extends State<ReportsScreen> {
         const SizedBox(height: 12),
         _kpis(app),
         const SizedBox(height: 12),
-        if (wide)
-          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            SizedBox(width: 440, child: _cards(context, allowed)),
-            const SizedBox(width: 12),
-            Expanded(child: _open(context, report, rows, cols, money, error)),
-          ])
+        // Reports as cards on top, the chosen report below at full width so no column is cut.
+        if (wide) ...[
+          _cards(context, allowed),
+          const SizedBox(height: 12),
+          _open(context, report, rows, cols, money, error),
+        ]
         else ...[
           ZCard(
             padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
@@ -324,7 +334,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
           Wrap(spacing: 8, runSpacing: 8, children: [
             for (final r in allowed)
               SizedBox(
-                width: 200,
+                width: 210,
                 child: Material(
                   color: r == report ? Z.softOf(context) : Colors.transparent,
                   shape: RoundedRectangleBorder(
@@ -378,6 +388,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
               columns: cols,
               money: money,
               headers: {for (final c in cols) c: _head(c)},
+              // Balance sheet and trial balance already end with their own totals; balances by date don't add up.
+              total: !const {'tb', 'bs', 'pl', 'cf'}.contains(rep.key) && !cols.contains('balance') || rep.key == 'receivables',
             ),
         ]),
       );
