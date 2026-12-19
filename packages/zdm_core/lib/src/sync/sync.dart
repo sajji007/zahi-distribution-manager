@@ -1,4 +1,7 @@
 import 'dart:convert';
+import 'dart:io';
+
+import 'package:sqlite3/sqlite3.dart' show sqlite3;
 
 import '../core.dart';
 import '../db/database.dart';
@@ -163,6 +166,42 @@ class OfficeSync {
       if (r != null) results.add({'id': id, 'status': r['status'], 'message': r['result']});
     }
     return _seal(devId, {'results': results, 'snapshot': snapshotFor(devId)});
+  }
+
+  /// A full copy of the office data for an owner/admin phone, so it can
+  /// show every office screen (view only). Passwords, PINs, sync keys and
+  /// cloud tokens are removed from the copy before it leaves the PC.
+  Future<Map<String, Object?>> mirror(Map<String, Object?> env) async {
+    await _open(env, kind: 'mirror');
+    final devId = env['from'] as String;
+    final dev = device(devId);
+    final actor = core.users.actorFor(dev['user_id'] as String, deviceId: devId);
+    require(actor.can(Perm.totalsView) && actor.can(Perm.reportsView), 'not_allowed', 'Only the owner or admin phone gets office data');
+    final bytes = mirrorBytes();
+    return _seal(devId, {'db': base64Encode(bytes), 'at': core.ctx.now()}, kind: 'mirror');
+  }
+
+  /// The office database copied and cleaned of secrets.
+  List<int> mirrorBytes() {
+    final dir = Directory.systemTemp.createTempSync('zdm_mirror');
+    final path = '${dir.path}${Platform.pathSeparator}office.zdb';
+    try {
+      db.raw.execute('VACUUM INTO ?', [path]);
+      final copy = sqlite3.open(path);
+      try {
+        copy.execute("DELETE FROM settings WHERE key LIKE 'sync%' OR key LIKE 'pairing:%' OR key LIKE 'cloud%' "
+            "OR key LIKE '%priv%' OR key LIKE '%token%' OR key LIKE '%secret%' OR key LIKE '%recovery%' OR key LIKE '%password%' "
+            "OR key = 'office_sync_on' OR key LIKE 'backup_copy%'");
+        copy.execute("UPDATE users SET password_hash = NULL, pin_hash = NULL");
+        copy.execute('UPDATE devices SET key_b64 = NULL');
+        copy.execute('VACUUM');
+      } finally {
+        copy.dispose();
+      }
+      return File(path).readAsBytesSync();
+    } finally {
+      dir.deleteSync(recursive: true);
+    }
   }
 
   /// File package from a device (USB / shared folder / WhatsApp file).

@@ -45,6 +45,7 @@ class SyncServer {
       final Object out = switch (req.uri.path) {
         '/zdm/pair' => await office.completePairing(body),
         '/zdm/sync' => await office.handle(body),
+        '/zdm/mirror' => await office.mirror(body),
         '/zdm/ping' => {'ok': true, 'office': (await office.identity()).id},
         _ => throw ValidationError('not_found', 'Unknown address'),
       };

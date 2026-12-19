@@ -50,7 +50,7 @@ class _FieldTodayScreenState extends State<FieldTodayScreen> {
           StatCard(icon: Icons.cloud_upload, label: 'Not synced yet', value: '${s['pending']}'),
         ]),
         const SizedBox(height: 16),
-        Text('Stock in my vehicle', style: Theme.of(context).textTheme.titleMedium),
+        Text(d.vehicleId == null ? 'Stock' : 'Stock in my vehicle', style: Theme.of(context).textTheme.titleMedium),
         if (stock.isEmpty) Padding(padding: const EdgeInsets.all(8), child: Text(context.tr('no_data'))),
         for (final p in stock)
           ListTile(

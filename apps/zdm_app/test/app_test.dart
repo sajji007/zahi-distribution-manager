@@ -776,4 +776,23 @@ void main() {
     expect(find.byKey(const Key('open_insights')), findsNothing);
     expect(find.byKey(const Key('open_reports')), findsOneWidget);
   });
+
+  testWidgets('owner phone: office data copy opens every office screen, view only', (tester) async {
+    await big(tester);
+    final s = await newState(tester, setUp: true);
+    final owner = s.login('owner', 'secret123');
+    s.core.customers.create(owner, CustomerInput(name: 'Copy Shop'));
+    final bytes = s.office.mirrorBytes();
+    final f = File('${Directory.systemTemp.createTempSync('ov').path}/o.zdb')..writeAsBytesSync(bytes);
+    final view = (await tester.runAsync(() => s.openOfficeView(path: f.path)))!;
+    addTearDown(view.dispose);
+    expect(view.viewOnly, isTrue);
+    expect(view.isFieldDevice, isFalse);
+    expect(view.core.customers.listFor(view.actor!).map((c) => c['name']), contains('Copy Shop'));
+    expect(() => view.core.customers.create(view.actor!, CustomerInput(name: 'New')), throwsA(isA<ReadOnlyMode>()));
+    await tester.pumpWidget(host(view, const Shell()));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('nav_hub_reports')), findsOneWidget);
+    expect(find.byKey(const Key('nav_hub_customers')), findsOneWidget);
+  });
 }

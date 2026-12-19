@@ -6,6 +6,7 @@ import 'state.dart';
 /// the core in English and are shown as they are.
 class S {
   static const _ur = <String, String>{
+    'office': 'آفس',
     'hub_customers': 'کسٹمرز',
     'hub_goods': 'مال اور اسٹاک',
     'hub_delivery': 'آرڈر اور ڈیلیوری',
@@ -361,6 +362,7 @@ class S {
   static String _en(String key) => _enMap[key] ?? key.replaceAll('_', ' ').replaceFirstMapped(RegExp('^.'), (m) => m[0]!.toUpperCase());
 
   static const _enMap = <String, String>{
+    'office': 'Office',
     'hub_customers': 'Customers',
     'hub_goods': 'Goods and stock',
     'hub_delivery': 'Orders and delivery',

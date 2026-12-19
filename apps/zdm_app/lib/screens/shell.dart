@@ -15,6 +15,7 @@ import 'field.dart';
 import 'activity.dart';
 import 'field_team.dart';
 import 'hub.dart';
+import 'office_view.dart';
 import 'recovery_list.dart';
 import 'supplier_dues.dart';
 import 'insights.dart';
@@ -119,15 +120,20 @@ class _ShellState extends State<Shell> {
   List<_Dest> _pages(AppState app) {
     bool can(String p) => app.can(p);
     if (app.isFieldDevice) {
+      // Owner/admin phone: the office screens (view only) come first, and
+      // the van/driver pages show only when the phone has a vehicle.
+      final boss = can(Perm.totalsView);
+      final van = app.device.vehicleId != null;
       return [
+        if (boss) const _Dest('office', Icons.business_center_rounded, OfficeViewScreen.new),
         const _Dest('dashboard', Icons.today, FieldTodayScreen.new),
-        if (can(Perm.visitsCreate)) const _Dest('my_route', Icons.route, RouteVisitsScreen.new),
-        if (can(Perm.deliveryRun)) const _Dest('my_deliveries', Icons.local_shipping, MyDeliveriesScreen.new),
+        if (can(Perm.visitsCreate) && (!boss || van)) const _Dest('my_route', Icons.route, RouteVisitsScreen.new),
+        if (can(Perm.deliveryRun) && (!boss || van)) const _Dest('my_deliveries', Icons.local_shipping, MyDeliveriesScreen.new),
         if (can(Perm.salesCreate)) const _Dest('new_sale', Icons.point_of_sale, SaleScreen.new),
         if (can(Perm.recoveryCreate)) const _Dest('customers', Icons.people, CustomersScreen.new),
         if (can(Perm.ordersCreate)) const _Dest('book_order', Icons.assignment, _bookOrder),
         if (can(Perm.expensesCreate)) const _Dest('expenses', Icons.receipt_long, FieldExpenseScreen.new),
-        if (can(Perm.closingSubmit)) const _Dest('closing', Icons.fact_check, FieldClosingScreen.new),
+        if (can(Perm.closingSubmit) && (!boss || van)) const _Dest('closing', Icons.fact_check, FieldClosingScreen.new),
         const _Dest('sync', Icons.sync, SyncScreen.new),
         const _Dest('settings', Icons.settings, SettingsScreen.new),
       ];
@@ -187,7 +193,7 @@ class _ShellState extends State<Shell> {
     final page = KeyedSubtree(key: ValueKey(dests[index].key), child: dests[index].page());
     final nav = ShellNav(go: (k) => _go(dests, k), has: (k) => _indexFor(dests, k) >= 0, child: page);
     if (wide) {
-      final body = Column(children: [_LicenseBanner(state: app.license), Expanded(child: nav)]);
+      final body = Column(children: [if (!app.viewOnly) _LicenseBanner(state: app.license), Expanded(child: nav)]);
       return CallbackShortcuts(
         bindings: {
           for (var i = 0; i < dests.length; i++)
@@ -216,7 +222,9 @@ class _ShellState extends State<Shell> {
     // in the middle, and everything else on the More page.
     bool has(String k) => dests.any((d) => d.key == k);
     final mainKeys = app.isFieldDevice
-        ? ['dashboard', has('my_route') ? 'my_route' : 'customers', has('my_deliveries') ? 'my_deliveries' : 'book_order']
+        ? has('office')
+            ? ['office', 'dashboard', 'customers']
+            : ['dashboard', has('my_route') ? 'my_route' : 'customers', has('my_deliveries') ? 'my_deliveries' : 'book_order']
         : ['dashboard', has('hub_goods') ? 'hub_goods' : 'products', has('hub_customers') ? 'hub_customers' : 'customers'];
     final tabs = [for (final k in mainKeys) if (dests.any((d) => d.key == k)) dests.firstWhere((d) => d.key == k)];
     final sale = dests.where((d) => d.key == 'new_sale').firstOrNull;
@@ -245,7 +253,7 @@ class _ShellState extends State<Shell> {
       child: Scaffold(
         key: _scaffold,
         body: Column(children: [
-          _LicenseBanner(state: app.license),
+          if (!app.viewOnly) _LicenseBanner(state: app.license),
           Expanded(child: AnimatedSwitcher(duration: const Duration(milliseconds: 220), child: KeyedSubtree(key: ValueKey(_more ? '_more' : current), child: body))),
         ]),
         bottomNavigationBar: _BottomBar(

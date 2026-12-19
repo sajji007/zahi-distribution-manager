@@ -10,6 +10,7 @@ import '../security/permissions.dart';
 import '../util/common.dart';
 import 'sync.dart';
 import 'sync_crypto.dart';
+import 'transport.dart' show SyncClient;
 
 /// Field device (salesman / driver phone) side of sync.
 ///
@@ -438,6 +439,18 @@ class DeviceSync {
     final counter = int.parse(db.nextNo('device_out', ''));
     return SyncCrypto.seal(keyB64: db.setting('sync_key')!, from: deviceId!, to: db.setting('sync_office_id')!,
         counter: counter, ts: core.ctx.now(), body: body, kind: kind);
+  }
+
+  /// Owner/admin phone: fetches a view-only copy of the office data over
+  /// Wi-Fi. Returns the database bytes (the caller saves them).
+  Future<List<int>> fetchMirror(SyncClient client) async {
+    require(paired, 'not_paired', 'Pair this device with the office first');
+    final env = await _seal({'want': 'mirror'}, 'mirror');
+    final reply = await client.post('/zdm/mirror', env);
+    require(reply['to'] == deviceId && reply['from'] == db.setting('sync_office_id'), 'wrong_device', 'This data is for another device');
+    final body = (await SyncCrypto.open(reply, db.setting('sync_key')!) as Map).cast<String, Object?>();
+    db.setSetting('office_view_at', body['at'] as String);
+    return base64Decode(body['db'] as String);
   }
 
   /// Message for a Wi-Fi sync.

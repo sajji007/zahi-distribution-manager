@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:test/test.dart';
@@ -93,6 +94,16 @@ void main() {
     expect(office.setup.featureOn('insights'), isFalse);
     expect(g.core.setup.featureOn('insights'), isFalse);
     expect(g.core.setup.featureOn('reports'), isTrue);
+    // The owner/admin phone gets a view-only copy of all office data,
+    // without passwords, PINs or sync keys.
+    final bytes = await g.sync.fetchMirror(client);
+    final tmp = File('${Directory.systemTemp.createTempSync('m').path}/o.zdb')..writeAsBytesSync(bytes);
+    final m = ZdmDatabase.open(tmp.path);
+    expect(m.intOf('SELECT COUNT(*) FROM customers'), 2);
+    expect(m.setting('sync_office_priv'), isNull);
+    expect(m.intOf('SELECT COUNT(*) FROM users WHERE password_hash IS NOT NULL OR pin_hash IS NOT NULL'), 0);
+    expect(m.setting('business_name'), office.db.setting('business_name'));
+    m.close();
   });
 
   test('a manager phone with no vehicle sees warehouse stock and sells from the warehouse', () async {

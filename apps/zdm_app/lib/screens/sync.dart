@@ -284,7 +284,10 @@ class _DeviceSyncViewState extends State<_DeviceSyncView> {
     final r = await guardedAsync(context, () async {
       final msg = await app.device.buildMessage();
       final reply = await SyncClient(host, port).post('/zdm/sync', msg);
-      return app.device.handleReply(reply);
+      final res = await app.device.handleReply(reply);
+      // Owner/admin phone: bring the office copy too.
+      await app.refreshOfficeView(force: true);
+      return res;
     });
     if (!mounted) return;
     setState(() {

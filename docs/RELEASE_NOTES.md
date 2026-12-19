@@ -1,5 +1,10 @@
 # Release notes
 
+## 1.4.7 (19 December 2026, full office screens on the owner's phone, unverified on devices)
+- A phone paired with an owner/admin login gets "Office" first in its menu: at every Wi-Fi sync (at most every 5 minutes, or with Sync now / "Bring office data") it brings a copy of the office data and opens every office screen on it (reports, stock, products, customers, activity, recovery list...). View only: changes are made on the office PC; sales, recovery and orders still go from the phone's own menu. Passwords, PINs, sync keys and cloud tokens are removed from the copy before it leaves the PC.
+- Owner/admin phone without a vehicle no longer shows Today's route, My deliveries and Closing; the bottom bar is Office, Dashboard, New Sale, Customers, More.
+- Both the PC and the phone need 1.4.7 for this.
+
 ## 1.4.6 (19 December 2026, short menu, approvals, company-benefit reports, unverified on devices)
 Includes everything in 1.4.5 (which was built but not shared).
 - Short office menu of 8 groups (Dashboard, New Sale, Customers, Goods and stock, Orders and delivery, Money, Reports, Settings and tools); each group opens coloured boxes for its pages. F-keys still open pages directly.

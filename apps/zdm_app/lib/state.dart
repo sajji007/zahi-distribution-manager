@@ -61,6 +61,7 @@ class AppState extends ChangeNotifier {
       final msg = await device.buildMessage();
       final reply = await SyncClient(host, port, timeout: const Duration(seconds: 8)).post('/zdm/sync', msg);
       await device.handleReply(reply);
+      unawaited(refreshOfficeView().catchError((_) => false));
       lanOnline = true;
       lanLastOk = DateTime.now();
       notifyListeners();
@@ -215,8 +216,55 @@ class AppState extends ChangeNotifier {
   }
 
   void logout() {
+    if (onLogout != null) return onLogout!();
     actor = null;
     notifyListeners();
+  }
+
+  // ---------------- office copy on the owner's phone ----------------
+
+  /// True for the view-only copy of the office data (owner phone).
+  bool viewOnly = false;
+
+  /// Set on the office copy: "logout" there just closes the copy.
+  VoidCallback? onLogout;
+
+  String get officeViewPath => '$dataDir${Platform.pathSeparator}office_view.zdb';
+  DateTime? _officeViewTried;
+
+  /// Owner/admin phone: brings a fresh copy of the office data over Wi-Fi
+  /// (at most every 5 minutes unless [force]). Staff phones never get it.
+  Future<bool> refreshOfficeView({bool force = false}) async {
+    if (!isFieldDevice || !can(Perm.totalsView) || dbPath == ':memory:') return false;
+    final host = db.setting('sync_office_host');
+    if (host == null || host.isEmpty) return false;
+    final now = DateTime.now();
+    if (!force && _officeViewTried != null && now.difference(_officeViewTried!).inMinutes < 5) return false;
+    _officeViewTried = now;
+    final port = int.tryParse(db.setting('sync_office_port') ?? '') ?? 47321;
+    final bytes = await device.fetchMirror(SyncClient(host, port, timeout: const Duration(seconds: 60)));
+    final tmp = File('$officeViewPath.part');
+    await tmp.writeAsBytes(bytes, flush: true);
+    await tmp.rename(officeViewPath);
+    notifyListeners();
+    return true;
+  }
+
+  bool get hasOfficeView => dbPath != ':memory:' && File(officeViewPath).existsSync();
+
+  /// Opens the office copy as its own app state, view only, signed in as
+  /// this phone's owner/admin.
+  Future<AppState> openOfficeView({String? path}) async {
+    final src = path ?? officeViewPath;
+    final dir = await Directory.systemTemp.createTemp('zdm_view');
+    final copy = '${dir.path}${Platform.pathSeparator}office.zdb';
+    await File(src).copy(copy);
+    final c = ZdmCore.open(ZdmDatabase.open(copy), licensePublicKey: licensePublicKey);
+    c.ctx.writeBlockReason = () => 'View only: this is a copy of the office data. Make changes on the office PC.';
+    final s = AppState(c, dataDir: dir.path, dbPath: copy)
+      ..viewOnly = true
+      ..actor = c.users.actorFor(actor!.userId);
+    return s;
   }
 
   /// Screens call this on any tap so the app locks itself only when idle.
