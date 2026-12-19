@@ -16,6 +16,15 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
+  /// Section shown on its own; null shows the coloured section boxes.
+  String? _open;
+
+  static const _secIcons = <String, IconData>{
+    'Businesses': Icons.storefront_rounded, 'Language and look': Icons.palette_rounded, 'Security': Icons.shield_rounded,
+    'Printer': Icons.print_rounded, 'Fresh start': Icons.restart_alt_rounded, 'About': Icons.info_rounded,
+    'Limits and safety': Icons.gpp_good_rounded,
+  };
+
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
@@ -118,6 +127,55 @@ class _SettingsScreenState extends State<SettingsScreen> {
           subtitle: Text(context.tr('owner_login_short')),
           onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const OwnerCloudScreen())),
         ),
+        if (manage) ...[
+          _section(context, 'Limits and safety'),
+          _sub(context, 'Largest discount without approval (% of the bill)'),
+          for (final r in core.users.roles())
+            if (!const {'Owner', 'Administrator'}.contains(r['name']))
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                dense: true,
+                title: Text(r['name'] as String),
+                subtitle: Text(app.db.setting('discount_max:${r['name']}') == null ? 'No limit' : '${app.db.setting('discount_max:${r['name']}')}%'),
+                trailing: const Icon(Icons.edit_rounded, size: 18),
+                onTap: () async {
+                  final v = await _ask(context, 'Max discount % for ${r['name']} (empty = no limit)', app.db.setting('discount_max:${r['name']}') ?? '');
+                  if (v == null) return;
+                  if (v.isEmpty) {
+                    app.db.exec('DELETE FROM settings WHERE key = ?', ['discount_max:${r['name']}']);
+                  } else if (double.tryParse(v) != null) {
+                    app.db.setSetting('discount_max:${r['name']}', v);
+                  }
+                  setState(() {});
+                },
+              ),
+          _sub(context, 'Staff login hours'),
+          ListTile(
+            key: const Key('login_hours'),
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Staff can log in only between'),
+            subtitle: Text(app.db.setting('login_hours') ?? 'Any time (owner and administrator always can)'),
+            trailing: const Icon(Icons.schedule_rounded),
+            onTap: () async {
+              final v = await _ask(context, 'Hours like 08:00-22:00 (empty = any time)', app.db.setting('login_hours') ?? '');
+              if (v == null) return;
+              if (v.isEmpty) {
+                app.db.exec("DELETE FROM settings WHERE key = 'login_hours'");
+              } else if (RegExp(r'^\d\d:\d\d-\d\d:\d\d$').hasMatch(v)) {
+                app.db.setSetting('login_hours', v);
+              } else if (context.mounted) {
+                toast(context, 'Write it like 08:00-22:00', error: true);
+              }
+              setState(() {});
+            },
+          ),
+          const ListTile(
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            leading: Icon(Icons.lock_clock_rounded),
+            title: Text('10 wrong PINs or passwords lock that login for 15 minutes.'),
+          ),
+        ],
         _section(context, 'Security'),
         ListTile(
           title: const Text('Lock the app after (minutes idle)'),
@@ -325,7 +383,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _section(context, 'About'),
         const ListTile(
           leading: Icon(Icons.info_outline),
-          title: Text('Zahi Distribution Manager 1.4.5'),
+          title: Text('Zahi Distribution Manager 1.4.6'),
           subtitle: Text('Zahi Tech • Stock • Sales • Delivery • Recovery'),
         ),
       ]),
@@ -357,28 +415,53 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ]),
         );
     final cards = [for (final g in groups) if (g.$2.isNotEmpty) g];
+    final icons = {
+      ..._secIcons,
+      context.tr('company'): Icons.business_rounded,
+      context.tr('modules'): Icons.extension_rounded,
+      context.tr('users'): Icons.manage_accounts_rounded,
+    };
+    // Coloured boxes, one per section; tap one to see only that section.
+    final open = cards.where((g) => g.$1 != null && g.$1 == _open).firstOrNull;
+    if (open != null) {
+      return ListView(padding: EdgeInsets.all(Z.compact ? 10 : 16), children: [
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextButton.icon(
+            key: const Key('settings_back'),
+            onPressed: () => setState(() => _open = null),
+            icon: const Icon(Icons.arrow_back_rounded),
+            label: Text(context.tr('settings')),
+          ),
+        ),
+        Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 760), child: card(open))),
+      ]);
+    }
     return LayoutBuilder(builder: (context, c) {
-      if (c.maxWidth < 900) {
-        return ListView(padding: const EdgeInsets.all(12), children: [for (final g in cards) card(g)]);
-      }
-      // Two columns; each card goes to the shorter column.
-      final cols = [<(String?, List<Widget>)>[], <(String?, List<Widget>)>[]];
-      final size = [0, 0];
-      for (final g in cards) {
-        final i = size[0] <= size[1] ? 0 : 1;
-        cols[i].add(g);
-        size[i] += g.$2.length + 2;
-      }
-      return SingleChildScrollView(
-        padding: const EdgeInsets.all(12),
-        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Expanded(child: Column(children: [for (final g in cols[0]) card(g)])),
-          const SizedBox(width: 12),
-          Expanded(child: Column(children: [for (final g in cols[1]) card(g)])),
+      final cols = c.maxWidth >= 1100 ? 4 : c.maxWidth >= 700 ? 3 : 2;
+      final pad = Z.compact ? 10.0 : 16.0;
+      final w = (c.maxWidth - pad * 2 - (cols - 1) * 12) / cols;
+      final named = [for (final g in cards) if (g.$1 != null) g];
+      return ListView(padding: EdgeInsets.all(pad), children: [
+        for (final g in cards) if (g.$1 == null) card(g),
+        Wrap(spacing: 12, runSpacing: 12, children: [
+          for (var i = 0; i < named.length; i++)
+            SizedBox(
+              width: w,
+              child: _SecTile(
+                key: Key('sec_${named[i].$1}'),
+                title: named[i].$1!,
+                icon: icons[named[i].$1] ?? Icons.tune_rounded,
+                colors: Z.chip(i + 2),
+                count: named[i].$2.length,
+                onTap: () => setState(() => _open = named[i].$1),
+              ),
+            ),
         ]),
-      );
+      ]);
     });
   }
+
 
   Future<String?> _ask(BuildContext context, String title, String initial) {
     final t = TextEditingController(text: initial);
@@ -615,4 +698,43 @@ class _Sec extends StatelessWidget {
   const _Sec(this.title);
   @override
   Widget build(BuildContext context) => const SizedBox.shrink();
+}
+
+
+/// A settings section as a coloured box (icon, name, how many options).
+class _SecTile extends StatelessWidget {
+  final String title;
+  final IconData icon;
+  final List<Color> colors;
+  final int count;
+  final VoidCallback onTap;
+  const _SecTile({super.key, required this.title, required this.icon, required this.colors, required this.count, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) => Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: onTap,
+          child: Ink(
+            height: Z.compact ? 96 : 118,
+            padding: EdgeInsets.all(Z.compact ? 12 : 16),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: colors),
+              boxShadow: Z.compact ? null : [BoxShadow(color: colors.last.withValues(alpha: .30), blurRadius: 14, offset: const Offset(0, 6))],
+            ),
+            child: Stack(children: [
+              Positioned(right: -6, bottom: -10, child: Icon(icon, size: Z.compact ? 54 : 70, color: Colors.white.withValues(alpha: .18))),
+              Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Icon(icon, color: Colors.white, size: Z.compact ? 22 : 26),
+                const Spacer(),
+                Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: Z.compact ? 13.5 : 15)),
+                Text('$count options', style: TextStyle(color: Colors.white.withValues(alpha: .8), fontSize: 11.5)),
+              ]),
+            ]),
+          ),
+        ),
+      );
 }

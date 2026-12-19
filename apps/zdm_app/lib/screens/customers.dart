@@ -419,6 +419,15 @@ class _CustomerDetailState extends State<CustomerDetail> {
           await receivePayment(context, widget.customerId);
           setState(() {});
         }),
+      if (!app.isFieldDevice)
+        ('customer_statement', Icons.picture_as_pdf_rounded, 3, 'Khata PDF', () {
+          final to = core.ctx.today();
+          final from = '${to.substring(0, 7)}-01';
+          showDocument(context,
+              (l) => core.printing.statement(app.actor!, widget.customerId, core.customers.statement(widget.customerId, from: from, to: to),
+                  from: from, to: to, lang: l),
+              fileName: 'khata-${c['code']}-${to.substring(0, 7)}');
+        }),
       if (app.can(Perm.salesReturn))
         ('sales_return', Icons.assignment_return_rounded, 6, context.tr('returns'), () async {
           await Navigator.of(context).push(MaterialPageRoute<void>(

@@ -144,7 +144,8 @@ class _ActivityScreenState extends State<ActivityScreen> {
       return false;
     }
     final canDelete = switch (type) {
-      'invoice' || 'recovery' => app.can(Perm.accountingReverse),
+      'invoice' => app.can(Perm.accountingReverse) || app.can(Perm.salesCreate),
+      'recovery' => app.can(Perm.accountingReverse),
       'expense' => app.can(Perm.expensesApprove),
       'order' => app.can(Perm.ordersApprove),
       'cash_handover' => app.can(Perm.closingApprove),
@@ -214,6 +215,12 @@ class _ActivityScreenState extends State<ActivityScreen> {
     }
     final why = reason.text.trim();
     final newAmount = paisa(amount);
+    // A bill is deleted only by the owner/manager, or with their approval.
+    Actor? approver;
+    if (type == 'invoice' && !app.can(Perm.accountingReverse)) {
+      approver = await askApproval(context, perm: Perm.accountingReverse, what: 'Delete bill ${r['no'] ?? ''}');
+      if (approver == null || !context.mounted) return false;
+    }
     final ok = guarded(context, () => core.db.tx(() {
           if (choice == 'edit') {
             if (newAmount <= 0) throw ValidationError('amount_positive', 'Amount must be more than zero');
@@ -221,7 +228,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
           }
           switch (type) {
             case 'invoice':
-              core.sales.cancelInvoice(app.actor!, id, why);
+              core.sales.cancelInvoice(app.actor!, id, why, approver: approver);
             case 'recovery':
               final rc = core.db.one('SELECT * FROM receipts WHERE id = ?', [id])!;
               core.sales.cancelReceipt(app.actor!, id, why);

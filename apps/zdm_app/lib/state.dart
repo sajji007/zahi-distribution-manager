@@ -189,7 +189,13 @@ class AppState extends ChangeNotifier {
   bool moduleOn(String m) => isFieldDevice || core.setup.moduleOn(m);
 
   Actor login(String username, String secret, {bool pin = false}) {
-    actor = core.users.login(username, secret, pin: pin, deviceId: isFieldDevice ? device.deviceId : core.ctx.deviceId);
+    final a = core.users.login(username, secret, pin: pin, deviceId: isFieldDevice ? device.deviceId : core.ctx.deviceId);
+    // Staff login hours (Settings > Limits and safety); owner/admin always.
+    final hours = db.setting('login_hours') ?? db.setting('office_login_hours');
+    if (hours != null && !a.can(Perm.setup) && !inLoginHours(hours, DateTime.now())) {
+      throw ZdmException('login_hours', 'Staff can log in only between ${hours.replaceAll('-', ' and ')}');
+    }
+    actor = a;
     _lastActivity = DateTime.now();
     unawaited(refreshLicense());
     unawaited(autoBackupIfDue());
@@ -327,10 +333,37 @@ class AppState extends ChangeNotifier {
       final dir = await backupDir();
       final r = await core.backups.create(actor!, dir, kind: 'auto');
       await BackupService.prune(dir, keep: int.tryParse(db.setting('backup_keep') ?? '') ?? 30);
+      await copyBackupOut(r.path);
       return r;
     } catch (_) {
       return null; // recorded in backup history by the core; shown on the Backup screen
     }
+  }
+
+  /// Copies a backup file to the extra folder chosen on the Backup screen
+  /// (for example the Google Drive folder on this PC, which Google Drive
+  /// then puts online). Keeps the newest 30 there. Errors are ignored.
+  Future<void> copyBackupOut(String path) async {
+    final out = db.setting('backup_copy_dir');
+    if (out == null || out.isEmpty || isFieldDevice) return;
+    try {
+      final d = Directory(out);
+      await d.create(recursive: true);
+      await File(path).copy('${d.path}${Platform.pathSeparator}${path.split(Platform.pathSeparator).last}');
+      await BackupService.prune(d.path, keep: 30);
+      db.setSetting('backup_copy_last', core.ctx.now());
+    } catch (_) {
+      db.setSetting('backup_copy_error', core.ctx.now());
+    }
+  }
+
+  /// Google Drive folder on this PC, if Google Drive for desktop is there.
+  static String? googleDriveFolder() {
+    if (!Platform.isWindows) return null;
+    for (final p in ['G:\\My Drive', '${Platform.environment['USERPROFILE'] ?? ''}\\Google Drive', '${Platform.environment['USERPROFILE'] ?? ''}\\My Drive']) {
+      if (Directory(p).existsSync()) return '$p\\ZDM Backups';
+    }
+    return null;
   }
 
   /// Fresh start for the open business: a backup is saved first, then only
@@ -424,4 +457,14 @@ class Businesses {
     _write({...m, 'list': [...list, {'id': id, 'name': name, 'file': 'zdm_company_$id.db'}]});
     return id;
   }
+}
+
+
+/// True when [now] (local time) is inside "HH:MM-HH:MM" (may pass midnight).
+bool inLoginHours(String hours, DateTime now) {
+  final m = RegExp(r'^(\d\d):(\d\d)-(\d\d):(\d\d)$').firstMatch(hours);
+  if (m == null) return true;
+  final from = int.parse(m[1]!) * 60 + int.parse(m[2]!), to = int.parse(m[3]!) * 60 + int.parse(m[4]!);
+  final t = now.hour * 60 + now.minute;
+  return from <= to ? t >= from && t <= to : t >= from || t <= to;
 }

@@ -185,11 +185,11 @@ class _StockScreenState extends State<StockScreen> {
             FilledButton(
               onPressed: loc == null
                   ? null
-                  : () => Navigator.pop(
-                      c,
-                      guarded(c, () => app.core.stock.adjust(app.actor!, locationId: loc!, kind: kind, reason: reason.text,
-                              lines: [for (final l in lines) (productId: l.productId, baseQty: l.baseQty, batchId: null)])) !=
-                          null),
+                  : () async {
+                      final r = await withApproval(c, (ap) => app.core.stock.adjust(app.actor!, locationId: loc!, kind: kind, reason: reason.text,
+                          lines: [for (final l in lines) (productId: l.productId, baseQty: l.baseQty, batchId: null)], approver: ap));
+                      if (c.mounted) Navigator.pop(c, r != null);
+                    },
               child: Text(context.tr('save')),
             ),
           ],

@@ -93,8 +93,8 @@ class _StockCountScreenState extends State<StockCountScreen> {
                 if (!_saveLines(context)) return;
                 if (!await confirm(context, 'Post the count? Differences will be booked as missing or found stock.')) return;
                 if (!context.mounted) return;
-                final ok = guarded(context, () {
-                  core.stock.postCount(app.actor!, countId!, reason.text.trim());
+                final ok = await withApproval(context, (ap) {
+                  core.stock.postCount(app.actor!, countId!, reason.text.trim(), approver: ap);
                   return true;
                 }, success: 'Count posted');
                 if (ok == true && context.mounted) Navigator.of(context).maybePop();

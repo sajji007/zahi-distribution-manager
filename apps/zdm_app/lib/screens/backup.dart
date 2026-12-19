@@ -36,6 +36,7 @@ class _BackupScreenState extends State<BackupScreen> {
     final r = await guardedAsync(context, () async {
       final res = await app.core.backups.create(app.actor!, dir!, secret: password);
       await BackupService.prune(dir!, keep: int.tryParse(app.db.setting('backup_keep') ?? '') ?? 30);
+      await app.copyBackupOut(res.path);
       return res;
     });
     if (!mounted) return;
@@ -67,6 +68,38 @@ class _BackupScreenState extends State<BackupScreen> {
             isThreeLine: true,
           ),
         ),
+        if (canManage && !isPhone && !app.isFieldDevice)
+          Card(
+            child: ListTile(
+              key: const Key('backup_copy_dir'),
+              leading: const Icon(Icons.add_to_drive_rounded, color: Color(0xFF1A73E8)),
+              title: const Text('Also copy every backup to Google Drive folder'),
+              subtitle: Text(app.db.setting('backup_copy_dir') ??
+                  'Off. Install "Google Drive for desktop" on this PC, then pick its folder here. Drive puts the backups online by itself.'),
+              trailing: const Icon(Icons.edit_rounded),
+              onTap: () async {
+                final t = TextEditingController(text: app.db.setting('backup_copy_dir') ?? AppState.googleDriveFolder() ?? '');
+                final v = await showDialog<String>(
+                  context: context,
+                  builder: (c) => ZDialog(
+                    title: const Text('Folder for backup copies'),
+                    content: TextField(controller: t, autofocus: true, decoration: const InputDecoration(hintText: r'G:\My Drive\ZDM Backups')),
+                    actions: [
+                      OutlinedButton(onPressed: () => Navigator.pop(c, ''), child: const Text('Turn off')),
+                      FilledButton(onPressed: () => Navigator.pop(c, t.text.trim()), child: Text(context.tr('save'))),
+                    ],
+                  ),
+                );
+                if (v == null) return;
+                if (v.isEmpty) {
+                  app.db.exec("DELETE FROM settings WHERE key = 'backup_copy_dir'");
+                } else {
+                  app.db.setSetting('backup_copy_dir', v);
+                }
+                setState(() {});
+              },
+            ),
+          ),
         const SizedBox(height: 8),
         if (canManage)
           Wrap(spacing: 8, runSpacing: 8, children: [

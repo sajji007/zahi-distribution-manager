@@ -48,7 +48,7 @@ class _HubPageState extends State<HubPage> {
   Widget _tiles(BuildContext context) => PageFrame(
         title: widget.title,
         body: LayoutBuilder(builder: (context, c) {
-          final cols = c.maxWidth >= 1100 ? 4 : c.maxWidth >= 700 ? 3 : 2;
+          final cols = c.maxWidth >= 1100 ? 4 : c.maxWidth >= 700 ? 3 : c.maxWidth >= 520 ? 2 : 1;
           const gap = 12.0;
           final pad = Z.compact ? 10.0 : 20.0;
           final w = (c.maxWidth - pad * 2 - (cols - 1) * gap) / cols;
@@ -76,7 +76,7 @@ class _Tile extends StatelessWidget {
     final colors = Z.chip(tone + 1);
     final hint = S.maybe(AppScope.of(context).lang, '${item.key}_hint');
     return Material(
-      key: Key('hub_${item.key}'),
+      key: Key('open_${item.key}'),
       color: Colors.transparent,
       child: InkWell(
         borderRadius: BorderRadius.circular(Z.compact ? 10 : 16),

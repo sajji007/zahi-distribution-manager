@@ -165,6 +165,16 @@ void main() {
       }
       await expectLater(find.byType(ZdmApp), matchesGoldenFile('out/${hub}_phone.png'));
     }
+    for (final (hub, page) in [('hub_settings', 'settings'), ('hub_customers', 'recovery_list'), ('hub_reports', 'reports')]) {
+      if (!want('in_$page')) continue;
+      tester.view.physicalSize = pc * 2;
+      tester.view.devicePixelRatio = 2;
+      await tester.pumpWidget(ZdmApp(state: s));
+      await tester.pump();
+      await tap('nav_$hub');
+      await tap('open_$page');
+      await expectLater(find.byType(ZdmApp), matchesGoldenFile('out/${page}_in_hub_pc.png'));
+    }
     if (want('more')) {
       tester.view.physicalSize = phone * 2;
       await tester.pumpWidget(ZdmApp(state: s));

@@ -7,6 +7,7 @@ import 'package:zdm_core/zdm_core.dart' hide Row;
 import '../i18n.dart';
 import '../state.dart';
 import '../ui/product_photo.dart';
+import '../ui/send_list.dart';
 import '../ui/widgets.dart';
 import '../ui/zui.dart';
 
@@ -42,6 +43,12 @@ class _ProductsScreenState extends State<ProductsScreen> {
     return PageFrame(
       title: context.tr('products'),
       actions: [
+        IconButton(
+          key: const Key('rate_list_whatsapp'),
+          tooltip: 'Send rate list on WhatsApp',
+          icon: const Icon(Icons.campaign_rounded),
+          onPressed: () => sendToShops(context, title: 'Rate list on WhatsApp', text: (_) => rateListText(app)),
+        ),
         if (canEdit && wide)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 10),

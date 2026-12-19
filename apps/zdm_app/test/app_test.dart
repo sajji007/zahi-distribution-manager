@@ -83,18 +83,30 @@ void main() {
         await tester.pumpWidget(ZdmApp(key: UniqueKey(), state: s));
         await tester.pump();
         for (final k in keys) {
+          // Pages sit inside menu groups: open the group, then its box.
+          final hub = const {
+            'customers': 'hub_customers', 'products': 'hub_goods', 'stock': 'hub_goods', 'purchases': 'hub_goods', 'water': 'hub_goods',
+            'orders': 'hub_delivery', 'vehicles': 'hub_delivery', 'expenses': 'hub_money', 'reports': 'hub_reports',
+            'manage': 'hub_settings', 'sync': 'hub_settings', 'backup': 'hub_settings', 'license': 'hub_settings', 'settings': 'hub_settings',
+          }[k];
+          final top = hub ?? k;
           if (phone) {
-            if (find.byKey(Key('nav_$k')).evaluate().isEmpty) {
+            if (find.byKey(Key('nav_$top')).evaluate().isEmpty) {
               await tester.tap(find.byKey(const Key('nav_more')));
               await tester.pump(const Duration(milliseconds: 400));
-              if (find.byKey(Key('more_$k')).evaluate().isEmpty) continue;
-              await tester.tap(find.byKey(Key('more_$k')));
+              if (find.byKey(Key('more_$top')).evaluate().isEmpty) continue;
+              await tester.tap(find.byKey(Key('more_$top')));
             } else {
-              await tester.tap(find.byKey(Key('nav_$k')));
+              await tester.tap(find.byKey(Key('nav_$top')));
             }
           } else {
-            if (find.byKey(Key('nav_$k')).evaluate().isEmpty) continue;
-            await tester.tap(find.byKey(Key('nav_$k')));
+            if (find.byKey(Key('nav_$top')).evaluate().isEmpty) continue;
+            await tester.tap(find.byKey(Key('nav_$top')));
+          }
+          if (hub != null) {
+            await tester.pump(const Duration(milliseconds: 400));
+            await tester.pump(const Duration(milliseconds: 400));
+            if (find.byKey(Key('open_$k')).evaluate().isNotEmpty) await tester.tap(find.byKey(Key('open_$k')));
           }
           await tester.pump(const Duration(milliseconds: 400));
           await tester.pump(const Duration(milliseconds: 400));
@@ -615,6 +627,8 @@ void main() {
     s.core.setup.setLogo(actor, logo);
     expect(companyLogo(s.db), logo);
     await tester.pumpWidget(host(s, const SettingsScreen()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('sec_Company')));
     await tester.pumpAndSettle();
     expect(find.text('Company logo'), findsOneWidget);
     expect(find.text('Printed on invoices and receipts'), findsOneWidget);

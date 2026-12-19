@@ -479,3 +479,63 @@ class QuickDates extends StatelessWidget {
     ]);
   }
 }
+
+/// Owner/manager approval on the spot: they type their username and PIN
+/// (or password) on this screen. Returns them as the approver, or null.
+Future<Actor?> askApproval(BuildContext context, {required String perm, required String what}) async {
+  final app = AppScope.read(context);
+  final user = TextEditingController();
+  final pin = TextEditingController();
+  return showDialog<Actor>(
+    context: context,
+    builder: (c) => ZDialog(
+      title: const Text('Owner / manager approval'),
+      content: SizedBox(
+        width: 380,
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(what),
+          const SizedBox(height: 10),
+          TextField(key: const Key('approve_user'), controller: user, autofocus: true, decoration: const InputDecoration(labelText: 'Username')),
+          const SizedBox(height: 8),
+          TextField(key: const Key('approve_pin'), controller: pin, obscureText: true, decoration: const InputDecoration(labelText: 'PIN or password')),
+        ]),
+      ),
+      actions: [
+        OutlinedButton(onPressed: () => Navigator.pop(c), child: Text(context.tr('cancel'))),
+        FilledButton(
+          key: const Key('approve_ok'),
+          onPressed: () {
+            final a = guarded(c, () => app.core.users.approve(user.text, pin.text, perm: perm, forWhat: what));
+            if (a != null) Navigator.pop(c, a);
+          },
+          child: const Text('Approve'),
+        ),
+      ],
+    ),
+  );
+}
+
+/// Runs [action]; when the core says it needs approval (discount over the
+/// limit, credit limit, stock loss), asks the owner/manager and runs it
+/// again with them as the approver.
+Future<T?> withApproval<T>(BuildContext context, T Function(Actor? approver) action, {String? success}) async {
+  const perms = {'discount_limit': Perm.salesDiscount, 'credit_limit': Perm.creditOverride, 'needs_approval': Perm.stockLossApprove};
+  AppScope.read(context).touch();
+  try {
+    final r = action(null);
+    if (success != null) toast(context, success);
+    return r;
+  } on ZdmException catch (e) {
+    final perm = perms[e.code];
+    if (perm == null || AppScope.read(context).isFieldDevice) {
+      toast(context, errorText(e), error: true);
+      return null;
+    }
+    final approver = await askApproval(context, perm: perm, what: e.message);
+    if (approver == null || !context.mounted) return null;
+    return guarded(context, () => action(approver), success: success);
+  } catch (e) {
+    toast(context, errorText(e), error: true);
+    return null;
+  }
+}

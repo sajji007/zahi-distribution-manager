@@ -1,7 +1,10 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:zdm_core/zdm_core.dart' show Perm;
 
 import '../i18n.dart';
 import '../state.dart';
+import '../ui/documents.dart';
+import '../ui/send_list.dart';
 import '../ui/widgets.dart';
 import '../ui/zui.dart';
 import 'shell.dart' show ShellNav;
@@ -74,8 +77,25 @@ class _DashboardScreenState extends State<DashboardScreen> {
               maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: Z.compact ? 18 : 22, fontWeight: FontWeight.w800)),
         ]),
       ),
+      SquareIconButton(
+          key: const Key('day_summary_whatsapp'),
+          icon: Icons.share_rounded,
+          tooltip: "Today's summary on WhatsApp",
+          onTap: () => openWhatsApp(context, null, daySummaryText(app, d))),
+      const SizedBox(width: 8),
       SquareIconButton(icon: Icons.refresh_rounded, tooltip: 'Refresh', onTap: () => setState(() {})),
     ]);
+    // Alerts only when something needs a look, so the page stays light.
+    final dues = app.can(Perm.purchasesManage)
+        ? app.core.purchases.supplierDues(app.actor!).where((r) => (r['days_left'] as int) <= 3).toList()
+        : const <Map<String, Object?>>[];
+    final alerts = <Widget>[
+      if (n('below_cost_today') > 0 && app.can(Perm.pricesView))
+        _alert(context, Icons.warning_amber_rounded, '${n('below_cost_today')} item(s) sold below cost today', () => go('reports')),
+      if (dues.isNotEmpty)
+        _alert(context, Icons.event_note_rounded,
+            '${dues.length} supplier payment(s) due soon: ${dues.map((r) => r['supplier']).take(3).join(', ')}', () => go('supplier_dues')),
+    ];
 
     final hero = HeroBanner(
       label: '${context.tr('today_sales')} • ${d['date']}',
@@ -161,6 +181,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             children: [
               header,
               const SizedBox(height: 16),
+              for (final a in alerts) Padding(padding: const EdgeInsets.only(bottom: 8), child: a),
               if (wide)
                 Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Expanded(flex: 5, child: hero),
@@ -180,6 +201,24 @@ class _DashboardScreenState extends State<DashboardScreen> {
       ),
     );
   }
+
+  Widget _alert(BuildContext context, IconData icon, String text, VoidCallback onTap) => Material(
+        color: Colors.amber.withValues(alpha: .14),
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: ShellNav.of(context) == null ? null : onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            child: Row(children: [
+              Icon(icon, color: Colors.orange.shade800, size: 20),
+              const SizedBox(width: 10),
+              Expanded(child: Text(text, style: TextStyle(color: Colors.orange.shade900, fontWeight: FontWeight.w600, fontSize: 13))),
+              Icon(Icons.chevron_right_rounded, color: Colors.orange.shade800),
+            ]),
+          ),
+        ),
+      );
 
   Widget _stat(BuildContext context, String key, String value, IconData icon, int tone, bool wide, VoidCallback onTap) => StatCard(
         label: context.tr(key),

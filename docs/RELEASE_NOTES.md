@@ -1,5 +1,16 @@
 # Release notes
 
+## 1.4.6 (19 December 2026, short menu, approvals, company-benefit reports, unverified on devices)
+Includes everything in 1.4.5 (which was built but not shared).
+- Short office menu of 8 groups (Dashboard, New Sale, Customers, Goods and stock, Orders and delivery, Money, Reports, Settings and tools); each group opens coloured boxes for its pages. F-keys still open pages directly.
+- Settings opens as coloured section boxes; tap one to see that section.
+- Owner/manager approval on the spot (username + PIN or password) for: discount above the role's limit, credit limit, deleting a bill, damaged/expired/missing stock and stock-count shortages.
+- Settings > Limits and safety: largest discount % per role; staff login hours (owner and administrator always). Login locks for 15 minutes after 10 wrong tries.
+- New reports: Profit month by month (with year total), Salesman performance and targets, Sold below cost, Rate changes, Sales and recovery away from the shop. Sales report now shows cost and profit for every grouping. Receivables by age shows the oldest unpaid days. Daily closings show the salesman.
+- Recovery list (oldest udhaar first) with a WhatsApp reminder per shop; rate list to every shop on WhatsApp one by one; khata PDF for a customer (this month); today's summary on WhatsApp from the dashboard.
+- Purchases: "Order low stock" makes purchase orders per supplier. Money > Supplier payments shows what is due and when; the dashboard warns 3 days before.
+- Backup screen (PC): copy every backup to a Google Drive for desktop folder.
+
 ## 1.4.5 (19 December 2026, compact phone look, staff totals hidden, owner phone, unverified on devices)
 - Phone screens use a compact look: smaller NotoSans text, flat white cards, slim customer rows, flat bottom bar, 4-column menu.
 - New permission "See company totals" (Owner, Administrator, Manager, Accountant). Staff see each shop's own balance but not the company total on Customers.

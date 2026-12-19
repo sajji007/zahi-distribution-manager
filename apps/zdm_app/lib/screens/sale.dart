@@ -186,9 +186,10 @@ class _SaleScreenState extends State<SaleScreen> {
     setState(() => saving = true);
     try {
       if (widget.orderMode) {
-        final r = guarded(context, () => app.isFieldDevice
+        final r = await withApproval(context, (ap) => app.isFieldDevice
             ? app.device.bookOrder(app.actor!, customerId: cid, lines: ls, notes: notes.text.trim().isEmpty ? null : notes.text.trim())
-            : app.core.orders.create(app.actor!, customerId: cid, lines: ls, notes: notes.text.trim().isEmpty ? null : notes.text.trim()));
+            : app.core.orders.create(app.actor!, customerId: cid, lines: ls, notes: notes.text.trim().isEmpty ? null : notes.text.trim(),
+                creditApprover: ap));
         if (r != null && mounted) {
           toast(context, app.isFieldDevice ? 'Order booked. It goes to the office at the next sync.' : 'Order saved');
           _reset();
@@ -207,11 +208,11 @@ class _SaleScreenState extends State<SaleScreen> {
           toast(context, 'Add a warehouse first (Settings)', error: true);
           return;
         }
-        final id = guarded(context, () => app.core.sales.createInvoice(app.actor!,
+        final id = await withApproval(context, (ap) => app.core.sales.createInvoice(app.actor!,
             customerId: cid, kind: source, locationId: locationId, vehicleId: source == 'van' ? vehicleId : null,
             lines: ls, invoiceDiscount: paisa(discount), payments: payments, emptiesCollected: emp,
-            notes: notes.text.trim().isEmpty ? null : notes.text.trim()));
-        if (id == null) return;
+            notes: notes.text.trim().isEmpty ? null : notes.text.trim(), creditApprover: ap));
+        if (id == null || !mounted) return;
         if (!proof.isEmpty) guarded(context, () => proof.saveTo(app.core, app.actor!, 'invoice', id));
         final inv = app.db.one('SELECT invoice_no, total FROM invoices WHERE id = ?', [id])!;
         await _afterSale(c, invoiceId: id, invoiceNo: inv['invoice_no'] as String, total: inv['total'] as int,
