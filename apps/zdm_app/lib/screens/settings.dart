@@ -221,6 +221,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           const ListTile(dense: true, leading: Icon(Icons.verified_outlined), title: Text('Every bill ends with: Software by Zahi Tech: 03018820444')),
           SwitchListTile(
+            key: const Key('sale_tiles_switch'),
+            title: const Text('Product pictures in New Sale (small boxes)'),
+            subtitle: const Text('Off: add items by typing in the product box'),
+            value: core.db.setting('sale_tiles') == '1',
+            onChanged: (v) {
+              guarded(context, () {
+                core.setup.setSetting(app.actor!, 'sale_tiles', v ? '1' : '0');
+                return true;
+              });
+              setState(() {});
+            },
+          ),
+          SwitchListTile(
             title: const Text('Allow selling below zero stock (owner approval needed)'),
             value: core.db.setting('allow_negative_stock') == '1',
             onChanged: (v) {
@@ -312,7 +325,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _section(context, 'About'),
         const ListTile(
           leading: Icon(Icons.info_outline),
-          title: Text('Zahi Distribution Manager 1.4.3'),
+          title: Text('Zahi Distribution Manager 1.4.4'),
           subtitle: Text('Zahi Tech • Stock • Sales • Delivery • Recovery'),
         ),
       ]),

@@ -420,6 +420,13 @@ void main() {
     expect(find.byKey(const Key('sale_qty')), findsNothing);
     expect(find.textContaining('Rs 150'), findsWidgets);
 
+    // Small product picture boxes when switched on in Settings.
+    s.db.setSetting('sale_tiles', '1');
+    await tester.pumpWidget(host(s, const SaleScreen(key: ValueKey('tiles'))));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('cat_JB')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
     await tester.pumpWidget(host(s, const ReportsScreen(key: ValueKey('cd'), initialReport: 'credit_day')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('report_error')), findsNothing);

@@ -411,11 +411,6 @@ class _SaleScreenState extends State<SaleScreen> {
                       const Spacer(),
                       TextButton.icon(key: const Key('add_line'), onPressed: addLine, icon: const Icon(Icons.list_alt_rounded, size: 18),
                           label: const Text('All products')),
-                      const SizedBox(width: 6),
-                      ZPill(_tiles ? 'Hide pictures' : 'Product pictures',
-                          key: const Key('sale_tiles'),
-                          leading: const Icon(Icons.grid_view_rounded, size: 16),
-                          onTap: () => setState(() => _tiles = !_tiles)),
                     ]),
                     Expanded(
                       child: lines.isEmpty
@@ -425,7 +420,8 @@ class _SaleScreenState extends State<SaleScreen> {
                   ]),
                 ),
               ),
-              if (_tiles) ...[const SizedBox(height: 10), Expanded(flex: 2, child: _catalog(app, withSearch: false))],
+              // Small product picture boxes, only when switched on in Settings.
+              if (app.db.setting('sale_tiles') == '1') ...[const SizedBox(height: 10), Expanded(flex: 2, child: _catalog(app, withSearch: false))],
             ]),
           ),
         ),
@@ -654,7 +650,6 @@ class _SaleScreenState extends State<SaleScreen> {
     );
   }
 
-  bool _tiles = false;
 
   /// Product box: type a name or item code, pick from the list (Enter takes
   /// the first), then the quantity box opens.
@@ -760,10 +755,10 @@ class _SaleScreenState extends State<SaleScreen> {
         child: rows.isEmpty
             ? EmptyState(context.tr('no_data'))
             : LayoutBuilder(builder: (context, c) {
-                final cols = (c.maxWidth / 200).floor().clamp(2, 6);
+                final cols = (c.maxWidth / 150).floor().clamp(2, 10);
                 return GridView.builder(
                   padding: const EdgeInsets.fromLTRB(20, 6, 16, 20),
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: cols, mainAxisSpacing: 14, crossAxisSpacing: 14, mainAxisExtent: 230),
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: cols, mainAxisSpacing: 8, crossAxisSpacing: 8, mainAxisExtent: 150),
                   itemCount: rows.length,
                   itemBuilder: (c, i) {
                     final p = rows[i];
@@ -772,17 +767,17 @@ class _SaleScreenState extends State<SaleScreen> {
                     final inCart = lines.where((l) => l.product['id'] == id).fold<int>(0, (a, l) => a + l.qty);
                     return ZCard(
                       key: Key('cat_${p['sku']}'),
-                      padding: const EdgeInsets.all(10),
+                      padding: const EdgeInsets.all(7),
                       borderColor: inCart > 0 ? Z.g1 : null,
                       onTap: () => _addProduct(app, p),
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Stack(children: [
-                          ProductThumb(name: p['name'] as String, category: p['category'] as String?, photo: _photos!.of(id), size: double.infinity, height: 96),
+                          ProductThumb(name: p['name'] as String, category: p['category'] as String?, photo: _photos!.of(id), size: double.infinity, height: 48),
                           if (inCart > 0) PositionedDirectional(top: 6, end: 6, child: StatusBadge('× $inCart', color: Z.o2, solid: true)),
                         ]),
-                        const SizedBox(height: 8),
+                        const SizedBox(height: 4),
                         Text(app.lang == 'ur' && (p['name_ur'] as String? ?? '').isNotEmpty ? p['name_ur'] as String : p['name'] as String,
-                            maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5, height: 1.2)),
+                            maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12, height: 1.15)),
                         const Spacer(),
                         Text(app.core.products.describeQty(id, avail),
                             maxLines: 1, overflow: TextOverflow.ellipsis,
@@ -796,7 +791,7 @@ class _SaleScreenState extends State<SaleScreen> {
                               child: Text(rs(p['retail_price']), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: Z.accent(context))),
                             ),
                           ),
-                          const Chip3D(icon: Icons.add_rounded, size: 32, radius: 11, iconSize: 20),
+                          const Chip3D(icon: Icons.add_rounded, size: 24, radius: 8, iconSize: 16),
                         ]),
                       ]),
                     );

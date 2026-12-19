@@ -1,5 +1,10 @@
 # Release notes
 
+## 1.4.4 (19 December 2026, New Sale top to bottom, report totals, unverified on devices)
+- New Sale on PC: customer box on top (cursor starts there), product box below it (list as you type, Enter, quantity, Enter), cart below; payment on the right. Works from 900 px wide.
+- Product picture boxes are small and switched off by default (Settings > Company: Product pictures in New Sale).
+- Every report ends with a Total line; the chosen report opens at full width; Stock report shows quantity, cost value and sale value.
+
 ## 1.4.3 (19 December 2026, route in the customer form, unverified on devices)
 - Add/edit customer always shows Route (General by default) and Shop no.; "+ New route" makes a route right there.
 - Customer list and khata page show the route and shop number.
