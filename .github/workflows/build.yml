@@ -20,7 +20,7 @@ on:
   pull_request:
 
 permissions:
-  contents: read
+  contents: write # publishes the built files as a release of this private repo
 
 jobs:
   test:
@@ -93,11 +93,22 @@ jobs:
           flutter build apk --release --dart-define=ZDM_LICENSE_PUBLIC_KEY="$PUB"
           flutter build appbundle --release --dart-define=ZDM_LICENSE_PUBLIC_KEY="$PUB"
       - uses: actions/upload-artifact@v4
+        continue-on-error: true # Actions storage can be full; the release below still has the files
         with:
           name: zdm-android-UNVERIFIED
           path: |
             apps/zdm_app/build/app/outputs/flutter-apk/app-release.apk
             apps/zdm_app/build/app/outputs/bundle/release/app-release.aab
+      # Files also go to a private GitHub Release (does not use Actions storage).
+      - name: Put the APK on the release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ver=$(grep '^version:' apps/zdm_app/pubspec.yaml | sed 's/version: //;s/+.*//')
+          cp apps/zdm_app/build/app/outputs/flutter-apk/app-release.apk "ZDM-$ver.apk"
+          gh release create "v$ver" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "ZDM $ver" --notes "See docs/RELEASE_NOTES.md" || true
+          gh release upload "v$ver" "ZDM-$ver.apk" --repo "$GITHUB_REPOSITORY" --clobber
 
   windows:
     needs: test
@@ -165,12 +176,24 @@ jobs:
           Compress-Archive -Path apps\zdm_app\build\windows\x64\runner\Release\* -DestinationPath ZDM-Windows-portable.zip
           Compress-Archive -Path apps\zahi_license_generator\build\windows\x64\runner\Release\* -DestinationPath ZahiTech-LicenseGenerator.zip
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: zdm-windows-UNVERIFIED
           path: |
             installer/Output/ZDM-Setup-*.exe
             ZDM-Windows-portable.zip
       - uses: actions/upload-artifact@v4
+        continue-on-error: true
         with:
           name: zahitech-license-generator-INTERNAL
           path: ZahiTech-LicenseGenerator.zip
+      - name: Put the Windows files on the release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ver=$(grep '^version:' apps/zdm_app/pubspec.yaml | sed 's/version: //;s/+.*//')
+          gh release create "v$ver" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "ZDM $ver" --notes "See docs/RELEASE_NOTES.md" || true
+          gh release upload "v$ver" installer/Output/ZDM-Setup-*.exe ZDM-Windows-portable.zip ZahiTech-LicenseGenerator.zip --repo "$GITHUB_REPOSITORY" --clobber
+
