@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:convert';
 
 import 'package:crypto/crypto.dart' as c;
@@ -159,4 +160,14 @@ Object? _canon(Object? v) {
 
 void require(bool cond, String code, String message) {
   if (!cond) throw ValidationError(code, message);
+}
+
+
+/// Straight-line distance between two map points, in metres.
+double distanceMeters(double lat1, double lng1, double lat2, double lng2) {
+  const r = 6371000.0;
+  double rad(double d) => d * math.pi / 180;
+  final dLat = rad(lat2 - lat1), dLng = rad(lng2 - lng1);
+  final a = math.sin(dLat / 2) * math.sin(dLat / 2) + math.cos(rad(lat1)) * math.cos(rad(lat2)) * math.sin(dLng / 2) * math.sin(dLng / 2);
+  return 2 * r * math.asin(math.sqrt(a));
 }

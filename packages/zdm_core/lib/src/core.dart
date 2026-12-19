@@ -83,7 +83,7 @@ class ZdmCore {
     users = UserService(ctx);
     commissions = CommissionService(ctx, ledger);
     setup = SetupService(ctx, users, stock);
-    reports = ReportService(ctx, ledger, stock, customers);
+    reports = ReportService(ctx, ledger, stock, customers, commissions);
     printing = PrintService(ctx, vehicles, customers.balance);
     backups = BackupService(ctx);
     attachments = AttachmentService(ctx);

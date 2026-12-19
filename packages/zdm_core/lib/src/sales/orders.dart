@@ -45,7 +45,7 @@ class OrderService {
     final cust = customers.get(customerId);
     customers.checkAccess(actor, cust);
     require(cust['archived'] == 0, 'customer_archived', 'Customer is archived');
-    final draft = sales.price(actor, customerId: customerId, lines: lines);
+    final draft = sales.price(actor, customerId: customerId, lines: lines, approver: creditApprover);
     String? override;
     if (draft.creditLimit > 0 && draft.previousBalance + draft.total > draft.creditLimit) {
       final a = creditApprover ?? actor;

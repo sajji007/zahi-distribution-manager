@@ -437,7 +437,7 @@ class OfficeSync {
       'license': db.setting('license_text'),
       'settings': {
         for (final k in ['business_name', 'phone', 'address', 'city', 'ntn', 'language', 'modules', 'workflows', 'invoice_footer',
-          'allow_extra_empties'])
+          'allow_extra_empties', 'discount_max:${actor.roleName}'])
           k: db.setting(k),
       },
       'tables': {

@@ -298,8 +298,13 @@ class StockService {
   /// expired bin), missing / write_off (leaves stock, expense), found
   /// (enters stock at current average cost). A reason is mandatory.
   String adjust(Actor actor, {required String locationId, required String kind, required String reason,
-      required List<({String productId, int baseQty, String? batchId})> lines}) {
+      required List<({String productId, int baseQty, String? batchId})> lines, Actor? approver}) {
     actor.require(Perm.stockAdjust);
+    // Damaged, expired, missing or written-off stock is a loss: the owner,
+    // administrator or manager approves it.
+    if (kind != 'found' && !(approver ?? actor).can(Perm.stockLossApprove)) {
+      throw ValidationError('needs_approval', 'Taking stock off as $kind needs the owner or manager to approve');
+    }
     ctx.guardWrite();
     require(reason.trim().length >= 3, 'reason_required', 'Please write the reason for this adjustment');
     require(['damaged', 'expired', 'missing', 'write_off', 'found'].contains(kind), 'bad_kind', 'Invalid adjustment');
@@ -342,7 +347,8 @@ class StockService {
         'created_by': actor.userId, 'journal_id': jid, 'created_at': ctx.now(),
       });
       ctx.audit(actor, 'stock.adjust', entity: 'adjustment', entityId: id,
-          details: {'kind': kind, 'reason': reason, 'lines': lines.length, 'loss': loss, 'gain': gain});
+          details: {'kind': kind, 'reason': reason, 'lines': lines.length, 'loss': loss, 'gain': gain,
+            if (approver != null) 'approved_by': approver.displayName});
       return id;
     });
   }
@@ -377,7 +383,7 @@ class StockService {
     });
   }
 
-  void postCount(Actor actor, String countId, String reason) {
+  void postCount(Actor actor, String countId, String reason, {Actor? approver}) {
     actor.require(Perm.stockAdjust);
     ctx.guardWrite();
     final c = db.one('SELECT * FROM stock_counts WHERE id = ?', [countId]);
@@ -395,7 +401,7 @@ class StockService {
         if (diff > 0) found.add(rec);
       }
       String? adj;
-      if (missing.isNotEmpty) adj = adjust(actor, locationId: loc, kind: 'missing', reason: 'Stock count: $reason', lines: missing);
+      if (missing.isNotEmpty) adj = adjust(actor, locationId: loc, kind: 'missing', reason: 'Stock count: $reason', lines: missing, approver: approver);
       if (found.isNotEmpty) adj = adjust(actor, locationId: loc, kind: 'found', reason: 'Stock count: $reason', lines: found);
       db.exec("UPDATE stock_counts SET status = 'posted', posted_adjustment_id = ? WHERE id = ?", [adj, countId]);
     });

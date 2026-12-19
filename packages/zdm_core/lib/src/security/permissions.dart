@@ -59,8 +59,11 @@ abstract class Perm {
   static const cloudManage = 'cloud.manage';
   // 1.4.5: company totals (udhaar, recovery, sale) and dashboards; staff see only each shop's own balance.
   static const totalsView = 'totals.view';
+  /// Approve taking damaged, expired or missing stock off the books.
+  static const stockLossApprove = 'stock.loss_approve';
 
   /// Added in 1.4.5; merged into the built-in roles of older companies.
+  static const added146 = <String, List<String>>{'Owner': [stockLossApprove], 'Administrator': [stockLossApprove], 'Manager': [stockLossApprove]};
   static const added145 = <String, List<String>>{
     'Owner': [totalsView],
     'Administrator': [totalsView],
@@ -87,7 +90,7 @@ abstract class Perm {
     depositsManage, waterManage, expensesCreate, expensesApprove, accountingView,
     accountingPost, accountingReverse, reportsView, reportsFinancial, staffManage,
     schemesManage, syncManage, backupManage, licenseManage, auditView, exportData,
-    visitsCreate, dispatchManage, deliveryRun, teamView, cloudManage, totalsView,
+    visitsCreate, dispatchManage, deliveryRun, teamView, cloudManage, totalsView, stockLossApprove,
   ];
 }
 
@@ -116,7 +119,7 @@ class DefaultRoles {
           Perm.closingApprove, Perm.containersManage, Perm.depositsManage, Perm.waterManage,
           Perm.expensesCreate, Perm.expensesApprove, Perm.reportsView, Perm.staffManage,
           Perm.schemesManage, Perm.syncManage, Perm.exportData, Perm.visitsCreate, Perm.dispatchManage, Perm.teamView,
-          Perm.totalsView,
+          Perm.totalsView, Perm.stockLossApprove,
         ],
         accountant: [
           Perm.productsView, Perm.pricesView, Perm.customersView, Perm.customersAll,

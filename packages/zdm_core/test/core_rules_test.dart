@@ -88,14 +88,14 @@ void main() {
     expect(() => c.reports.trialBalance(sm), throwsA(isA<PermissionDenied>()));
   });
 
-  test('login: PBKDF2 password, lockout after 5 wrong attempts', () {
+  test('login: PBKDF2 password, lockout after 10 wrong attempts', () {
     PasswordHasher.iterations = 2000; // faster in tests; production default is 60000
     final w = World();
     final c = w.core;
     c.users.create(w.owner, username: 'owner', displayName: 'Owner', role: DefaultRoles.owner, password: 'secret123', pin: '1234');
     expect(c.users.login('owner', 'secret123').can(Perm.licenseManage), isTrue);
     expect(c.users.login('owner', '1234', pin: true).userId, isNotEmpty);
-    for (var i = 0; i < 5; i++) {
+    for (var i = 0; i < 10; i++) {
       expect(() => c.users.login('owner', 'wrong'), throwsA(isA<LoginFailed>()));
     }
     expect(() => c.users.login('owner', 'secret123'), throwsA(predicate((e) => e is LoginFailed && e.code == 'locked')));

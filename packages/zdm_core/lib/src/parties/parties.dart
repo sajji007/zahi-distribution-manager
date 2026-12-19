@@ -270,6 +270,7 @@ class CustomerService {
       if (bal == 0) continue;
       final b = [0, 0, 0, 0];
       var left = bal;
+      var oldest = 0;
       // Walk invoices newest first; whatever is left is the oldest debt.
       final invs = db.query("SELECT date, total FROM invoices WHERE customer_id = ? AND status = 'posted' ORDER BY date DESC",
           [c['id']]);
@@ -278,10 +279,14 @@ class CustomerService {
         final amt = (i['total'] as int) < left ? i['total'] as int : left;
         final age = today.difference(DateTime.parse(i['date'] as String)).inDays;
         b[age <= 30 ? 0 : age <= 60 ? 1 : age <= 90 ? 2 : 3] += amt;
+        if (age > oldest) oldest = age;
         left -= amt;
       }
-      if (left > 0) b[3] += left; // opening balances count as oldest
-      out.add({...c, 'balance': bal, 'd0_30': b[0], 'd31_60': b[1], 'd61_90': b[2], 'd90p': b[3]});
+      if (left > 0) {
+        b[3] += left; // opening balances count as oldest
+        if (oldest < 91) oldest = 91;
+      }
+      out.add({...c, 'balance': bal, 'd0_30': b[0], 'd31_60': b[1], 'd61_90': b[2], 'd90p': b[3], 'oldest_days': bal > 0 ? oldest : 0});
     }
     return out;
   }

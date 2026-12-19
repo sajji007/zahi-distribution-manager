@@ -93,8 +93,31 @@ class SalesService {
   ZdmDatabase get db => ctx.db;
 
   /// Prices lines exactly as posting will. Safe to call for previews.
+  /// Largest discount (percent of the bill) this person may give without
+  /// approval, from Settings > Discount limits. Null = no limit (owner,
+  /// administrator, or no limit set for the role).
+  double? discountLimitPct(Actor a) {
+    if (a.can(Perm.setup) || a.userId == Actor.system().userId) return null;
+    final v = db.setting('discount_max:${a.roleName}') ?? db.setting('office_discount_max:${a.roleName}');
+    final pct = double.tryParse(v ?? '');
+    return pct == null || pct < 0 ? null : pct;
+  }
+
+  /// Checks the manual discount (line + bill discount, not schemes)
+  /// against the limit of [actor], or of [approver] when one approved it.
+  void checkDiscountLimit(Actor actor, {required int subtotal, required int manualDiscount, Actor? approver}) {
+    if (manualDiscount <= 0 || subtotal <= 0) return;
+    final limit = discountLimitPct(approver ?? actor);
+    if (limit == null) return;
+    final pct = manualDiscount * 100 / subtotal;
+    if (pct > limit + 0.0001) {
+      throw ValidationError('discount_limit',
+          'Discount ${pct.toStringAsFixed(1)}% is more than the ${limit.toStringAsFixed(limit % 1 == 0 ? 0 : 1)}% allowed. Ask the owner or manager to approve.');
+    }
+  }
+
   InvoiceDraft price(Actor actor, {required String customerId, required List<SaleLineInput> lines,
-      int invoiceDiscount = 0, String? date}) {
+      int invoiceDiscount = 0, String? date, Actor? approver}) {
     final c = customers.get(customerId);
     final d = date ?? ctx.today();
     final out = <PricedLine>[];
@@ -133,6 +156,8 @@ class SalesService {
     final lineDisc = out.fold<int>(0, (a, l) => a + l.discount);
     if (invoiceDiscount > 0) actor.require(Perm.salesDiscount);
     require(invoiceDiscount >= 0 && invoiceDiscount <= subtotal - lineDisc, 'discount_too_big', 'Invoice discount too big');
+    checkDiscountLimit(actor, subtotal: subtotal, approver: approver,
+        manualDiscount: invoiceDiscount + lines.fold<int>(0, (a, l) => a + l.discount));
     final alloc = Money.allocate(invoiceDiscount, out.map((l) => l.net).toList());
     var taxEx = 0, taxIn = 0;
     for (var i = 0; i < out.length; i++) {
@@ -203,7 +228,7 @@ class SalesService {
     if (loc['type'] == 'vehicle') vehicleId ??= loc['vehicle_id'] as String?;
     final d = date ?? ctx.today();
     ctx.ensureVehicleDayOpen(vehicleId, d);
-    final draft = price(actor, customerId: customerId, lines: lines, invoiceDiscount: invoiceDiscount, date: d);
+    final draft = price(actor, customerId: customerId, lines: lines, invoiceDiscount: invoiceDiscount, date: d, approver: creditApprover);
     for (final p in payments) {
       require(p.amount > 0, 'amount_positive', 'Payment amounts must be more than zero');
       require(Ledger.methods.contains(p.method), 'bad_method', 'Invalid payment method');
@@ -568,8 +593,8 @@ class SalesService {
   /// Cancels an invoice by reversal entries. Only allowed when there are
   /// no returns and no later recoveries allocated to it; payments taken
   /// with the invoice are reversed too. The invoice row stays, marked.
-  void cancelInvoice(Actor actor, String invoiceId, String reason) {
-    actor.require(Perm.accountingReverse);
+  void cancelInvoice(Actor actor, String invoiceId, String reason, {Actor? approver}) {
+    (approver ?? actor).require(Perm.accountingReverse);
     ctx.guardWrite();
     require(reason.trim().length >= 3, 'reason_required', 'Reason required');
     final inv = db.one('SELECT * FROM invoices WHERE id = ?', [invoiceId]);
@@ -610,7 +635,8 @@ class SalesService {
         final dl = db.intOf('SELECT COALESCE(SUM(delivered_base_qty),0) FROM order_lines WHERE order_id = ?', [inv['order_id']]);
         if (dl == 0) db.exec("UPDATE orders SET status = 'loaded', rev = rev + 1 WHERE id = ?", [inv['order_id']]);
       }
-      ctx.audit(actor, 'invoice.cancel', entity: 'invoice', entityId: invoiceId, details: {'reason': reason});
+      ctx.audit(actor, 'invoice.cancel', entity: 'invoice', entityId: invoiceId,
+          details: {'reason': reason, if (approver != null) 'approved_by': approver.displayName});
     });
   }
 

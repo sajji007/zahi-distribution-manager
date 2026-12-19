@@ -69,7 +69,7 @@ class UserService {
   UserService(this.ctx);
   ZdmDatabase get db => ctx.db;
 
-  static const maxAttempts = 5;
+  static const maxAttempts = 10;
   static const lockMinutes = 15;
 
   void seedRoles() {
@@ -93,6 +93,13 @@ class UserService {
           final missing = add145.where((p) => !cur.contains(p)).toList();
           if (missing.isNotEmpty) db.exec('UPDATE roles SET permissions = ? WHERE id = ?', [jsonEncode([...cur, ...missing]), have['id']]);
         }
+        // 1.4.6: stock loss approval for owner, administrator and manager, once.
+        final add146 = Perm.added146[e.key];
+        if (add146 != null && have['is_system'] == 1 && db.setting('roles_v146') == null) {
+          final cur = (jsonDecode(db.one('SELECT permissions FROM roles WHERE id = ?', [have['id']])!['permissions'] as String) as List).cast<String>();
+          final missing = add146.where((p) => !cur.contains(p)).toList();
+          if (missing.isNotEmpty) db.exec('UPDATE roles SET permissions = ? WHERE id = ?', [jsonEncode([...cur, ...missing]), have['id']]);
+        }
         continue;
       }
       db.insert('roles', {
@@ -106,6 +113,7 @@ class UserService {
   void markRolesUpgraded() {
     if (db.setting('roles_v12') == null) db.setSetting('roles_v12', '1');
     if (db.setting('roles_v145') == null) db.setSetting('roles_v145', '1');
+    if (db.setting('roles_v146') == null) db.setSetting('roles_v146', '1');
   }
 
   String roleId(String name) =>
@@ -200,6 +208,30 @@ class UserService {
     db.exec('UPDATE users SET failed_attempts = 0, locked_until = NULL WHERE id = ?', [u['id']]);
     final a = actorFor(u['id'] as String, deviceId: deviceId);
     ctx.audit(a, 'login', entity: 'user', entityId: a.userId);
+    return a;
+  }
+
+  /// Owner/manager approval on the spot: checks their PIN or password
+  /// (wrong tries count toward the lock like a login) and that they hold
+  /// [perm]. Returns them as the approver; nobody is logged in or out.
+  Actor approve(String username, String secret, {required String perm, String? forWhat}) {
+    final u = db.one('SELECT * FROM users WHERE username = ?', [username.trim()]);
+    if (u == null || u['active'] != 1) throw LoginFailed('bad_credentials', 'Wrong username or PIN');
+    final locked = u['locked_until'] as String?;
+    if (locked != null && locked.compareTo(ctx.now()) > 0) {
+      throw LoginFailed('locked', 'Too many wrong attempts. Try again after $lockMinutes minutes.');
+    }
+    final ok = PasswordHasher.verify(secret, u['pin_hash'] as String?) || PasswordHasher.verify(secret, u['password_hash'] as String?);
+    if (!ok) {
+      final n = (u['failed_attempts'] as int) + 1;
+      final lock = n >= maxAttempts ? ctx.clock.nowUtc().add(const Duration(minutes: lockMinutes)).toIso8601String() : null;
+      db.exec('UPDATE users SET failed_attempts = ?, locked_until = ? WHERE id = ?', [lock == null ? n : 0, lock, u['id']]);
+      throw LoginFailed('bad_credentials', 'Wrong username or PIN');
+    }
+    db.exec('UPDATE users SET failed_attempts = 0, locked_until = NULL WHERE id = ?', [u['id']]);
+    final a = actorFor(u['id'] as String);
+    if (!a.can(perm)) throw ValidationError('not_allowed', '${a.displayName} cannot approve this');
+    ctx.audit(a, 'approval', entity: 'user', entityId: a.userId, details: {'perm': perm, 'for': ?forWhat});
     return a;
   }
 

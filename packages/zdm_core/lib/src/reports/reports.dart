@@ -6,6 +6,7 @@ import '../db/database.dart';
 import '../inventory/stock.dart';
 import '../parties/parties.dart';
 import '../security/permissions.dart';
+import '../staff/commission.dart';
 import '../util/common.dart';
 
 /// Read-only reports. Each method returns plain rows so the UI, PDF and
@@ -15,7 +16,8 @@ class ReportService {
   final Ledger ledger;
   final StockService stock;
   final CustomerService customers;
-  ReportService(this.ctx, this.ledger, this.stock, this.customers);
+  final CommissionService commissions;
+  ReportService(this.ctx, this.ledger, this.stock, this.customers, this.commissions);
   ZdmDatabase get db => ctx.db;
 
   /// Owner dashboard for one day. Financial figures need reportsFinancial.
@@ -42,6 +44,8 @@ class ReportService {
       'low_stock_items': stock.lowStock().length,
       'expiring_items': stock.expiring().length,
       'sync_conflicts': q("SELECT COUNT(*) FROM sync_conflicts WHERE status = 'open'"),
+      'below_cost_today': q("SELECT COUNT(*) FROM invoice_lines l JOIN invoices i ON i.id = l.invoice_id "
+          "WHERE i.date = ? AND i.status = 'posted' AND l.line_total < l.cogs", [d]),
       'customers_active': q('SELECT COUNT(*) FROM customers WHERE archived = 0'),
       'containers_with_customers': q("SELECT COALESCE(SUM(qty),0) FROM container_balances WHERE holder_type = 'customer'"),
       'top_products_today': db.query(
@@ -215,8 +219,113 @@ class ReportService {
   List<Row> dailyClosings(Actor actor, {required String from, required String to}) {
     actor.require(Perm.reportsView);
     return db.query(
-        "SELECT c.date, v.number vehicle, c.status, c.expected_cash, c.handed_cash, c.difference, c.explanation FROM vehicle_closings c "
-        "JOIN vehicles v ON v.id = c.vehicle_id WHERE c.date BETWEEN ? AND ? ORDER BY c.date DESC, v.number", [from, to]);
+        "SELECT c.date, v.number vehicle, s.name salesman, c.status, c.expected_cash, c.handed_cash, c.difference, c.explanation FROM vehicle_closings c "
+        "JOIN vehicles v ON v.id = c.vehicle_id LEFT JOIN staff s ON s.id = v.salesman_id "
+        "WHERE c.date BETWEEN ? AND ? ORDER BY c.date DESC, v.number", [from, to]);
+  }
+
+  /// Items sold for less than they cost (after discounts).
+  List<Row> belowCost(Actor actor, {required String from, required String to}) {
+    actor.require(Perm.pricesView);
+    return db.query(
+        "SELECT i.date, i.invoice_no, c.name customer, s.name salesman, p.name product, l.base_qty qty, l.line_total sold, "
+        "l.cogs cost, l.cogs - l.line_total loss FROM invoice_lines l JOIN invoices i ON i.id = l.invoice_id "
+        "JOIN customers c ON c.id = i.customer_id JOIN products p ON p.id = l.product_id LEFT JOIN staff s ON s.id = i.salesman_id "
+        "WHERE i.status = 'posted' AND i.date BETWEEN ? AND ? AND l.line_total < l.cogs ORDER BY i.date DESC, loss DESC", [from, to]);
+  }
+
+  /// Who changed which product rate, and when.
+  List<Row> rateChanges(Actor actor, {required String from, required String to}) {
+    actor.require(Perm.pricesView);
+    final out = <Row>[];
+    for (final a in db.query(
+        "SELECT a.at, COALESCE(u.display_name, u.username, a.user_id) user, p.name product, a.details FROM audit_log a "
+        "LEFT JOIN users u ON u.id = a.user_id LEFT JOIN products p ON p.id = a.entity_id "
+        "WHERE a.action = 'product.update' AND a.at >= ? AND a.at <= ? ORDER BY a.at DESC", ['${from}T00:00:00', '${to}T23:59:59'])) {
+      final d = jsonDecode(a['details'] as String? ?? '{}') as Map;
+      final o = (d['old_prices'] as List?) ?? const [], n = (d['new_prices'] as List?) ?? const [];
+      if (o.length < 2 || n.length < 2 || (o[0] == n[0] && o[1] == n[1])) continue;
+      out.add({'at': (a['at'] as String).replaceFirst('T', ' ').substring(0, 16), 'user': a['user'], 'product': a['product'],
+        'old_cost': o[0], 'new_cost': n[0], 'old_rate': o[1], 'new_rate': n[1]});
+    }
+    return out;
+  }
+
+  /// Shops to collect from: every customer with udhaar, oldest debt first.
+  /// [salesmanId] limits it to one salesman's shops.
+  List<Row> recoveryList(Actor actor, {String? salesmanId}) {
+    actor.require(Perm.reportsView);
+    final info = {
+      for (final c in db.query('SELECT c.id, c.salesman_id, c.shop_name, r.name route, s.name salesman FROM customers c '
+          'LEFT JOIN routes r ON r.id = c.route_id LEFT JOIN staff s ON s.id = c.salesman_id WHERE c.archived = 0'))
+        c['id']: c,
+    };
+    final rows = [
+      for (final a in customers.aging())
+        if ((a['balance'] as int) > 0 && info[a['id']] != null && (salesmanId == null || info[a['id']]!['salesman_id'] == salesmanId))
+          {
+            'customer': a['name'], 'shop': info[a['id']]!['shop_name'], 'mobile': a['mobile'], 'route': info[a['id']]!['route'],
+            'salesman': info[a['id']]!['salesman'], 'oldest_days': a['oldest_days'], 'balance': a['balance'],
+          },
+    ];
+    rows.sort((x, y) {
+      final d = (y['oldest_days'] as int).compareTo(x['oldest_days'] as int);
+      return d != 0 ? d : (y['balance'] as int).compareTo(x['balance'] as int);
+    });
+    return rows;
+  }
+
+  /// Sales and recoveries recorded more than [meters] away from the shop's
+  /// map point (both need a location). For checking field staff.
+  List<Row> farFromShop(Actor actor, {required String from, required String to, int meters = 300}) {
+    actor.require(Perm.reportsView);
+    final rows = <Row>[];
+    void add(String type, Row r) {
+      final d = distanceMeters((r['lat'] as num).toDouble(), (r['lng'] as num).toDouble(),
+          (r['clat'] as num).toDouble(), (r['clng'] as num).toDouble());
+      if (d > meters) {
+        rows.add({'date': r['date'], 'type': type, 'number': r['no'], 'customer': r['customer'], 'salesman': r['salesman'],
+          'distance_m': d.round(), 'amount': r['amount']});
+      }
+    }
+    for (final r in db.query(
+        "SELECT i.date, i.invoice_no no, c.name customer, s.name salesman, i.total amount, i.lat, i.lng, c.lat clat, c.lng clng "
+        "FROM invoices i JOIN customers c ON c.id = i.customer_id LEFT JOIN staff s ON s.id = i.salesman_id "
+        "WHERE i.status = 'posted' AND i.date BETWEEN ? AND ? AND i.lat IS NOT NULL AND c.lat IS NOT NULL", [from, to])) {
+      add('sale', r);
+    }
+    for (final r in db.query(
+        "SELECT r.date, r.receipt_no no, c.name customer, s.name salesman, r.amount, r.lat, r.lng, c.lat clat, c.lng clng "
+        "FROM receipts r JOIN customers c ON c.id = r.customer_id LEFT JOIN staff s ON s.id = r.salesman_id "
+        "WHERE r.status = 'posted' AND r.kind = 'recovery' AND r.date BETWEEN ? AND ? AND r.lat IS NOT NULL AND c.lat IS NOT NULL", [from, to])) {
+      add('recovery', r);
+    }
+    rows.sort((a, b) => (b['date'] as String).compareTo(a['date'] as String));
+    return rows;
+  }
+
+  /// Each salesman: sales, recovery, monthly targets, how much of the
+  /// target is done, commission and cash short/extra at closings.
+  List<Row> salesmanPerformance(Actor actor, {required String from, required String to}) {
+    actor.require(Perm.reportsView);
+    return [
+      for (final st in db.query("SELECT id, name FROM staff WHERE kind = 'salesman' ORDER BY name"))
+        () {
+          final c = commissions.compute(st['id'] as String, from: from, to: to);
+          final t = c['monthly_sales_target']!, rt = c['monthly_recovery_target']!;
+          final shortage = db.intOf(
+              'SELECT COALESCE(SUM(c.difference),0) FROM vehicle_closings c JOIN vehicles v ON v.id = c.vehicle_id '
+              'WHERE v.salesman_id = ? AND c.date BETWEEN ? AND ?', [st['id'], from, to]);
+          return <String, Object?>{
+            'salesman': st['name'], 'sales': c['net_sales'], 'sales_target': t,
+            'sales_done_pct': t == 0 ? '-' : '${(c['net_sales']! * 100 / t).round()}%',
+            'recovery': c['recovery'], 'recovery_target': rt,
+            'recovery_done_pct': rt == 0 ? '-' : '${(c['recovery']! * 100 / rt).round()}%',
+            'commission': actor.can(Perm.reportsFinancial) ? c['total'] : null,
+            'cash_short_extra': shortage,
+          }..removeWhere((k, v) => v == null);
+        }(),
+    ];
   }
 
   List<Row> auditTrail(Actor actor, {String? from, String? to, String? userId, int limit = 1000}) {

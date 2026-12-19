@@ -216,9 +216,9 @@ class VehicleService {
 
   /// Damaged stock found on the vehicle (moved to damaged bin).
   String vehicleDamage(Actor actor, {required String vehicleId, required String productId, required int baseQty,
-      required String reason}) {
+      required String reason, Actor? approver}) {
     return stock.adjust(actor, locationId: locationOf(vehicleId), kind: 'damaged', reason: reason,
-        lines: [(productId: productId, baseQty: baseQty, batchId: null)]);
+        lines: [(productId: productId, baseQty: baseQty, batchId: null)], approver: approver);
   }
 
   // ---------------- daily closing ----------------
