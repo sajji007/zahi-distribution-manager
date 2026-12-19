@@ -44,7 +44,7 @@ class ZdmApp extends StatelessWidget {
             builder: (c, child) {
               final mq = MediaQuery.of(c);
               // Phones get the compact look (small text, flat cards).
-              Z.compact = mq.size.width < 600;
+              Z.compact = mq.size.width < 600 || app.db.setting('ui_look') == 'compact';
               Widget body = Listener(onPointerDown: (_) => app.touch(), child: child!);
               if (Z.compact) body = Theme(data: zCompactTheme(Theme.of(c), urdu: app.rtl), child: body);
               return MediaQuery(

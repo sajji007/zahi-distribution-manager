@@ -141,7 +141,7 @@ class _ShellState extends State<Shell> {
           autofocus: true,
           child: Scaffold(
             body: Row(children: [
-              SizedBox(width: width >= 1200 ? 256 : 224, child: _Sidebar(dests: dests, index: index, onPick: (i) => setState(() => index = i))),
+              SizedBox(width: Z.compact ? 210 : width >= 1200 ? 256 : 224, child: _Sidebar(dests: dests, index: index, onPick: (i) => setState(() => index = i))),
               Expanded(child: body),
             ]),
           ),
@@ -222,9 +222,10 @@ class _Sidebar extends StatelessWidget {
     final app = AppScope.of(context);
     final logo = companyLogo(app.db);
     // Point-of-sale look: a dark side menu in the chosen colour.
-    final sideBg = Color.lerp(Z.g2, const Color(0xFF0B0B1A), 0.62)!;
+    final sideBg = Z.compact ? Z.card(context) : Color.lerp(Z.g2, const Color(0xFF0B0B1A), 0.62)!;
+    final fg = Z.compact ? Z.text(context) : Colors.white;
     return Container(
-      decoration: BoxDecoration(color: sideBg),
+      decoration: BoxDecoration(color: sideBg, border: Z.compact ? Border(right: BorderSide(color: Z.lineOf(context))) : null),
       child: SafeArea(
         child: Column(children: [
           Padding(
@@ -237,8 +238,8 @@ class _Sidebar extends StatelessWidget {
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(app.db.setting('business_name') ?? context.tr('app_name'),
-                      maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5, color: Colors.white)),
-                  Text('Zahi Distribution', style: TextStyle(color: Colors.white.withValues(alpha: .65), fontSize: 11.5)),
+                      maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w800, fontSize: Z.compact ? 14 : 15.5, color: fg)),
+                  Text('Zahi Distribution', style: TextStyle(color: fg.withValues(alpha: .65), fontSize: 11.5)),
                 ]),
               ),
             ]),
@@ -251,21 +252,21 @@ class _Sidebar extends StatelessWidget {
           Container(
             margin: const EdgeInsets.fromLTRB(12, 4, 12, 12),
             padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(color: Colors.white.withValues(alpha: .10), borderRadius: BorderRadius.circular(14)),
+            decoration: BoxDecoration(color: fg.withValues(alpha: Z.compact ? .05 : .10), borderRadius: BorderRadius.circular(Z.compact ? 8 : 14)),
             child: Row(children: [
               LetterAvatar(app.actor!.displayName, size: 38),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(app.actor!.displayName, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, color: Colors.white)),
-                  Text(app.actor!.roleName, style: TextStyle(color: Colors.white.withValues(alpha: .65), fontSize: 11.5)),
+                  Text(app.actor!.displayName, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w700, color: fg)),
+                  Text(app.actor!.roleName, style: TextStyle(color: fg.withValues(alpha: .65), fontSize: 11.5)),
                 ]),
               ),
               IconButton(
                 key: const Key('nav_logout'),
                 tooltip: '${context.tr('logout')} (Ctrl+Shift+L)',
                 onPressed: app.logout,
-                icon: Icon(Icons.logout_rounded, color: Z.o1),
+                icon: Icon(Icons.logout_rounded, color: Z.compact ? Z.red : Z.o1),
               ),
             ]),
           ),
@@ -278,11 +279,13 @@ class _Sidebar extends StatelessWidget {
     final d = dests[i];
     final on = i == index;
     final key = shellShortcuts[d.key];
+    final c = Z.compact;
+    final fg = c ? (on ? Z.accent(context) : Z.text(context)) : (on ? Colors.white : Colors.white.withValues(alpha: .88));
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 2),
+      padding: EdgeInsets.symmetric(vertical: c ? 1 : 2),
       child: Container(
         decoration: on
-            ? BoxDecoration(color: Z.g2, borderRadius: BorderRadius.circular(12))
+            ? BoxDecoration(color: c ? Z.softOf(context) : Z.g2, borderRadius: BorderRadius.circular(c ? 8 : 12))
             : null,
         child: Material(
           type: MaterialType.transparency,
@@ -291,17 +294,17 @@ class _Sidebar extends StatelessWidget {
             borderRadius: BorderRadius.circular(16),
             onTap: () => onPick(i),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              padding: EdgeInsets.symmetric(horizontal: 12, vertical: c ? 7 : 10),
               child: Row(children: [
-                Icon(d.icon, size: 21, color: on ? Colors.white : Colors.white.withValues(alpha: .72)),
+                Icon(d.icon, size: c ? 19 : 21, color: c ? (on ? Z.accent(context) : Z.sub(context)) : (on ? Colors.white : Colors.white.withValues(alpha: .72))),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(context.tr(d.key),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontWeight: on ? FontWeight.w700 : FontWeight.w500, color: on ? Colors.white : Colors.white.withValues(alpha: .88))),
+                      style: TextStyle(fontWeight: on ? FontWeight.w700 : FontWeight.w500, fontSize: c ? 13 : null, color: fg)),
                 ),
-                if (key != null) KeyHint(key.keyLabel, color: Colors.white.withValues(alpha: on ? 1 : .7)),
+                if (key != null) KeyHint(key.keyLabel, color: c ? Z.sub(context) : Colors.white.withValues(alpha: on ? 1 : .7)),
               ]),
             ),
           ),

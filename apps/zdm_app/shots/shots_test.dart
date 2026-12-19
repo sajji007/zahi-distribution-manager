@@ -75,6 +75,7 @@ Future<AppState> seeded(WidgetTester tester) async {
   }
   clock.set(DateTime.utc(2026, 12, 14, 6));
   if (Platform.environment['SHOTS_DARK'] == '1') s.db.setSetting('ui_theme', 'dark');
+  if (Platform.environment['SHOTS_LOOK'] != null) s.db.setSetting('ui_look', Platform.environment['SHOTS_LOOK']!);
   return s;
 }
 
