@@ -745,7 +745,7 @@ class _TeamTodayScreenState extends State<TeamTodayScreen> {
                       if (t['lat'] != null)
                         IconButton(
                           tooltip: context.tr('open_map'),
-                          icon: const Icon(Icons.location_on, color: Z.o2),
+                          icon: Icon(Icons.location_on, color: Z.o2),
                           onPressed: () => launchUrl(Uri.parse(TeamService.mapLink((t['lat'] as num).toDouble(), (t['lng'] as num).toDouble())),
                               mode: LaunchMode.externalApplication),
                         ),

@@ -8,7 +8,7 @@ import 'state.dart';
 import 'ui/zui.dart';
 
 /// Kept for older code that still names the brand colour.
-const zahiBlue = Z.g2;
+Color get zahiBlue => Z.g2;
 
 ThemeData zdmTheme(Brightness b, {required bool urdu}) => zahiTheme(b, urdu: urdu);
 

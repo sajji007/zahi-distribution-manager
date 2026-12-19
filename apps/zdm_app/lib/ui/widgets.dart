@@ -56,7 +56,7 @@ Future<bool> confirm(BuildContext context, String message) async {
     builder: (c) => ZDialog(
       compact: true,
       title: Row(children: [
-        const Chip3D(icon: Icons.help_outline, colors: Z.orange, size: 40),
+        Chip3D(icon: Icons.help_outline, colors: Z.orange, size: 40),
         const SizedBox(width: 12),
         Expanded(child: Text(context.tr('confirm'))),
       ]),

@@ -6,27 +6,53 @@ import 'package:material_ui/material_ui.dart';
 /// rounded fields and shopping-app style tiles. Every screen takes its
 /// colours and shapes from here so the look stays the same everywhere.
 class Z {
-  static const g1 = Color(0xFF22C55E);
-  static const g2 = Color(0xFF059669);
-  static const o1 = Color(0xFFFDBA74);
-  static const o2 = Color(0xFFF97316);
+  // The colour set (palette) can be changed in Settings; see [apply].
+  static Color g1 = const Color(0xFF6366F1);
+  static Color g2 = const Color(0xFF4F46E5);
+  static Color o1 = const Color(0xFFFCD34D);
+  static Color o2 = const Color(0xFFF59E0B);
   static const red = Color(0xFFEF4444);
-  static const bg = Color(0xFFF2F7F4);
-  static const ink = Color(0xFF0E2A1F);
-  static const muted = Color(0xFF6B8077);
-  static const soft = Color(0xFFDCFCE7);
-  static const line = Color(0xFFE3ECE6);
-  static const shadowTint = Color(0xFF105E3C);
+  static Color bg = const Color(0xFFF5F6FC);
+  static Color ink = const Color(0xFF1E1B4B);
+  static Color muted = const Color(0xFF6B7280);
+  static Color soft = const Color(0xFFE0E7FF);
+  static Color line = const Color(0xFFE5E7F3);
+  static Color shadowTint = const Color(0xFF312E81);
 
-  static const dBg = Color(0xFF0B1712);
-  static const dCard = Color(0xFF14261E);
-  static const dLine = Color(0xFF24402F);
-  static const dInk = Color(0xFFE6F2EC);
-  static const dMuted = Color(0xFF93AC9F);
-  static const dSoft = Color(0xFF173A28);
+  static Color dBg = const Color(0xFF0E1022);
+  static Color dCard = const Color(0xFF181B33);
+  static Color dLine = const Color(0xFF2A2E52);
+  static Color dInk = const Color(0xFFEEF0FF);
+  static Color dMuted = const Color(0xFF9CA3C7);
+  static Color dSoft = const Color(0xFF23264A);
 
-  static const green = [g1, g2];
-  static const orange = [o1, o2];
+  static List<Color> get green => [g1, g2];
+  static List<Color> get orange => [o1, o2];
+
+  /// Colour sets the owner can pick in Settings. Order: g1 g2 o1 o2 bg ink
+  /// muted soft line shadow, then dark bg card line ink muted soft.
+  static const palettes = <String, (String, List<int>)>{
+    'indigo': ('Royal Indigo', [0xFF818CF8, 0xFF4F46E5, 0xFFFCD34D, 0xFFF59E0B, 0xFFF5F6FC, 0xFF1E1B4B, 0xFF6B7280, 0xFFE0E7FF, 0xFFE5E7F3, 0xFF312E81,
+      0xFF0E1022, 0xFF181B33, 0xFF2A2E52, 0xFFEEF0FF, 0xFF9CA3C7, 0xFF23264A]),
+    'hara': ('Hara Bazaar', [0xFF22C55E, 0xFF059669, 0xFFFDBA74, 0xFFF97316, 0xFFF2F7F4, 0xFF0E2A1F, 0xFF6B8077, 0xFFDCFCE7, 0xFFE3ECE6, 0xFF105E3C,
+      0xFF0B1712, 0xFF14261E, 0xFF24402F, 0xFFE6F2EC, 0xFF93AC9F, 0xFF173A28]),
+    'teal': ('Teal & Coral', [0xFF2DD4BF, 0xFF0F766E, 0xFFFDA4AF, 0xFFF43F5E, 0xFFF0F9F8, 0xFF0B2B2A, 0xFF5F7C7A, 0xFFCCFBF1, 0xFFDCEDEA, 0xFF134E4A,
+      0xFF081A19, 0xFF10292A, 0xFF1F4342, 0xFFE6F5F3, 0xFF8FB3AF, 0xFF143634]),
+    'gold': ('Midnight Gold', [0xFFFACC15, 0xFFCA8A04, 0xFFFDBA74, 0xFFEA580C, 0xFFF7F6F2, 0xFF1C1917, 0xFF78716C, 0xFFFEF9C3, 0xFFE7E5E4, 0xFF422006,
+      0xFF0B0F19, 0xFF141B2B, 0xFF232D45, 0xFFF1F5F9, 0xFF94A3B8, 0xFF2A2412]),
+    'sky': ('Sky Blue & Lime', [0xFF38BDF8, 0xFF0284C7, 0xFFBEF264, 0xFF65A30D, 0xFFF2F8FC, 0xFF0C2233, 0xFF64788A, 0xFFE0F2FE, 0xFFE1ECF4, 0xFF0C4A6E,
+      0xFF07141D, 0xFF0F2130, 0xFF1D3A50, 0xFFE6F3FB, 0xFF8FA9BC, 0xFF0F2C40]),
+  };
+
+  static String current = 'indigo';
+
+  static void apply(String? name) {
+    final p = palettes[name] ?? palettes['indigo']!;
+    current = palettes.containsKey(name) ? name! : 'indigo';
+    final c = [for (final v in p.$2) Color(v)];
+    g1 = c[0]; g2 = c[1]; o1 = c[2]; o2 = c[3]; bg = c[4]; ink = c[5]; muted = c[6]; soft = c[7]; line = c[8]; shadowTint = c[9];
+    dBg = c[10]; dCard = c[11]; dLine = c[12]; dInk = c[13]; dMuted = c[14]; dSoft = c[15];
+  }
 
   /// Colour pairs for the 3D icon chips (light, dark end of the gradient).
   static const chips = <List<Color>>[
@@ -325,11 +351,12 @@ ThemeData zahiTheme(Brightness b, {required bool urdu}) {
 class Chip3D extends StatelessWidget {
   final IconData? icon;
   final Widget? child;
-  final List<Color> colors;
+  final List<Color>? _colors;
+  List<Color> get colors => _colors ?? Z.green;
   final double size;
   final double? iconSize;
   final double? radius;
-  const Chip3D({super.key, this.icon, this.child, this.colors = Z.green, this.size = 52, this.iconSize, this.radius});
+  const Chip3D({super.key, this.icon, this.child, List<Color>? colors, this.size = 52, this.iconSize, this.radius}) : _colors = colors;
 
   @override
   Widget build(BuildContext context) {
@@ -402,11 +429,12 @@ class GradientButton extends StatelessWidget {
   final String label;
   final IconData? icon;
   final VoidCallback? onPressed;
-  final List<Color> colors;
+  final List<Color>? _colors;
+  List<Color> get colors => _colors ?? Z.green;
   final double height;
   final bool expand;
   final Widget? trailing;
-  const GradientButton({super.key, required this.label, this.icon, this.onPressed, this.colors = Z.green, this.height = 54, this.expand = true, this.trailing});
+  const GradientButton({super.key, required this.label, this.icon, this.onPressed, List<Color>? colors, this.height = 54, this.expand = true, this.trailing}) : _colors = colors;
 
   @override
   Widget build(BuildContext context) {
@@ -473,9 +501,10 @@ class HeroBanner extends StatelessWidget {
   final String label;
   final String value;
   final List<(String, String)> minis;
-  final List<Color> colors;
+  final List<Color>? _colors;
+  List<Color> get colors => _colors ?? Z.green;
   final Widget? badge;
-  const HeroBanner({super.key, required this.label, required this.value, this.minis = const [], this.colors = Z.green, this.badge});
+  const HeroBanner({super.key, required this.label, required this.value, this.minis = const [], List<Color>? colors, this.badge}) : _colors = colors;
 
   @override
   Widget build(BuildContext context) {
@@ -667,9 +696,10 @@ class QtyStepper extends StatelessWidget {
 /// Small coloured label such as "Cash", "Udhaar" or "Kam stock".
 class StatusBadge extends StatelessWidget {
   final String text;
-  final Color color;
+  final Color? _color;
+  Color get color => _color ?? Z.g2;
   final bool solid;
-  const StatusBadge(this.text, {super.key, this.color = Z.g2, this.solid = false});
+  const StatusBadge(this.text, {super.key, Color? color, this.solid = false}) : _color = color;
   @override
   Widget build(BuildContext context) => Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),

@@ -69,7 +69,7 @@ class _LoginScreenState extends State<LoginScreen> {
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(color: const Color(0xFFFFEDD5), borderRadius: BorderRadius.circular(14)),
               child: Row(children: [
-                const Icon(Icons.info_outline, color: Z.o2, size: 20),
+                Icon(Icons.info_outline, color: Z.o2, size: 20),
                 const SizedBox(width: 8),
                 Expanded(child: Text(lic.message, style: const TextStyle(color: Color(0xFF9A3412), fontWeight: FontWeight.w600))),
               ]),

@@ -293,7 +293,7 @@ class _LinkViewState extends State<_LinkView> {
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 3),
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const Icon(Icons.check_circle_rounded, color: Z.g2, size: 20),
+              Icon(Icons.check_circle_rounded, color: Z.g2, size: 20),
               const SizedBox(width: 8),
               Expanded(child: Text(context.tr(k))),
             ]),
@@ -465,7 +465,7 @@ class _OwnerCloudScreenState extends State<OwnerCloudScreen> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 460),
             child: ListView(shrinkWrap: true, padding: const EdgeInsets.all(16), children: [
-              const Center(child: Chip3D(icon: Icons.admin_panel_settings_rounded, colors: Z.orange, size: 72)),
+              Center(child: Chip3D(icon: Icons.admin_panel_settings_rounded, colors: Z.orange, size: 72)),
               const SizedBox(height: 12),
               Text(context.tr('owner_login_hint'), textAlign: TextAlign.center),
               const SizedBox(height: 12),
@@ -566,7 +566,7 @@ class _OwnerCloudScreenState extends State<OwnerCloudScreen> {
                   ZCard(
                     padding: const EdgeInsets.all(12),
                     child: Column(children: [
-                      for (final r in low) Row(children: [Expanded(child: Text('${r['name']}')), Text('${r['qty_text']}', style: const TextStyle(color: Z.o2))]),
+                      for (final r in low) Row(children: [Expanded(child: Text('${r['name']}')), Text('${r['qty_text']}', style: TextStyle(color: Z.o2))]),
                     ]),
                   ),
                 ],

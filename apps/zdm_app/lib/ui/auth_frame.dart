@@ -71,7 +71,7 @@ class _Hero extends StatelessWidget {
   Widget build(BuildContext context) {
     final r = big ? BorderRadius.zero : const BorderRadius.vertical(bottom: Radius.circular(36));
     return Container(
-      decoration: BoxDecoration(borderRadius: r, gradient: Z.grad(const [Color(0xFF2BD46B), Z.g2])),
+      decoration: BoxDecoration(borderRadius: r, gradient: Z.grad([Color(0xFF2BD46B), Z.g2])),
       clipBehavior: Clip.antiAlias,
       child: Stack(children: [
         Positioned(right: -60, top: -60, child: _circle(240, .12)),

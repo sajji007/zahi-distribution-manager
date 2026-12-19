@@ -468,14 +468,14 @@ class _SaleScreenState extends State<SaleScreen> {
         Wrap(spacing: 8, runSpacing: 8, children: [
           if (d != null) ...[
             ZPill('Full cash',
-                leading: const Icon(Icons.bolt_rounded, size: 16, color: Z.o2),
+                leading: Icon(Icons.bolt_rounded, size: 16, color: Z.o2),
                 onTap: () => setState(() {
                       cash.text = Money.format(d.total - paisa(digital)).replaceAll('Rs ', '');
                     })),
             if (_bal > 0 && !widget.orderMode) ...[
               ZPill('Bill + old balance',
                   key: const Key('full_payment'),
-                  leading: const Icon(Icons.done_all_rounded, size: 16, color: Z.g2),
+                  leading: Icon(Icons.done_all_rounded, size: 16, color: Z.g2),
                   onTap: () => setState(() {
                         cash.text = Money.format(_owed(d) - paisa(digital)).replaceAll('Rs ', '');
                       })),

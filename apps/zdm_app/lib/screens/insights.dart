@@ -71,7 +71,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
                   margin: const EdgeInsets.symmetric(horizontal: 3),
                   height: 4 + 110 * ((r['amount'] as int) / maxDay),
                   decoration: BoxDecoration(
-                    gradient: const LinearGradient(colors: [Z.g2, Z.o2], begin: Alignment.bottomCenter, end: Alignment.topCenter),
+                    gradient: LinearGradient(colors: [Z.g2, Z.o2], begin: Alignment.bottomCenter, end: Alignment.topCenter),
                     borderRadius: BorderRadius.circular(6),
                   ),
                 ),

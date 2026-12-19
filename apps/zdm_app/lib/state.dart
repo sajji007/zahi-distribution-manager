@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:zdm_core/zdm_core.dart' hide Row;
 import 'license_key.dart';
+import 'ui/zui.dart';
 
 /// Public key of the Zahi Tech license signer, set at build time with
 /// --dart-define=ZDM_LICENSE_PUBLIC_KEY=... . Without it the build can only
@@ -88,6 +89,7 @@ class AppState extends ChangeNotifier {
     final path = '$dataDir${Platform.pathSeparator}${Businesses(dataDir).currentFile}';
     final core = ZdmCore.open(ZdmDatabase.open(path), clock: clock, licensePublicKey: licensePublicKey);
     final s = AppState(core, dataDir: dataDir, dbPath: path);
+    Z.apply(core.db.setting('ui_palette'));
     await s.refreshLicense();
     unawaited(s.resumeOfficeServer());
     return s;
@@ -160,6 +162,14 @@ class AppState extends ChangeNotifier {
 
   void setLang(String l) {
     db.setSetting('ui_lang', l);
+    notifyListeners();
+  }
+
+  /// Colour set (Royal Indigo by default); see Z.palettes.
+  String get palette => db.setting('ui_palette') ?? 'indigo';
+  void setPalette(String name) {
+    db.setSetting('ui_palette', name);
+    Z.apply(name);
     notifyListeners();
   }
 
@@ -268,6 +278,7 @@ class AppState extends ChangeNotifier {
     core.db.raw.dispose();
     core = ZdmCore.open(ZdmDatabase.open(dbPath), licensePublicKey: licensePublicKey);
     actor = null;
+    Z.apply(core.db.setting('ui_palette'));
     await refreshLicense();
   }
 

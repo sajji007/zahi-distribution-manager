@@ -104,7 +104,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                           ]),
                         ),
                         Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                          Text(rs(o['total']), style: const TextStyle(fontWeight: FontWeight.w800, color: Z.g2)),
+                          Text(rs(o['total']), style: TextStyle(fontWeight: FontWeight.w800, color: Z.g2)),
                           const SizedBox(height: 4),
                           StatusBadge(st[0].toUpperCase() + st.substring(1), color: st == 'cancelled' ? Colors.red : st == 'delivered' ? Z.g2 : Z.o2),
                         ]),
