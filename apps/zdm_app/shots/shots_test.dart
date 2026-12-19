@@ -147,6 +147,24 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
       await expectLater(find.byType(ZdmApp), matchesGoldenFile('out/${key}_phone.png'));
     }
+    for (final hub in ['hub_customers', 'hub_goods', 'hub_settings']) {
+      if (!want(hub)) continue;
+      tester.view.physicalSize = pc * 2;
+      tester.view.devicePixelRatio = 2;
+      await tester.pumpWidget(ZdmApp(state: s));
+      await tester.pump();
+      await tap('nav_$hub');
+      await expectLater(find.byType(ZdmApp), matchesGoldenFile('out/${hub}_pc.png'));
+      tester.view.physicalSize = phone * 2;
+      await tester.pump(const Duration(milliseconds: 400));
+      if (find.byKey(Key('nav_$hub')).evaluate().isEmpty) {
+        await tap('nav_more');
+        await tap('more_$hub');
+      } else {
+        await tap('nav_$hub');
+      }
+      await expectLater(find.byType(ZdmApp), matchesGoldenFile('out/${hub}_phone.png'));
+    }
     if (want('more')) {
       tester.view.physicalSize = phone * 2;
       await tester.pumpWidget(ZdmApp(state: s));

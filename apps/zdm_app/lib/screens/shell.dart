@@ -14,6 +14,9 @@ import 'expenses.dart';
 import 'field.dart';
 import 'activity.dart';
 import 'field_team.dart';
+import 'hub.dart';
+import 'recovery_list.dart';
+import 'supplier_dues.dart';
 import 'insights.dart';
 import 'license.dart';
 import 'manage.dart';
@@ -63,7 +66,56 @@ class _ShellState extends State<Shell> {
   int index = 0;
   final _scaffold = GlobalKey<ScaffoldState>();
 
+  /// Office menu groups: the main menu shows only these; each opens its
+  /// pages inside (a group with one page opens that page directly).
+  static const _groups = <(String, IconData, List<String>)>[
+    ('dashboard', Icons.dashboard, ['dashboard']),
+    ('new_sale', Icons.point_of_sale, ['new_sale']),
+    ('hub_customers', Icons.people, ['customers', 'recovery_list', 'route']),
+    ('hub_goods', Icons.inventory_2, ['products', 'stock', 'purchases', 'water']),
+    ('hub_delivery', Icons.local_shipping, ['orders', 'dispatch', 'vehicles', 'team_today']),
+    ('hub_money', Icons.account_balance_wallet, ['expenses', 'supplier_dues']),
+    ('hub_reports', Icons.bar_chart, ['reports', 'insights', 'activity']),
+    ('hub_settings', Icons.settings, ['settings', 'manage', 'sync', 'zdm_cloud', 'backup', 'license']),
+  ];
+
+  /// Page to open inside a group after a shortcut or a quick button.
+  String? _open;
+  int _openSeq = 0;
+
   List<_Dest> _dests(AppState app) {
+    final pages = _pages(app);
+    if (app.isFieldDevice) return pages;
+    final out = <_Dest>[];
+    for (final (key, icon, keys) in _groups) {
+      final kids = [for (final k in keys) ...pages.where((p) => p.key == k)];
+      if (kids.isEmpty) continue;
+      if (kids.length == 1) {
+        out.add(kids.single);
+        continue;
+      }
+      final open = kids.any((k) => k.key == _open) ? _open : null;
+      out.add(_Dest(key, icon, () => HubPage(
+            key: ValueKey('$key:$open:$_openSeq'),
+            title: context.tr(key),
+            open: open,
+            items: [for (final k in kids) HubItem(k.key, k.icon, k.page)],
+          )));
+    }
+    return out;
+  }
+
+  /// The group that holds page [key] (or the page itself at top level).
+  int _indexFor(List<_Dest> dests, String key) {
+    final direct = dests.indexWhere((d) => d.key == key);
+    if (direct >= 0) return direct;
+    for (final (g, _, keys) in _groups) {
+      if (keys.contains(key)) return dests.indexWhere((d) => d.key == g);
+    }
+    return -1;
+  }
+
+  List<_Dest> _pages(AppState app) {
     bool can(String p) => app.can(p);
     if (app.isFieldDevice) {
       return [
@@ -90,9 +142,11 @@ class _ShellState extends State<Shell> {
       if (can(Perm.dispatchManage) && app.moduleOn('orders')) const _Dest('dispatch', Icons.alt_route, DispatchScreen.new),
       if ((can(Perm.loadingManage) || can(Perm.closingApprove)) && app.moduleOn('vehicles')) const _Dest('vehicles', Icons.local_shipping, VehiclesScreen.new),
       if (can(Perm.routesManage)) const _Dest('route', Icons.alt_route, RoutesScreen.new),
+      if (can(Perm.reportsView) && can(Perm.recoveryCreate)) const _Dest('recovery_list', Icons.savings, RecoveryListScreen.new),
       if (can(Perm.teamView)) const _Dest('team_today', Icons.groups, TeamTodayScreen.new),
       if (can(Perm.reportsView)) const _Dest('activity', Icons.history, ActivityScreen.new),
       if (can(Perm.expensesCreate)) const _Dest('expenses', Icons.receipt_long, ExpensesScreen.new),
+      if (can(Perm.purchasesManage)) const _Dest('supplier_dues', Icons.event_note, SupplierDuesScreen.new),
       if (can(Perm.waterManage) && app.moduleOn('water')) const _Dest('water', Icons.water_drop, WaterScreen.new),
       if (can(Perm.reportsView)) const _Dest('insights', Icons.insights, InsightsScreen.new),
       if (can(Perm.reportsView)) const _Dest('reports', Icons.bar_chart, ReportsScreen.new),
@@ -110,11 +164,13 @@ class _ShellState extends State<Shell> {
   bool _more = false;
 
   void _go(List<_Dest> dests, String key) {
-    final i = dests.indexWhere((d) => d.key == key);
+    final i = _indexFor(dests, key);
     if (i >= 0) {
       setState(() {
         index = i;
         _more = false;
+        _open = dests[i].key == key ? null : key;
+        _openSeq++;
       });
     }
   }
@@ -128,20 +184,26 @@ class _ShellState extends State<Shell> {
     // Tablets in landscape get the side menu too; it is narrower there.
     final wide = width >= 840;
     final page = KeyedSubtree(key: ValueKey(dests[index].key), child: dests[index].page());
-    final nav = ShellNav(go: (k) => _go(dests, k), has: (k) => dests.any((d) => d.key == k), child: page);
+    final nav = ShellNav(go: (k) => _go(dests, k), has: (k) => _indexFor(dests, k) >= 0, child: page);
     if (wide) {
       final body = Column(children: [_LicenseBanner(state: app.license), Expanded(child: nav)]);
       return CallbackShortcuts(
         bindings: {
           for (var i = 0; i < dests.length; i++)
             if (shellShortcuts[dests[i].key] != null) SingleActivator(shellShortcuts[dests[i].key]!): () => setState(() => index = i),
+          for (final e in shellShortcuts.entries)
+            if (!dests.any((d) => d.key == e.key) && _indexFor(dests, e.key) >= 0) SingleActivator(e.value): () => _go(dests, e.key),
           const SingleActivator(LogicalKeyboardKey.keyL, control: true, shift: true): app.logout,
         },
         child: Focus(
           autofocus: true,
           child: Scaffold(
             body: Row(children: [
-              SizedBox(width: Z.compact ? 210 : width >= 1200 ? 256 : 224, child: _Sidebar(dests: dests, index: index, onPick: (i) => setState(() => index = i))),
+              SizedBox(width: Z.compact ? 210 : width >= 1200 ? 256 : 224, child: _Sidebar(dests: dests, index: index, onPick: (i) => setState(() {
+                index = i;
+                _open = null;
+                _openSeq++;
+              }))),
               Expanded(child: body),
             ]),
           ),
@@ -154,7 +216,7 @@ class _ShellState extends State<Shell> {
     bool has(String k) => dests.any((d) => d.key == k);
     final mainKeys = app.isFieldDevice
         ? ['dashboard', has('my_route') ? 'my_route' : 'customers', has('my_deliveries') ? 'my_deliveries' : 'book_order']
-        : const ['dashboard', 'products', 'customers'];
+        : ['dashboard', has('hub_goods') ? 'hub_goods' : 'products', has('hub_customers') ? 'hub_customers' : 'customers'];
     final tabs = [for (final k in mainKeys) if (dests.any((d) => d.key == k)) dests.firstWhere((d) => d.key == k)];
     final sale = dests.where((d) => d.key == 'new_sale').firstOrNull;
     final current = dests[index].key;
@@ -164,6 +226,8 @@ class _ShellState extends State<Shell> {
             onPick: (i) => setState(() {
               index = i;
               _more = false;
+              _open = null;
+              _openSeq++;
             }),
           )
         : nav;
@@ -186,7 +250,8 @@ class _ShellState extends State<Shell> {
         bottomNavigationBar: _BottomBar(
           items: [
             for (final t in tabs)
-              _NavItem(t.key, t.icon, context.tr(t.key == 'dashboard' && !app.isFieldDevice ? 'home' : t.key), !_more && current == t.key,
+              _NavItem(t.key, t.icon, context.tr(t.key == 'dashboard' && !app.isFieldDevice ? 'home' : t.key == 'hub_goods' ? 'stock' : t.key),
+                  !_more && current == t.key,
                   () => _go(dests, t.key)),
             _NavItem('more', Icons.grid_view_rounded, context.tr('more'), _more || !tabs.any((t) => t.key == current) && current != 'new_sale',
                 () => setState(() => _more = true)),

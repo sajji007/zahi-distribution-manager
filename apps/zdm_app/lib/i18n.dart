@@ -6,6 +6,36 @@ import 'state.dart';
 /// the core in English and are shown as they are.
 class S {
   static const _ur = <String, String>{
+    'hub_customers': 'کسٹمرز',
+    'hub_goods': 'مال اور اسٹاک',
+    'hub_delivery': 'آرڈر اور ڈیلیوری',
+    'hub_money': 'پیسہ',
+    'hub_reports': 'رپورٹس',
+    'hub_settings': 'سیٹنگز اور ٹولز',
+    'recovery_list': 'وصولی لسٹ',
+    'supplier_dues': 'سپلائر کی ادائیگی',
+    'customers_hint': 'کھاتے، بیلنس، نئی دکان',
+    'recovery_list_hint': 'پرانا ادھار اوپر، واٹس ایپ یاد دہانی',
+    'route_hint': 'دکانوں کی ترتیب 1، 2، 3',
+    'products_hint': 'آئٹم، ریٹ، ریٹ لسٹ واٹس ایپ',
+    'stock_hint': 'اسٹاک، خراب یا ایکسپائر مال',
+    'purchases_hint': 'خریداری، کم اسٹاک کا آرڈر',
+    'water_hint': 'بوتلیں اور پانی',
+    'orders_hint': 'بک آرڈر، بل بنانا',
+    'dispatch_hint': 'لوڈ شیٹ، گاڑی بھیجنا',
+    'vehicles_hint': 'گاڑیاں، لوڈنگ، کلوزنگ',
+    'team_today_hint': 'آج سٹاف کہاں اور کتنا کام',
+    'expenses_hint': 'خرچے درج کریں',
+    'supplier_dues_hint': 'کس کو کب پیسے دینے ہیں',
+    'reports_hint': 'سیل، وصولی، منافع، سب رپورٹس',
+    'insights_hint': 'سب سے زیادہ بکنے والا مال اور دکانیں',
+    'activity_hint': 'پرانے بل ڈھونڈیں، دوبارہ پرنٹ',
+    'settings_hint': 'کمپنی، پرنٹر، صارف، حد',
+    'manage_hint': 'روٹ، اسٹاف، اسکیم، اکاؤنٹس',
+    'sync_hint': 'فون کو جوڑیں، وائی فائی',
+    'zdm_cloud_hint': 'انٹرنیٹ سے سنک',
+    'backup_hint': 'ڈیٹا کی حفاظت',
+    'license_hint': 'لائسنس ایکٹیو کریں',
     'app_name': 'زاہی ڈسٹری بیوشن مینیجر',
     'tagline': 'اسٹاک • سیلز • ڈیلیوری • وصولی',
     'dashboard': 'ڈیش بورڈ',
@@ -320,6 +350,9 @@ class S {
     return text(lang, key);
   }
 
+  /// Text only when one is written for [key] (no made-up fallback).
+  static String? maybe(String lang, String key) => lang == 'ur' ? (_ur[key] ?? _enMap[key]) : _enMap[key];
+
   static String text(String lang, String key) {
     if (lang == 'ur') return _ur[key] ?? _en(key);
     return _en(key);
@@ -328,6 +361,36 @@ class S {
   static String _en(String key) => _enMap[key] ?? key.replaceAll('_', ' ').replaceFirstMapped(RegExp('^.'), (m) => m[0]!.toUpperCase());
 
   static const _enMap = <String, String>{
+    'hub_customers': 'Customers',
+    'hub_goods': 'Goods and stock',
+    'hub_delivery': 'Orders and delivery',
+    'hub_money': 'Money',
+    'hub_reports': 'Reports',
+    'hub_settings': 'Settings and tools',
+    'recovery_list': 'Recovery list',
+    'supplier_dues': 'Supplier payments',
+    'customers_hint': 'Khata, balances, new shop',
+    'recovery_list_hint': 'Oldest udhaar first, WhatsApp reminders',
+    'route_hint': 'Shop order 1, 2, 3',
+    'products_hint': 'Items, rates, rate list on WhatsApp',
+    'stock_hint': 'Stock, damaged or expired goods',
+    'purchases_hint': 'Buying, order low stock',
+    'water_hint': 'Bottles and water',
+    'orders_hint': 'Booked orders, make bills',
+    'dispatch_hint': 'Load sheet, send vehicles',
+    'vehicles_hint': 'Vehicles, loading, closing',
+    'team_today_hint': 'Where the staff are and their work today',
+    'expenses_hint': 'Record expenses',
+    'supplier_dues_hint': 'Who to pay and when',
+    'reports_hint': 'Sales, recovery, profit, all reports',
+    'insights_hint': 'Best items and shops',
+    'activity_hint': 'Find old bills, reprint',
+    'settings_hint': 'Company, printer, users, limits',
+    'manage_hint': 'Routes, staff, schemes, accounts',
+    'sync_hint': 'Connect phones, Wi-Fi',
+    'zdm_cloud_hint': 'Sync over internet',
+    'backup_hint': 'Keep data safe',
+    'license_hint': 'Activate the license',
     'app_name': 'Zahi Distribution Manager',
     'tagline': 'Stock • Sales • Delivery • Recovery',
     'new_sale': 'New Sale',

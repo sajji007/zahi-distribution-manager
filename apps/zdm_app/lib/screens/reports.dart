@@ -35,6 +35,11 @@ const _reports = [
   _Report('closings', 'Daily closings', Perm.reportsView),
   _Report('expenses', 'Expenses', Perm.reportsView),
   _Report('pl', 'Profit and loss', Perm.reportsFinancial),
+  _Report('profit_month', 'Profit month by month (pick the year)', Perm.reportsFinancial),
+  _Report('salesman_perf', 'Salesman performance and targets', Perm.reportsView),
+  _Report('below_cost', 'Sold below cost (loss alert)', Perm.pricesView),
+  _Report('rate_changes', 'Rate changes (who and when)', Perm.pricesView),
+  _Report('far_from_shop', 'Sales and recovery away from the shop', Perm.reportsView),
   _Report('tb', 'Trial balance', Perm.reportsFinancial, dates: false),
   _Report('bs', 'Balance sheet (up to the "to" date)', Perm.reportsFinancial),
   _Report('cf', 'Cash flow (cash, bank, wallets)', Perm.reportsFinancial),
@@ -57,7 +62,8 @@ const _icons = <String, IconData>{
   'tb': Icons.balance_rounded, 'bs': Icons.account_balance_rounded, 'cf': Icons.currency_exchange_rounded,
   'purchases': Icons.shopping_cart_rounded, 'returns': Icons.assignment_return_rounded, 'damaged': Icons.broken_image_rounded,
   'deposits': Icons.lock_rounded, 'commission': Icons.percent_rounded, 'vehicle_profit': Icons.local_shipping_rounded,
-  'audit': Icons.history_rounded,
+  'audit': Icons.history_rounded, 'profit_month': Icons.calendar_month_rounded, 'salesman_perf': Icons.emoji_events_rounded,
+  'below_cost': Icons.warning_amber_rounded, 'rate_changes': Icons.price_change_rounded, 'far_from_shop': Icons.wrong_location_rounded,
 };
 
 class ReportsScreen extends StatefulWidget {
@@ -192,6 +198,16 @@ class _ReportsScreenState extends State<ReportsScreen> {
       case 'deposits':
         a.require(Perm.reportsFinancial);
         return app.core.containers.depositBalances();
+      case 'profit_month':
+        return r.profitByMonth(a, from: from, to: to);
+      case 'salesman_perf':
+        return r.salesmanPerformance(a, from: from, to: to);
+      case 'below_cost':
+        return r.belowCost(a, from: from, to: to);
+      case 'rate_changes':
+        return r.rateChanges(a, from: from, to: to);
+      case 'far_from_shop':
+        return r.farFromShop(a, from: from, to: to);
       case 'commission':
         a.require(Perm.reportsFinancial);
         return [
@@ -214,6 +230,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
   static bool _isMoney(String col) => const [
         'total', 'amount', 'outstanding', 'cost_value', 'sale_value', 'cash', 'other', 'balance', 'debit', 'credit', 'sales', 'paid', 'value', 'cost', 'profit', 'expected_cash', 'handed_cash',
         'difference', 'recovery', 'commission', 'expense', 'bal', 'deposit', 'net', 'discount', 'tax', 'current', 'd30', 'd60', 'd90', 'over90', 'held', 'gross',
+        'margin', 'loss', 'sold', 'rate', 'target', 'expenses', 'extra', 'd0', 'd31', 'd61', 'd90p',
       ].any((m) => col == m || col.endsWith('_$m') || col.startsWith('${m}_'));
 
   static String _head(String c) {
@@ -389,7 +406,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
               money: money,
               headers: {for (final c in cols) c: _head(c)},
               // Balance sheet and trial balance already end with their own totals; balances by date don't add up.
-              total: !const {'tb', 'bs', 'pl', 'cf'}.contains(rep.key) && !cols.contains('balance') || rep.key == 'receivables',
+              total: !const {'tb', 'bs', 'pl', 'cf', 'profit_month', 'rate_changes'}.contains(rep.key) && !cols.contains('balance') || rep.key == 'receivables',
             ),
         ]),
       );

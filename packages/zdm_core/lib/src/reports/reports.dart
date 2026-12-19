@@ -87,7 +87,9 @@ class ReportService {
     }
     return db.query(
         "SELECT $col grp, COUNT(*) invoices, SUM(i.total) amount, SUM(i.paid_at_sale) paid, SUM(i.total - i.paid_at_sale) credit, "
-        "SUM(i.discount) discount FROM invoices i JOIN customers c ON c.id = i.customer_id "
+        "SUM(i.discount) discount ${actor.can(Perm.pricesView) ? ", SUM(ic.cost) cost, SUM(i.total - i.tax - ic.cost) profit" : ''} "
+        "FROM invoices i JOIN customers c ON c.id = i.customer_id "
+        "JOIN (SELECT invoice_id, SUM(cogs + free_cost) cost FROM invoice_lines GROUP BY invoice_id) ic ON ic.invoice_id = i.id "
         "LEFT JOIN staff s ON s.id = i.salesman_id LEFT JOIN routes r ON r.id = i.route_id LEFT JOIN vehicles v ON v.id = i.vehicle_id "
         "WHERE i.status = 'posted' AND i.date BETWEEN ? AND ? GROUP BY $col ORDER BY amount DESC",
         [from, to]);
@@ -224,6 +226,28 @@ class ReportService {
         "WHERE c.date BETWEEN ? AND ? ORDER BY c.date DESC, v.number", [from, to]);
   }
 
+  /// Profit month by month between [from] and [to] (inclusive months),
+  /// with a year total line at the end.
+  List<Row> profitByMonth(Actor actor, {required String from, required String to}) {
+    actor.require(Perm.reportsFinancial);
+    final out = <Row>[];
+    var m = DateTime.utc(int.parse(from.substring(0, 4)), int.parse(from.substring(5, 7)));
+    final end = DateTime.utc(int.parse(to.substring(0, 4)), int.parse(to.substring(5, 7)));
+    final tot = <String, int>{};
+    while (!m.isAfter(end)) {
+      final next = DateTime.utc(m.year, m.month + 1);
+      final key = '${m.year}-${m.month.toString().padLeft(2, '0')}';
+      final pl = ledger.profitLoss(from: '$key-01', to: Clock.dateKey(next.subtract(const Duration(days: 1)))).toMap();
+      final row = {'net_sales': pl['netSales']!, 'goods_cost': pl['cogs']!, 'gross_profit': pl['grossProfit']!,
+        'expenses': pl['expenses']!, 'net_profit': pl['netProfit']!};
+      row.forEach((k, v) => tot[k] = (tot[k] ?? 0) + v);
+      out.add({'month': key, ...row});
+      m = next;
+    }
+    if (out.length > 1) out.add({'month': 'TOTAL', ...tot});
+    return out;
+  }
+
   /// Items sold for less than they cost (after discounts).
   List<Row> belowCost(Actor actor, {required String from, required String to}) {
     actor.require(Perm.pricesView);
@@ -264,7 +288,7 @@ class ReportService {
       for (final a in customers.aging())
         if ((a['balance'] as int) > 0 && info[a['id']] != null && (salesmanId == null || info[a['id']]!['salesman_id'] == salesmanId))
           {
-            'customer': a['name'], 'shop': info[a['id']]!['shop_name'], 'mobile': a['mobile'], 'route': info[a['id']]!['route'],
+            'id': a['id'], 'customer': a['name'], 'shop': info[a['id']]!['shop_name'], 'mobile': a['mobile'], 'route': info[a['id']]!['route'],
             'salesman': info[a['id']]!['salesman'], 'oldest_days': a['oldest_days'], 'balance': a['balance'],
           },
     ];
