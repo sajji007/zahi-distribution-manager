@@ -84,6 +84,16 @@ class _RoutesTabState extends State<_RoutesTab> {
                 padding: EdgeInsets.fromLTRB(16, 12, 16, 4),
                 child: Text('Customer routes: tap a route to see its shops in visit order 1, 2, 3 and add or move shops.'),
               ),
+              // Customers with no route yet; move each to a route from here.
+              ListTile(
+                key: const Key('route_general'),
+                leading: const Icon(Icons.groups_rounded),
+                title: const Text('General (no route)'),
+                subtitle: Text('${core.customers.listFor(app.actor!).where((c) => c['route_id'] == null).length} shops • put them on a route'),
+                onTap: () => Navigator.of(context)
+                    .push(MaterialPageRoute<void>(builder: (_) => AppScope(state: app, child: const _GeneralRoute())))
+                    .then((_) => setState(() {})),
+              ),
               for (final r in routes)
                 ListTile(
                   leading: Icon(Icons.alt_route, color: planned.contains(r['id']) ? Colors.green : null),
@@ -206,6 +216,50 @@ class _RoutesTabState extends State<_RoutesTab> {
       ),
     );
     return ok;
+  }
+}
+
+class _GeneralRoute extends StatefulWidget {
+  const _GeneralRoute();
+  @override
+  State<_GeneralRoute> createState() => _GeneralRouteState();
+}
+
+class _GeneralRouteState extends State<_GeneralRoute> {
+  @override
+  Widget build(BuildContext context) {
+    final app = AppScope.of(context);
+    final core = app.core;
+    final list = core.customers.listFor(app.actor!).where((c) => c['route_id'] == null).toList();
+    final routes = core.routes.routes();
+    return PageFrame(
+      title: 'General (no route)',
+      body: list.isEmpty
+          ? const Center(child: Text('Every customer is on a route.'))
+          : ListView(children: [
+              for (final c in list)
+                ListTile(
+                  title: Text(c['name'] as String),
+                  subtitle: Text([c['mobile'], c['address']].where((e) => e != null && '$e'.isNotEmpty).join(' • ')),
+                  trailing: routes.isEmpty
+                      ? const Text('Make a route first')
+                      : PopupMenuButton<String>(
+                          key: Key('move_${c['id']}'),
+                          tooltip: 'Put on a route',
+                          icon: const Icon(Icons.alt_route_rounded),
+                          itemBuilder: (_) => [for (final r in routes) PopupMenuItem(value: r['id'] as String, child: Text('${r['name']}'))],
+                          onSelected: (rid) {
+                            final shops = core.routes.routeCustomers(rid);
+                            guarded(context, () {
+                              core.routes.setVisitSequence(app.actor!, rid, [for (final s in shops) s['id'] as String, c['id'] as String]);
+                              return true;
+                            }, success: '${c['name']} is shop ${shops.length + 1} on the route');
+                            setState(() {});
+                          },
+                        ),
+                ),
+            ]),
+    );
   }
 }
 

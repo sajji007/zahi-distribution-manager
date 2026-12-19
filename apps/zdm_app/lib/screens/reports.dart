@@ -47,6 +47,19 @@ const _reports = [
   _Report('audit', 'Audit trail', Perm.auditView),
 ];
 
+const _icons = <String, IconData>{
+  'sales': Icons.point_of_sale_rounded, 'credit_day': Icons.account_balance_wallet_rounded, 'recovery': Icons.savings_rounded,
+  'receivables': Icons.people_alt_rounded, 'outstanding_route': Icons.alt_route_rounded, 'aging': Icons.hourglass_bottom_rounded,
+  'stock': Icons.warehouse_rounded, 'top_items': Icons.trending_up_rounded, 'slow_items': Icons.trending_down_rounded,
+  'dead_stock': Icons.inventory_rounded, 'top_customers': Icons.star_rounded, 'top_payers': Icons.payments_rounded,
+  'pay_methods': Icons.credit_card_rounded, 'stock_category': Icons.category_rounded, 'containers': Icons.water_drop_rounded,
+  'closings': Icons.fact_check_rounded, 'expenses': Icons.receipt_long_rounded, 'pl': Icons.query_stats_rounded,
+  'tb': Icons.balance_rounded, 'bs': Icons.account_balance_rounded, 'cf': Icons.currency_exchange_rounded,
+  'purchases': Icons.shopping_cart_rounded, 'returns': Icons.assignment_return_rounded, 'damaged': Icons.broken_image_rounded,
+  'deposits': Icons.lock_rounded, 'commission': Icons.percent_rounded, 'vehicle_profit': Icons.local_shipping_rounded,
+  'audit': Icons.history_rounded,
+};
+
 class ReportsScreen extends StatefulWidget {
   /// Report to open first, by key (used by tests and dashboard links).
   final String? initialReport;
@@ -214,6 +227,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
       error = errorText(e);
     }
     final cols = rows.isEmpty ? <String>[] : rows.first.keys.where((k) => k != 'id' && !k.endsWith('_id') && k != 'data').toList();
+    final wide = MediaQuery.sizeOf(context).width >= 1100;
     final money = {for (final c in cols) if (_isMoney(c)) c};
     return PageFrame(
       title: context.tr('reports'),
@@ -229,43 +243,144 @@ class _ReportsScreenState extends State<ReportsScreen> {
           ),
       ],
       body: ListView(padding: const EdgeInsets.all(12), children: [
-        ZCard(padding: const EdgeInsets.fromLTRB(16, 8, 16, 12), child: Wrap(spacing: 12, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-          DropdownButton<_Report>(
-            value: report,
-            items: [for (final r in allowed) DropdownMenuItem(value: r, child: Text(r.title))],
-            onChanged: (r) => setState(() {
-              report = r!;
-              group = r.groups?.first;
-            }),
-          ),
-          if (report.groups != null)
-            DropdownButton<String>(
-              value: group,
-              items: [for (final g in report.groups!) DropdownMenuItem(value: g, child: Text('by $g'))],
-              onChanged: (g) => setState(() => group = g),
+        // Dates for every report: quick buttons or any day.
+        Wrap(spacing: 10, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+          QuickDates(from: from, to: to, onChanged: (f, t) => setState(() {
+                from = f;
+                to = t;
+              })),
+          _DateButton(label: 'From', value: from, onChanged: (d) => setState(() => from = d)),
+          _DateButton(label: 'To', value: to, onChanged: (d) => setState(() => to = d)),
+        ]),
+        const SizedBox(height: 12),
+        _kpis(app),
+        const SizedBox(height: 12),
+        if (wide)
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            SizedBox(width: 440, child: _cards(context, allowed)),
+            const SizedBox(width: 12),
+            Expanded(child: _open(context, report, rows, cols, money, error)),
+          ])
+        else ...[
+          ZCard(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+            child: DropdownButton<_Report>(
+              value: report,
+              isExpanded: true,
+              underline: const SizedBox(),
+              items: [for (final r in allowed) DropdownMenuItem(value: r, child: Text(r.title))],
+              onChanged: (r) => setState(() {
+                report = r!;
+                group = r.groups?.first;
+              }),
             ),
-          if (report.dates) ...[
-            _DateButton(label: 'From', value: from, onChanged: (d) => setState(() => from = d)),
-            _DateButton(label: 'To', value: to, onChanged: (d) => setState(() => to = d)),
-          ],
-          if (report.dates)
-            QuickDates(from: from, to: to, onChanged: (f, t) => setState(() {
-                  from = f;
-                  to = t;
-                })),
-        ])),
-        const SizedBox(height: 8),
-        if (error != null) Text(error, key: const Key('report_error'), style: TextStyle(color: Theme.of(context).colorScheme.error)),
-        if (error == null)
-          RowsTable(
-            rows: rows,
-            columns: cols,
-            money: money,
-            headers: {for (final c in cols) c: _head(c)},
           ),
+          const SizedBox(height: 8),
+          _open(context, report, rows, cols, money, error),
+        ],
       ]),
     );
   }
+
+  /// The period at a glance: sale, cash, credit, recovery and profit.
+  Widget _kpis(AppState app) {
+    final a = app.actor!;
+    var sale = 0, cash = 0, credit = 0, bills = 0, recovery = 0;
+    int? profit;
+    try {
+      for (final x in app.core.reports.sales(a, groupBy: 'day', from: from, to: to)) {
+        sale += x['amount'] as int? ?? 0;
+        cash += x['paid'] as int? ?? 0;
+        credit += x['credit'] as int? ?? 0;
+        bills += x['invoices'] as int? ?? 0;
+      }
+      for (final x in app.core.reports.recovery(a, from: from, to: to, groupBy: 'day')) {
+        recovery += x['amount'] as int? ?? 0;
+      }
+      if (app.can(Perm.reportsFinancial)) profit = app.core.reports.profitLoss(a, from: from, to: to)['netProfit'];
+    } catch (_) {}
+    final items = [
+      ('Sale ($bills bills)', rs(sale), Icons.trending_up_rounded, const Color(0xFF4F46E5)),
+      ('Cash', rs(cash), Icons.payments_rounded, const Color(0xFF16A34A)),
+      ('Credit (udhaar)', rs(credit), Icons.account_balance_wallet_rounded, const Color(0xFFF59E0B)),
+      ('Recovery', rs(recovery), Icons.savings_rounded, const Color(0xFF0284C7)),
+      if (profit != null) ('Profit', rs(profit), Icons.query_stats_rounded, const Color(0xFF7C3AED)),
+    ];
+    return LayoutBuilder(builder: (context, c) {
+      // Phones: two boxes a row; PC: all in one row.
+      final per = c.maxWidth < 700 ? 2 : items.length;
+      final w = (c.maxWidth - 10 * (per - 1)) / per;
+      return Wrap(spacing: 10, runSpacing: 10, children: [
+        for (final x in items) StatCard(label: x.$1, value: x.$2, icon: x.$3, color: x.$4, width: w),
+      ]);
+    });
+  }
+
+  /// Every report as a card; tap one to open it beside the list.
+  Widget _cards(BuildContext context, List<_Report> allowed) => ZCard(
+        padding: const EdgeInsets.all(12),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const Padding(padding: EdgeInsets.fromLTRB(4, 0, 4, 8), child: Text('All reports', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15))),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final r in allowed)
+              SizedBox(
+                width: 200,
+                child: Material(
+                  color: r == report ? Z.softOf(context) : Colors.transparent,
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12), side: BorderSide(color: r == report ? Z.g2 : Z.line, width: r == report ? 1.6 : 1)),
+                  child: InkWell(
+                    key: Key('rep_${r.key}'),
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: () => setState(() {
+                      report = r;
+                      group = r.groups?.first;
+                    }),
+                    child: Padding(
+                      padding: const EdgeInsets.all(9),
+                      child: Row(children: [
+                        Container(
+                          width: 32,
+                          height: 32,
+                          decoration: BoxDecoration(color: Z.g2.withValues(alpha: .12), borderRadius: BorderRadius.circular(9)),
+                          child: Icon(_icons[r.key] ?? Icons.bar_chart_rounded, size: 18, color: Z.g2),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(child: Text(r.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5))),
+                      ]),
+                    ),
+                  ),
+                ),
+              ),
+          ]),
+        ]),
+      );
+
+  /// The chosen report: its grouping and table.
+  Widget _open(BuildContext context, _Report rep, List<DbRow> rows, List<String> cols, Set<String> money, String? error) => ZCard(
+        padding: const EdgeInsets.all(14),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Wrap(spacing: 12, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            Text(rep.title, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+            if (rep.groups != null)
+              DropdownButton<String>(
+                value: group,
+                items: [for (final g in rep.groups!) DropdownMenuItem(value: g, child: Text('by $g'))],
+                onChanged: (g) => setState(() => group = g),
+              ),
+            if (!rep.dates) Text('(as of today)', style: TextStyle(color: Z.sub(context))),
+          ]),
+          const SizedBox(height: 8),
+          if (error != null) Text(error, key: const Key('report_error'), style: TextStyle(color: Theme.of(context).colorScheme.error)),
+          if (error == null)
+            RowsTable(
+              rows: rows,
+              columns: cols,
+              money: money,
+              headers: {for (final c in cols) c: _head(c)},
+            ),
+        ]),
+      );
 }
 
 class _DateButton extends StatelessWidget {

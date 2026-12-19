@@ -221,8 +221,10 @@ class _Sidebar extends StatelessWidget {
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     final logo = companyLogo(app.db);
+    // Point-of-sale look: a dark side menu in the chosen colour.
+    final sideBg = Color.lerp(Z.g2, const Color(0xFF0B0B1A), 0.62)!;
     return Container(
-      decoration: BoxDecoration(color: Z.card(context), boxShadow: Z.shadow(context, strength: .7)),
+      decoration: BoxDecoration(color: sideBg),
       child: SafeArea(
         child: Column(children: [
           Padding(
@@ -235,8 +237,8 @@ class _Sidebar extends StatelessWidget {
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(app.db.setting('business_name') ?? context.tr('app_name'),
-                      maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5)),
-                  Text('Zahi Distribution', style: TextStyle(color: Z.sub(context), fontSize: 11.5)),
+                      maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5, color: Colors.white)),
+                  Text('Zahi Distribution', style: TextStyle(color: Colors.white.withValues(alpha: .65), fontSize: 11.5)),
                 ]),
               ),
             ]),
@@ -249,21 +251,21 @@ class _Sidebar extends StatelessWidget {
           Container(
             margin: const EdgeInsets.fromLTRB(12, 4, 12, 12),
             padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(color: Z.softOf(context), borderRadius: BorderRadius.circular(18)),
+            decoration: BoxDecoration(color: Colors.white.withValues(alpha: .10), borderRadius: BorderRadius.circular(14)),
             child: Row(children: [
               LetterAvatar(app.actor!.displayName, size: 38),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(app.actor!.displayName, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
-                  Text(app.actor!.roleName, style: TextStyle(color: Z.sub(context), fontSize: 11.5)),
+                  Text(app.actor!.displayName, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, color: Colors.white)),
+                  Text(app.actor!.roleName, style: TextStyle(color: Colors.white.withValues(alpha: .65), fontSize: 11.5)),
                 ]),
               ),
               IconButton(
                 key: const Key('nav_logout'),
                 tooltip: '${context.tr('logout')} (Ctrl+Shift+L)',
                 onPressed: app.logout,
-                icon: Icon(Icons.logout_rounded, color: Z.accent(context)),
+                icon: Icon(Icons.logout_rounded, color: Z.o1),
               ),
             ]),
           ),
@@ -280,11 +282,7 @@ class _Sidebar extends StatelessWidget {
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: Container(
         decoration: on
-            ? BoxDecoration(
-                gradient: Z.grad(Z.green),
-                borderRadius: BorderRadius.circular(16),
-                boxShadow: [BoxShadow(color: Z.g2.withValues(alpha: .4), blurRadius: 16, spreadRadius: -6, offset: const Offset(0, 8))],
-              )
+            ? BoxDecoration(color: Z.g2, borderRadius: BorderRadius.circular(12))
             : null,
         child: Material(
           type: MaterialType.transparency,
@@ -295,15 +293,15 @@ class _Sidebar extends StatelessWidget {
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               child: Row(children: [
-                Icon(d.icon, size: 21, color: on ? Colors.white : Z.sub(context)),
+                Icon(d.icon, size: 21, color: on ? Colors.white : Colors.white.withValues(alpha: .72)),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(context.tr(d.key),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontWeight: on ? FontWeight.w700 : FontWeight.w500, color: on ? Colors.white : Z.text(context))),
+                      style: TextStyle(fontWeight: on ? FontWeight.w700 : FontWeight.w500, color: on ? Colors.white : Colors.white.withValues(alpha: .88))),
                 ),
-                if (key != null) KeyHint(key.keyLabel, color: on ? Colors.white : null),
+                if (key != null) KeyHint(key.keyLabel, color: Colors.white.withValues(alpha: on ? 1 : .7)),
               ]),
             ),
           ),

@@ -206,10 +206,20 @@ Future<bool> showCustomerForm(BuildContext context, {DbRow? existing}) async {
                         initialValue: routeId,
                         decoration: InputDecoration(labelText: context.tr('route')),
                         items: [
-                          const DropdownMenuItem(value: null, child: Text('-')),
+                          const DropdownMenuItem(value: null, child: Text('General (no route)')),
                           for (final r in routes) DropdownMenuItem(value: r['id'] as String, child: Text('${r['name']}')),
                         ],
-                        onChanged: (v) => set(() => routeId = v),
+                        onChanged: (v) => set(() {
+                          routeId = v;
+                          // Next shop number on that route; it can be changed.
+                          if (v == null) {
+                            seq.text = '';
+                          } else if (v != e?['route_id']) {
+                            final shops = app.core.routes.routeCustomers(v).where((r) => r['id'] != e?['id']);
+                            final top = shops.fold<int>(0, (m, r) => (r['visit_seq'] as int? ?? 0) > m ? r['visit_seq'] as int : m);
+                            seq.text = '${(top > shops.length ? top : shops.length) + 1}';
+                          }
+                        }),
                       ),
                     ),
                     const SizedBox(width: 10),

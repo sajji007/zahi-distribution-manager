@@ -44,6 +44,7 @@ class _SaleScreenState extends State<SaleScreen> {
   @override
   void dispose() {
     proof.dispose();
+    _prodFocus.dispose();
     super.dispose();
   }
 
@@ -119,14 +120,50 @@ class _SaleScreenState extends State<SaleScreen> {
   }
 
   /// Adds one of [p] to the cart, or one more if it is already there.
-  void _addProduct(AppState app, DbRow p) {
+  void _addProduct(AppState app, DbRow p, {int qty = 1}) {
     final units = app.core.products.units(p['id'] as String);
     // A scanned barcode picks its own unit; otherwise default to the largest
     // unit (e.g. carton) since distributors sell by carton.
     final unit = units.where((u) => u['id'] == p['scan_unit_id']).firstOrNull ??
         units.reduce((a, b) => (b['factor'] as int) > (a['factor'] as int) ? b : a);
     final same = lines.where((l) => l.product['id'] == p['id'] && l.unit['id'] == unit['id']).firstOrNull;
-    setState(() => same == null ? lines.add(_Line(p, unit, 1)) : same.qty++);
+    setState(() => same == null ? lines.add(_Line(p, unit, qty)) : same.qty += qty);
+  }
+
+  // Keyboard flow on the PC: customer, Enter, product, Enter, quantity, Enter.
+  final _prodFocus = FocusNode();
+
+  /// Asks the quantity for [p] (Enter adds it), then goes back to the product box.
+  Future<void> _askQty(AppState app, DbRow p) async {
+    final ctl = TextEditingController(text: '1');
+    ctl.selection = TextSelection(baseOffset: 0, extentOffset: 1);
+    final units = app.core.products.units(p['id'] as String);
+    final unit = units.where((u) => u['id'] == p['scan_unit_id']).firstOrNull ??
+        units.reduce((a, b) => (b['factor'] as int) > (a['factor'] as int) ? b : a);
+    final q = await showDialog<int>(
+      context: context,
+      builder: (c) => ZDialog(
+        title: Text(p['name'] as String),
+        content: SizedBox(
+          width: 320,
+          child: TextField(
+            key: const Key('sale_qty'),
+            controller: ctl,
+            autofocus: true,
+            keyboardType: TextInputType.number,
+            style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800),
+            decoration: InputDecoration(labelText: 'Quantity (${unit['name']})', helperText: 'Enter to add'),
+            onSubmitted: (v) => Navigator.pop(c, int.tryParse(v.trim()) ?? 0),
+          ),
+        ),
+        actions: [
+          OutlinedButton(onPressed: () => Navigator.pop(c), child: Text(context.tr('cancel'))),
+          FilledButton(onPressed: () => Navigator.pop(c, int.tryParse(ctl.text.trim()) ?? 0), child: const Text('Add')),
+        ],
+      ),
+    );
+    if (q != null && q > 0) _addProduct(app, p, qty: q);
+    _prodFocus.requestFocus();
   }
 
   Future<void> save() async {
@@ -412,14 +449,20 @@ class _SaleScreenState extends State<SaleScreen> {
                   return text.contains(q) || digits.length >= 3 && phone.contains(digits);
                 }).take(8);
               },
-              onSelected: (r) => setState(() => customer = r),
+              onSelected: (r) {
+                setState(() => customer = r);
+                // Then straight to the product box.
+                WidgetsBinding.instance.addPostFrameCallback((_) => _prodFocus.requestFocus());
+              },
               fieldViewBuilder: (context, ctl, focus, onDone) => TextField(
                 key: const Key('sale_customer_search'),
                 controller: ctl,
                 focusNode: focus,
+                autofocus: MediaQuery.sizeOf(context).width >= 1150 && !app.isFieldDevice,
+                onSubmitted: (_) => onDone(),
                 decoration: const InputDecoration(
                   prefixIcon: Icon(Icons.person_search_rounded),
-                  hintText: 'Customer: type name or mobile number',
+                  hintText: 'Customer name or mobile',
                   border: InputBorder.none,
                 ),
               ),
@@ -573,15 +616,20 @@ class _SaleScreenState extends State<SaleScreen> {
         child: TextField(
           key: const Key('sale_search'),
           controller: _search,
-          decoration: InputDecoration(prefixIcon: const Icon(Icons.search_rounded), hintText: '${context.tr('search')} / ${context.tr('barcode')}'),
+          focusNode: _prodFocus,
+          decoration: InputDecoration(prefixIcon: const Icon(Icons.search_rounded), hintText: 'Product name, item code or barcode'),
           onChanged: (v) => setState(() => _q = v),
           onSubmitted: (v) {
             final code = v.trim();
             final hit = code.isEmpty ? null : productScan(app.core)(code);
-            final pick = hit ?? (rows.length == 1 ? rows.first : null);
+            // Exact item code first, then the first match.
+            final exact = rows.where((p) => '${p['sku']}'.toLowerCase() == code.toLowerCase()).firstOrNull;
+            final pick = hit ?? exact ?? (code.isNotEmpty && rows.isNotEmpty ? rows.first : null);
             if (pick != null) {
-              _addProduct(app, pick);
               setState(() => _q = _search.text = '');
+              _askQty(app, pick);
+            } else {
+              _prodFocus.requestFocus();
             }
           },
         ),

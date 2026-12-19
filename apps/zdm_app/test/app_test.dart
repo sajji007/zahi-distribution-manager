@@ -410,6 +410,15 @@ void main() {
     await tester.tap(find.text('Bilal Store').last);
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('sale_customer_clear')), findsOneWidget);
+    // Keyboard: item code, Enter, quantity 3, Enter.
+    await tester.enterText(find.byKey(const Key('sale_search')), 'JB');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('sale_qty')), '3');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('sale_qty')), findsNothing);
+    expect(find.textContaining('Rs 150'), findsWidgets);
 
     await tester.pumpWidget(host(s, const ReportsScreen(key: ValueKey('cd'), initialReport: 'credit_day')));
     await tester.pumpAndSettle();

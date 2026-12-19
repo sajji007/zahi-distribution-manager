@@ -1,5 +1,14 @@
 # Release notes
 
+## 1.4.2 (19 December 2026, point-of-sale look, customer routes, fresh start, unverified on devices)
+- Point-of-sale look: dark side menu, coloured total boxes; Reports is one dashboard (totals, all reports as cards, the chosen report beside them).
+- New Sale: cursor starts in the customer box (name or mobile, Enter), then the product box (name, item code or barcode, Enter), then quantity (Enter) adds it to the cart.
+- Customer routes: General (no route) list, shops numbered 1, 2, 3 (add, remove, drag; saves at once); the next shop number fills itself in the customer form and can be changed.
+- Reports and Activity: Today, Yesterday, Last 7 days, This month, Last month; search any bill by number or customer to reprint.
+- Cash to bank (and back) in Manage > Accounts; Credit (udhaar) day by day report.
+- Settings in cards; one license activation covers every business on the PC.
+- Settings > Fresh start: keeps customers (route, shop no., credit limit), staff, users and settings; removes products, stock, bills, payments and balances. A backup is saved first.
+
 ## 1.4.1 (19 December 2026, bill branding and printer settings, unverified on devices)
 - Every bill ends with "Software by Zahi Tech: 03018820444".
 - Settings > Printer: bill text size (small to extra large), an extra line under the business name, and your own thank-you line.
