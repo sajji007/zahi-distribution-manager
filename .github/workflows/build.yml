@@ -133,6 +133,8 @@ jobs:
           flutter pub get
           flutter build windows --release --dart-define=ZDM_LICENSE_PUBLIC_KEY="$PUB"
       - name: Build License Generator (Windows, for Zahi Tech only)
+        # Only in a private repo: the Generator carries the license signing key.
+        if: github.event.repository.private
         working-directory: apps/zahi_license_generator
         shell: bash
         env:
@@ -152,6 +154,7 @@ jobs:
           Write-Host "Runtime DLLs from: $from"
           $dlls = 'vcruntime140.dll','vcruntime140_1.dll','msvcp140.dll','msvcp140_1.dll','msvcp140_2.dll','concrt140.dll'
           foreach ($dir in 'apps\zdm_app\build\windows\x64\runner\Release', 'apps\zahi_license_generator\build\windows\x64\runner\Release') {
+            if (-not (Test-Path $dir)) { continue }
             foreach ($d in $dlls) {
               $src = Join-Path $from $d
               if (-not (Test-Path $src)) { $src = Join-Path "$env:WINDIR\System32" $d }
@@ -174,7 +177,9 @@ jobs:
         shell: pwsh
         run: |
           Compress-Archive -Path apps\zdm_app\build\windows\x64\runner\Release\* -DestinationPath ZDM-Windows-portable.zip
-          Compress-Archive -Path apps\zahi_license_generator\build\windows\x64\runner\Release\* -DestinationPath ZahiTech-LicenseGenerator.zip
+          if (Test-Path apps\zahi_license_generator\build\windows\x64\runner\Release) {
+            Compress-Archive -Path apps\zahi_license_generator\build\windows\x64\runner\Release\* -DestinationPath ZahiTech-LicenseGenerator.zip
+          }
       - uses: actions/upload-artifact@v4
         continue-on-error: true
         with:
@@ -183,6 +188,7 @@ jobs:
             installer/Output/ZDM-Setup-*.exe
             ZDM-Windows-portable.zip
       - uses: actions/upload-artifact@v4
+        if: github.event.repository.private
         continue-on-error: true
         with:
           name: zahitech-license-generator-INTERNAL
@@ -195,5 +201,5 @@ jobs:
         run: |
           ver=$(grep '^version:' apps/zdm_app/pubspec.yaml | sed 's/version: //;s/+.*//')
           gh release create "v$ver" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "ZDM $ver" --notes "See docs/RELEASE_NOTES.md" || true
-          gh release upload "v$ver" installer/Output/ZDM-Setup-*.exe ZDM-Windows-portable.zip ZahiTech-LicenseGenerator.zip --repo "$GITHUB_REPOSITORY" --clobber
+          gh release upload "v$ver" installer/Output/ZDM-Setup-*.exe ZDM-Windows-portable.zip --repo "$GITHUB_REPOSITORY" --clobber
 
