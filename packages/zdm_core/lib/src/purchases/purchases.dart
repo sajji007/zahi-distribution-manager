@@ -55,6 +55,65 @@ class PurchaseService {
     });
   }
 
+  /// Purchase orders for everything at or below its minimum stock, one
+  /// per supplier, filled up to the maximum (or twice the minimum).
+  /// Products with no supplier are returned so the owner can add one.
+  ({List<String> orders, List<String> noSupplier}) reorderLowStock(Actor actor) {
+    actor.require(Perm.purchasesManage);
+    final bySupplier = <String, List<PurchaseLineInput>>{};
+    final noSupplier = <String>[];
+    for (final r in stock.lowStock()) {
+      final p = products.get(r['id'] as String);
+      final max = (r['max_stock'] as int) > 0 ? r['max_stock'] as int : (r['min_stock'] as int) * 2;
+      final need = max - (r['qty'] as int);
+      if (need <= 0) continue;
+      final sup = p['supplier_id'] as String?;
+      if (sup == null) {
+        noSupplier.add(p['name'] as String);
+        continue;
+      }
+      // Already on an open order: skip it.
+      if (db.one("SELECT 1 FROM purchase_order_lines l JOIN purchase_orders o ON o.id = l.po_id "
+          "WHERE l.product_id = ? AND o.status IN ('open','partial')", [p['id']]) != null) {
+        continue;
+      }
+      final unit = products.baseUnit(p['id'] as String)['id'] as String;
+      bySupplier.putIfAbsent(sup, () => []).add(
+          PurchaseLineInput(productId: p['id'] as String, unitId: unit, qty: need, price: p['purchase_price'] as int));
+    }
+    final ids = [
+      for (final e in bySupplier.entries)
+        createPO(actor, supplierId: e.key, lines: e.value, notes: 'Made for low stock'),
+    ];
+    return (orders: ids, noSupplier: noSupplier);
+  }
+
+  /// What is owed to each supplier and when it is due (oldest unpaid
+  /// purchase + the supplier's payment days). Soonest first.
+  List<Row> supplierDues(Actor actor) {
+    actor.require(Perm.purchasesManage);
+    final today = DateTime.parse(ctx.today());
+    final out = <Row>[];
+    for (final s in db.query('SELECT id, name, phone, payment_terms_days FROM suppliers ORDER BY name')) {
+      final bal = ledger.supplierBalance(s['id'] as String);
+      if (bal <= 0) continue;
+      // Oldest purchase still unpaid: walk purchases newest first.
+      var left = bal;
+      String? oldest;
+      for (final p in db.query("SELECT date, total FROM purchases WHERE supplier_id = ? AND status = 'posted' ORDER BY date DESC", [s['id']])) {
+        if (left <= 0) break;
+        oldest = p['date'] as String;
+        left -= p['total'] as int;
+      }
+      final from = oldest == null ? today : DateTime.parse(oldest);
+      final due = from.add(Duration(days: s['payment_terms_days'] as int));
+      out.add({'supplier': s['name'], 'phone': s['phone'], 'balance': bal, 'oldest_purchase': oldest ?? '-',
+        'due_date': Clock.dateKey(due), 'days_left': due.difference(today).inDays});
+    }
+    out.sort((a, b) => (a['days_left'] as int).compareTo(b['days_left'] as int));
+    return out;
+  }
+
   void cancelPO(Actor actor, String poId) {
     actor.require(Perm.purchasesManage);
     db.exec("UPDATE purchase_orders SET status = 'cancelled' WHERE id = ? AND status IN ('open','partial')", [poId]);

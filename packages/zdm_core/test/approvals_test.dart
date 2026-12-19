@@ -45,4 +45,23 @@ void main() {
     expect(c.reports.belowCost(w.owner, from: '2000-01-01', to: '2100-01-01').single['loss'], w.rs(20));
     expect(c.reports.recoveryList(w.owner).single['customer'], 'Shop');
   });
+
+  test('low stock makes purchase orders per supplier; supplier dues show the due date', () {
+    final w = World();
+    final c = w.core;
+    final sup = c.suppliers.create(w.owner, name: 'Pepsi Co', paymentTermsDays: 15);
+    final p = c.products.create(w.owner, ProductInput(name: 'Pepsi', sku: 'PEP', baseUnit: 'Bottle', purchasePrice: w.rs(100),
+        retailPrice: w.rs(150), wholesalePrice: w.rs(150), distributorPrice: w.rs(150), supplierId: sup, minStock: 10, maxStock: 50));
+    w.opening(p, 4);
+    final r = c.purchases.reorderLowStock(w.owner);
+    expect(r.orders, hasLength(1));
+    expect(c.db.intOf('SELECT qty FROM purchase_order_lines WHERE po_id = ?', [r.orders.single]), 46);
+    // Running it again does not order the same item twice.
+    expect(c.purchases.reorderLowStock(w.owner).orders, isEmpty);
+    c.purchases.post(w.owner, supplierId: sup, supplierInvoiceNo: 'S-1', warehouseId: w.warehouse,
+        lines: [PurchaseLineInput(productId: p, unitId: w.baseUnit(p), qty: 10, price: w.rs(100))]);
+    final due = c.purchases.supplierDues(w.owner).single;
+    expect(due['balance'], w.rs(1000));
+    expect(due['days_left'], 15);
+  });
 }

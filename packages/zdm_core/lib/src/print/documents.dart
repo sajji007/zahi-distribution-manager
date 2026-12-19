@@ -255,6 +255,40 @@ class PrintService {
     );
   }
 
+  /// Customer account statement (khata) for a period; [rows] come from
+  /// CustomerService.statement (opening line first, running balance).
+  PrintDoc statement(Actor actor, String customerId, List<Row> rows, {required String from, required String to, String lang = 'en'}) {
+    actor.require(Perm.customersView);
+    final c = db.one('SELECT name, code, mobile FROM customers WHERE id = ?', [customerId]) ??
+        (throw ValidationError('not_found', 'Customer not found'));
+    final (bn, bl) = _business();
+    final ur = lang == 'ur';
+    final debit = rows.fold<int>(0, (a, r) => a + (r['debit'] as int? ?? 0));
+    final credit = rows.fold<int>(0, (a, r) => a + (r['credit'] as int? ?? 0));
+    return PrintDoc(
+      lang: lang, businessName: bn, businessLines: bl, logo: companyLogo(db),
+      title: ur ? 'کھاتہ' : 'Account statement',
+      meta: [
+        PrintKV(_l('customer', lang), '${c['name']} (${c['code']})'),
+        PrintKV(_l('date', lang), '$from - $to'),
+      ],
+      columns: [ur ? 'تاریخ / تفصیل' : 'Date / details', ur ? 'بل' : 'Bill', ur ? 'وصول' : 'Paid', _l('balance', lang)],
+      lines: [
+        for (final r in rows)
+          PrintLine('${r['date']} ${r['memo'] ?? ''}'.trim(),
+              (r['debit'] as int? ?? 0) == 0 ? '' : Money.format(r['debit'] as int, symbol: false),
+              (r['credit'] as int? ?? 0) == 0 ? '' : Money.format(r['credit'] as int, symbol: false),
+              Money.format(r['balance'] as int, symbol: false)),
+      ],
+      totals: [
+        PrintKV(ur ? 'کل بل' : 'Total bills', _m(debit)),
+        PrintKV(ur ? 'کل وصولی' : 'Total paid', _m(credit)),
+        PrintKV(_l('balance', lang), _m(rows.isEmpty ? 0 : rows.last['balance'] as int), strong: true),
+      ],
+      footer: [_l('software', lang)],
+    );
+  }
+
   PrintDoc receipt(Actor actor, String receiptId, {String lang = 'en'}) {
     actor.require(Perm.recoveryCreate);
     final r = db.one('SELECT r.*, c.name cname, c.code ccode FROM receipts r JOIN customers c ON c.id = r.customer_id WHERE r.id = ?', [receiptId]);
