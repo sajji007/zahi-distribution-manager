@@ -301,6 +301,11 @@ Future<bool> showCustomerForm(BuildContext context, {DbRow? existing}) async {
                     ),
                   ]),
                 ],
+                // 1.4.8: the owner/admin phone can give a new shop its previous balance too.
+                if (e == null && app.isFieldDevice && app.can(Perm.totalsView)) ...[
+                  const SizedBox(height: 12),
+                  MoneyField(key: const Key('c_opening'), controller: opening, label: context.tr('opening_balance')),
+                ],
                 if (!app.isFieldDevice) ...[
                   const SizedBox(height: 12),
                   if (e == null) MoneyField(key: const Key('c_opening'), controller: opening, label: context.tr('opening_balance')),
@@ -358,7 +363,7 @@ Future<bool> showCustomerForm(BuildContext context, {DbRow? existing}) async {
               Object? r;
               try {
                 r = app.isFieldDevice
-                    ? app.device.addCustomer(app.actor!, input)
+                    ? app.device.addCustomer(app.actor!, input, openingBalance: paisa(opening))
                     : app.core.customers.create(app.actor!, input, openingBalance: paisa(opening));
               } on ValidationError catch (e) {
                 if (e.code != 'possible_duplicate') {
@@ -368,7 +373,7 @@ Future<bool> showCustomerForm(BuildContext context, {DbRow? existing}) async {
                 if (!c.mounted || !await confirm(c, '${e.message}\n\nSave anyway?')) return;
                 if (!c.mounted) return;
                 r = guarded(c, () => app.isFieldDevice
-                    ? app.device.addCustomer(app.actor!, input, allowDuplicate: true)
+                    ? app.device.addCustomer(app.actor!, input, openingBalance: paisa(opening), allowDuplicate: true)
                     : app.core.customers.create(app.actor!, input, openingBalance: paisa(opening), allowDuplicate: true));
               } catch (e) {
                 if (c.mounted) toast(c, errorText(e), error: true);

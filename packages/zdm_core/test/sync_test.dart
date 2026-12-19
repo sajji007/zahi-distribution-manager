@@ -72,6 +72,7 @@ void main() {
     expect(f.sync.customerBalance(cust), w.rs(2000));
     expect(f.sync.ownerView(), isNull); // staff never get company totals
     expect(actor.can(Perm.totalsView), isFalse);
+    expect(() => f.sync.addCustomer(actor, CustomerInput(name: 'Fake Shop'), openingBalance: w.rs(100)), throwsA(anything));
     expect(os.devices().single['status'], 'active');
   });
 
@@ -94,12 +95,17 @@ void main() {
     expect(office.setup.featureOn('insights'), isFalse);
     expect(g.core.setup.featureOn('insights'), isFalse);
     expect(g.core.setup.featureOn('reports'), isTrue);
+    // A new shop added on the owner phone keeps its previous balance at the office.
+    final nc = g.sync.addCustomer(actor, CustomerInput(name: 'New Phone Shop', mobile: '03001112223'), openingBalance: w.rs(750));
+    expect(g.sync.customerBalance(nc), w.rs(750));
+    await g.sync.handleReply(await client.post('/zdm/sync', await g.sync.buildMessage()));
+    expect(office.customers.balance(nc), w.rs(750));
     // The owner/admin phone gets a view-only copy of all office data,
     // without passwords, PINs or sync keys.
     final bytes = await g.sync.fetchMirror(client);
     final tmp = File('${Directory.systemTemp.createTempSync('m').path}/o.zdb')..writeAsBytesSync(bytes);
     final m = ZdmDatabase.open(tmp.path);
-    expect(m.intOf('SELECT COUNT(*) FROM customers'), 2);
+    expect(m.intOf('SELECT COUNT(*) FROM customers'), 3);
     expect(m.setting('sync_office_priv'), isNull);
     expect(m.intOf('SELECT COUNT(*) FROM users WHERE password_hash IS NOT NULL OR pin_hash IS NOT NULL'), 0);
     expect(m.setting('business_name'), office.db.setting('business_name'));

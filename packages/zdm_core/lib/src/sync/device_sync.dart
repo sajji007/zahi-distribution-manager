@@ -395,9 +395,14 @@ class DeviceSync {
     });
   }
 
-  String addCustomer(Actor actor, CustomerInput c, {String? id, bool allowDuplicate = false}) {
+  String addCustomer(Actor actor, CustomerInput c, {String? id, bool allowDuplicate = false, int openingBalance = 0}) {
     actor.require(Perm.customersManage);
-    return _record(actor, 'customer.create', {'id': id ?? Ids.newId(), 'customer': c.toJson(), 'allow_duplicate': allowDuplicate});
+    if (openingBalance != 0) actor.require(Perm.totalsView);
+    final cid = id ?? Ids.newId();
+    return _record(actor, 'customer.create', {
+      'id': cid, 'customer': c.toJson(), 'allow_duplicate': allowDuplicate,
+      if (openingBalance != 0) 'opening_balance': openingBalance,
+    }, effect: {if (openingBalance != 0) 'customer_id': cid, if (openingBalance != 0) 'balance': openingBalance});
   }
 
   /// What the phone recorded today (the office does the full closing).

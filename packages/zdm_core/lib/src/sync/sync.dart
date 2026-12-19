@@ -417,8 +417,10 @@ class OfficeSync {
       case 'customer.create':
         final c = (p['customer'] as Map).cast<String, Object?>();
         if (db.one('SELECT 1 FROM customers WHERE id = ?', [p['id']]) != null) return p['id'] as String;
+        final opening = p['opening_balance'] as int? ?? 0;
+        if (opening != 0) actor.require(Perm.totalsView);
         return core.customers.create(actor, CustomerInput.fromJson(c), id: p['id'] as String,
-            allowDuplicate: p['allow_duplicate'] == true);
+            allowDuplicate: p['allow_duplicate'] == true, openingBalance: opening);
     }
     return null;
   }
