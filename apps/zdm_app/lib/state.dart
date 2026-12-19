@@ -267,6 +267,26 @@ class AppState extends ChangeNotifier {
     await switchBusiness(id);
   }
 
+  /// One license covers every business on this PC: copies this business's
+  /// license to the other business files.
+  void shareLicense() {
+    final lic = db.setting('license_text');
+    if (lic == null || lic.isEmpty || dbPath == ':memory:') return;
+    final b = businesses;
+    for (final x in b.list) {
+      final path = '$dataDir${Platform.pathSeparator}${b.fileOf(x['id'] as String)}';
+      if (path == dbPath || !File(path).existsSync()) continue;
+      final other = ZdmDatabase.open(path);
+      try {
+        other.setSetting('license_text', lic);
+        final dev = db.setting('device_id');
+        if (dev != null && other.setting('device_id') == null) other.setSetting('device_id', dev);
+      } finally {
+        other.raw.dispose();
+      }
+    }
+  }
+
   /// After a restore the database file was replaced; open it again.
   Future<void> reopen() async {
     await stopServer(remember: false);
@@ -311,6 +331,16 @@ class AppState extends ChangeNotifier {
     } catch (_) {
       return null; // recorded in backup history by the core; shown on the Backup screen
     }
+  }
+
+  /// Fresh start for the open business: a backup is saved first, then only
+  /// customers (and staff, users, routes, settings) stay.
+  Future<String> freshStart() async {
+    final dir = await backupDir();
+    final b = await core.backups.create(actor!, dir, kind: 'manual');
+    core.setup.freshStartKeepCustomers(actor!);
+    notifyListeners();
+    return b.path;
   }
 
   /// Replaces the company data with a backup. A safety copy of the current

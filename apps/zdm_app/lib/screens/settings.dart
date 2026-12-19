@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:zdm_core/zdm_core.dart' hide Row;
 
@@ -23,7 +24,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final company = core.setup.company();
     return PageFrame(
       title: context.tr('settings'),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
+      body: _cards(context, [
         ListTile(
           leading: const Icon(Icons.person),
           title: Text(app.actor?.displayName ?? ''),
@@ -62,13 +63,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
         ],
         const Divider(),
-        _section(context, context.tr('language')),
+        _section(context, 'Language and look'),
+        _sub(context, context.tr('language')),
         SegmentedButton<String>(
           segments: const [ButtonSegment(value: 'en', label: Text('English')), ButtonSegment(value: 'ur', label: Text('اردو'))],
           selected: {app.lang},
           onSelectionChanged: (s) => app.setLang(s.first),
         ),
-        _section(context, 'Colours'),
+        _sub(context, 'Colours'),
         Wrap(spacing: 8, runSpacing: 8, children: [
           for (final e in Z.palettes.entries)
             ChoiceChip(
@@ -79,7 +81,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               onSelected: (_) => app.setPalette(e.key),
             ),
         ]),
-        _section(context, context.tr('theme')),
+        _sub(context, context.tr('theme')),
         SegmentedButton<ThemeMode>(
           segments: [
             ButtonSegment(value: ThemeMode.light, label: Text(context.tr('light'))),
@@ -89,7 +91,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           selected: {app.themeMode},
           onSelectionChanged: (s) => app.setTheme(s.first),
         ),
-        _section(context, context.tr('text_size')),
+        _sub(context, context.tr('text_size')),
         SegmentedButton<double>(
           key: const Key('text_size'),
           segments: const [
@@ -281,7 +283,33 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
         ],
-        const Divider(),
+        if (app.can(Perm.setup) && !app.isFieldDevice) ...[
+          _section(context, 'Fresh start'),
+          const Text('Keeps customers with their route, shop no. and credit limit, plus staff, users and settings. '
+              'Removes products, stock, bills, payments, purchases, expenses and every balance, so you start from zero. '
+              'A backup is saved first.'),
+          const SizedBox(height: 8),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: OutlinedButton.icon(
+              key: const Key('fresh_start'),
+              style: OutlinedButton.styleFrom(foregroundColor: Colors.red),
+              icon: const Icon(Icons.restart_alt),
+              label: const Text('Fresh start: keep customers only'),
+              onPressed: () async {
+                final name = core.setup.company()['business_name'] ?? '';
+                final typed = await _ask(context, 'Type FRESH to start $name from zero', '');
+                if (typed?.trim().toUpperCase() != 'FRESH' || !context.mounted) return;
+                final path = await guardedAsync(context, () => app.freshStart());
+                if (path != null && context.mounted) {
+                  toast(context, 'Done. Backup saved first: ${path.split(Platform.pathSeparator).last}');
+                  setState(() {});
+                }
+              },
+            ),
+          ),
+        ],
+        _section(context, 'About'),
         const ListTile(
           leading: Icon(Icons.info_outline),
           title: Text('Zahi Distribution Manager 1.4.1'),
@@ -291,8 +319,53 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  Widget _section(BuildContext context, String t) =>
-      Padding(padding: const EdgeInsets.only(top: 16, bottom: 6), child: Text(t, style: Theme.of(context).textTheme.titleMedium));
+  Widget _section(BuildContext context, String t) => _Sec(t);
+
+  Widget _sub(BuildContext context, String t) =>
+      Padding(padding: const EdgeInsets.only(top: 10, bottom: 4), child: Text(t, style: Theme.of(context).textTheme.labelLarge));
+
+  /// Settings as cards: each section in its own box, two columns on a wide
+  /// screen so less scrolling and no empty space.
+  Widget _cards(BuildContext context, List<Widget> items) {
+    final groups = <(String?, List<Widget>)>[(null, [])];
+    for (final w in items) {
+      if (w is _Sec) {
+        groups.add((w.title, []));
+      } else {
+        groups.last.$2.add(w);
+      }
+    }
+    Widget card((String?, List<Widget>) g) => ZCard(
+          margin: const EdgeInsets.only(bottom: 12),
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            if (g.$1 != null) Text(g.$1!, style: Theme.of(context).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+            ...g.$2,
+          ]),
+        );
+    final cards = [for (final g in groups) if (g.$2.isNotEmpty) g];
+    return LayoutBuilder(builder: (context, c) {
+      if (c.maxWidth < 900) {
+        return ListView(padding: const EdgeInsets.all(12), children: [for (final g in cards) card(g)]);
+      }
+      // Two columns; each card goes to the shorter column.
+      final cols = [<(String?, List<Widget>)>[], <(String?, List<Widget>)>[]];
+      final size = [0, 0];
+      for (final g in cards) {
+        final i = size[0] <= size[1] ? 0 : 1;
+        cols[i].add(g);
+        size[i] += g.$2.length + 2;
+      }
+      return SingleChildScrollView(
+        padding: const EdgeInsets.all(12),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(child: Column(children: [for (final g in cols[0]) card(g)])),
+          const SizedBox(width: 12),
+          Expanded(child: Column(children: [for (final g in cols[1]) card(g)])),
+        ]),
+      );
+    });
+  }
 
   Future<String?> _ask(BuildContext context, String title, String initial) {
     final t = TextEditingController(text: initial);
@@ -521,4 +594,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
     return ok ?? false;
   }
+}
+
+/// Marks where a new settings card starts.
+class _Sec extends StatelessWidget {
+  final String title;
+  const _Sec(this.title);
+  @override
+  Widget build(BuildContext context) => const SizedBox.shrink();
 }

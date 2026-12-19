@@ -90,6 +90,7 @@ class _LicenseScreenState extends State<LicenseScreen> {
                 final r = await guardedAsync(context, () => app.core.activateLicense(app.actor!, text.text.trim()));
                 if (r != null && context.mounted) {
                   await app.refreshLicense();
+                  app.shareLicense();
                   if (!context.mounted) return;
                   toast(context, 'License activated: ${r.plan}');
                   text.clear();

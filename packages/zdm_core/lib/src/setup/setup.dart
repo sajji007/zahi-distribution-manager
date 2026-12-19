@@ -92,6 +92,58 @@ class SetupInput {
 
 /// First-run wizard and switchable features.
 class SetupService {
+  /// Fresh start: keeps customers (with route, shop no. and credit limit),
+  /// staff, users, routes, vehicles, suppliers and settings; removes products,
+  /// stock and every sale, payment, purchase, expense and balance. Make a
+  /// backup first.
+  static const _freshKeep = {
+    'settings', 'sequences', 'roles', 'staff', 'users', 'audit_log', 'cities', 'zones', 'areas', 'accounts', 'locations',
+    'vehicles', 'routes', 'container_types', 'suppliers', 'customers', 'expense_categories', 'devices', 'backup_history',
+    'cloud_log', 'outbox', 'inbox', 'imported_packages', 'sync_conflicts',
+  };
+
+  Map<String, int> freshStartKeepCustomers(Actor actor) {
+    actor.require(Perm.setup);
+    ctx.guardWrite();
+    final tables = [
+      for (final r in db.query("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'"))
+        r['name'] as String,
+    ].where((t) => !_freshKeep.contains(t)).toList();
+    final removed = <String, int>{};
+    // The guards that keep posted journals unchanged are lifted only for this wipe.
+    final guards = [
+      for (final r in db.query("SELECT sql FROM sqlite_master WHERE type = 'trigger' AND tbl_name IN ('journal_entries','journal_lines')"))
+        r['sql'] as String,
+    ];
+    final guardNames = [
+      for (final r in db.query("SELECT name FROM sqlite_master WHERE type = 'trigger' AND tbl_name IN ('journal_entries','journal_lines')"))
+        r['name'] as String,
+    ];
+    db.raw.execute('PRAGMA foreign_keys = OFF');
+    try {
+      db.tx(() {
+        for (final g in guardNames) {
+          db.exec('DROP TRIGGER IF EXISTS "$g"');
+        }
+        for (final t in tables) {
+          removed[t] = db.intOf('SELECT COUNT(*) FROM "$t"');
+          db.exec('DELETE FROM "$t"');
+        }
+        // Bill and voucher numbers start again; customer codes and sync counters stay.
+        db.exec("DELETE FROM sequences WHERE name NOT LIKE 'customer%' AND name NOT LIKE 'device_out%' "
+            "AND name NOT LIKE 'outbox%' AND name NOT LIKE 'office_out%'");
+        db.exec('UPDATE customers SET rev = rev + 1');
+        for (final g in guards) {
+          db.exec(g);
+        }
+      });
+    } finally {
+      db.raw.execute('PRAGMA foreign_keys = ON');
+    }
+    ctx.audit(actor, 'setup.fresh_start', details: {'customers_kept': db.intOf('SELECT COUNT(*) FROM customers')});
+    return removed;
+  }
+
   final Ctx ctx;
   final UserService users;
   final StockService stock;
