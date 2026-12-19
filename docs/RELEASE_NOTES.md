@@ -1,5 +1,12 @@
 # Release notes
 
+## 1.4.5 (19 December 2026, compact phone look, staff totals hidden, owner phone, unverified on devices)
+- Phone screens use a compact look: smaller NotoSans text, flat white cards, slim customer rows, flat bottom bar, 4-column menu.
+- New permission "See company totals" (Owner, Administrator, Manager, Accountant). Staff see each shop's own balance but not the company total on Customers.
+- A phone paired with an owner/admin login gets all shops and an Office summary on its dashboard (sales, recovery, receivables, cash, profit, sales by salesman, highest balances) at every sync.
+- Customers: "Over limit" filter; Udhaar and Over limit lists show the biggest balance first.
+- A shop with no map point gets one from the first synced sale, recovery or visit that has a location.
+
 ## 1.4.4 (19 December 2026, New Sale top to bottom, report totals, unverified on devices)
 - New Sale on PC: customer box on top (cursor starts there), product box below it (list as you type, Enter, quantity, Enter), cart below; payment on the right. Works from 900 px wide.
 - Product picture boxes are small and switched off by default (Settings > Company: Product pictures in New Sale).

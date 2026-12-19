@@ -71,7 +71,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           Text('${_greeting(context)}, ${app.actor!.displayName} 👋',
               maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Z.sub(context), fontSize: 13.5, fontWeight: FontWeight.w500)),
           Text(app.db.setting('business_name') ?? context.tr('dashboard'),
-              maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+              maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: Z.compact ? 18 : 22, fontWeight: FontWeight.w800)),
         ]),
       ),
       SquareIconButton(icon: Icons.refresh_rounded, tooltip: 'Refresh', onTap: () => setState(() {})),

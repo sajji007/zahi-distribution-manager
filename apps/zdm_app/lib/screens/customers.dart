@@ -22,7 +22,7 @@ class CustomersScreen extends StatefulWidget {
 
 class _CustomersScreenState extends State<CustomersScreen> {
   String q = '';
-  String filter = 'all'; // all | due | clear
+  String filter = 'all'; // all | due | over | clear
   int? biz; // null = both businesses
 
   @override
@@ -33,8 +33,16 @@ class _CustomersScreenState extends State<CustomersScreen> {
     final rows = all.where((r) {
       final b = bals[r['id']]!;
       if (biz != null && ((r['business'] as int?) ?? 1) != biz) return false;
-      return filter == 'all' || (filter == 'due' ? b > 0 : b <= 0);
+      final limit = (r['credit_limit'] as int?) ?? 0;
+      return switch (filter) {
+        'due' => b > 0,
+        'over' => limit > 0 && b > limit,
+        'clear' => b <= 0,
+        _ => true,
+      };
     }).toList();
+    // Recovery first: the biggest udhaar on top.
+    if (filter == 'due' || filter == 'over') rows.sort((a, b) => bals[b['id']]!.compareTo(bals[a['id']]!));
     final b2 = app.db.setting('business2_name') ?? '';
     final due = bals.values.where((b) => b > 0);
     final wide = MediaQuery.sizeOf(context).width >= 900;
@@ -58,8 +66,9 @@ class _CustomersScreenState extends State<CustomersScreen> {
           ? FloatingActionButton.extended(
               key: const Key('add_customer'), onPressed: add, icon: const Icon(Icons.person_add_alt_1_rounded), label: Text(context.tr('add')))
           : null,
-      body: ListView(padding: EdgeInsets.fromLTRB(wide ? 20 : 16, 4, wide ? 20 : 16, 90), children: [
-        HeroBanner(
+      body: ListView(padding: EdgeInsets.fromLTRB(wide ? 20 : Z.compact ? 10 : 16, 4, wide ? 20 : Z.compact ? 10 : 16, 90), children: [
+        // Company totals only for owner, admin, manager and accountant.
+        if (app.can(Perm.totalsView)) HeroBanner(
           label: '${context.tr('receivables')} • ${context.tr('udhaar')}',
           value: rs(due.fold<int>(0, (a, b) => a + b)),
           minis: [
@@ -67,7 +76,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
             (context.tr('udhaar'), '${due.length}'),
           ],
         ),
-        const SizedBox(height: 14),
+        SizedBox(height: Z.compact ? 8 : 14),
         TextField(
           decoration: InputDecoration(prefixIcon: const Icon(Icons.search_rounded), hintText: context.tr('search')),
           onChanged: (v) => setState(() => q = v),
@@ -76,6 +85,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
         Wrap(spacing: 8, children: [
           ZPill(context.tr('all'), selected: filter == 'all', onTap: () => setState(() => filter = 'all')),
           ZPill(context.tr('udhaar'), selected: filter == 'due', onTap: () => setState(() => filter = 'due')),
+          ZPill(key: const Key('cust_over_limit'), 'Over limit', selected: filter == 'over', onTap: () => setState(() => filter = 'over')),
           ZPill('Clear', selected: filter == 'clear', onTap: () => setState(() => filter = 'clear')),
           if (b2.isNotEmpty) ...[
             ZPill(app.db.setting('business_name') ?? 'Business 1', selected: biz == 1, onTap: () => setState(() => biz = biz == 1 ? null : 1)),
@@ -87,7 +97,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
         LayoutBuilder(builder: (context, c) {
           final cols = c.maxWidth >= 1100 ? 3 : c.maxWidth >= 700 ? 2 : 1;
           final w = (c.maxWidth - (cols - 1) * 12) / cols;
-          return Wrap(spacing: 12, runSpacing: 10, children: [
+          return Wrap(spacing: 12, runSpacing: Z.compact ? 0 : 10, children: [
             for (final r in rows)
               SizedBox(
                 width: w,
@@ -115,6 +125,35 @@ class _CustomerCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final sub = [r['code'], routeLabel(AppScope.read(context), r), r['shop_name'], r['mobile']].where((e) => e != null && '$e'.isNotEmpty).join(' • ');
+    if (Z.compact) {
+      // Phone: one slim row per shop, like a contacts list.
+      return Material(
+        color: Z.card(context),
+        child: InkWell(
+          onTap: onTap,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(border: Border(bottom: BorderSide(color: Z.lineOf(context)))),
+            child: Row(children: [
+              CircleAvatar(
+                radius: 16,
+                backgroundColor: Z.softOf(context),
+                child: Text(Z.initials(r['name'] as String), style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: Z.accent(context))),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(r['name'] as String, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5)),
+                  Text(sub, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Z.sub(context), fontSize: 11.5)),
+                ]),
+              ),
+              const SizedBox(width: 8),
+              Text(rs(balance), style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5, color: balance > 0 ? Z.o2 : Colors.green.shade700)),
+            ]),
+          ),
+        ),
+      );
+    }
     return ZCard(
       padding: const EdgeInsets.all(12),
       onTap: onTap,

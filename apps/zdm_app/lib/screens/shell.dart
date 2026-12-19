@@ -327,6 +327,15 @@ class _BottomBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (Z.compact) {
+      // Phone: flat white bar, New Sale is a normal tab in the middle.
+      final tabs = <Widget>[for (final it in items) Expanded(child: _flat(context, it))];
+      if (fab != null) tabs.insert(tabs.length ~/ 2, Expanded(child: _flat(context, fab!, strong: true)));
+      return Container(
+        decoration: BoxDecoration(color: Z.card(context), border: Border(top: BorderSide(color: Z.lineOf(context)))),
+        child: SafeArea(top: false, child: SizedBox(height: 56, child: Row(children: tabs))),
+      );
+    }
     final all = <Widget>[for (final it in items) Expanded(child: _tab(context, it))];
     if (fab != null) all.insert(all.length ~/ 2, const Expanded(child: SizedBox()));
     return SafeArea(
@@ -347,6 +356,22 @@ class _BottomBar extends StatelessWidget {
           if (fab != null) Positioned(left: 0, right: 0, top: 0, child: Center(child: _fab(context, fab!))),
         ]),
       ),
+    );
+  }
+
+  Widget _flat(BuildContext context, _NavItem it, {bool strong = false}) {
+    final c = it.on || strong ? (strong ? Z.o2 : Z.accent(context)) : Z.sub(context);
+    return InkWell(
+      key: Key('nav_${it.key}'),
+      onTap: it.tap,
+      child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+        Icon(it.icon, size: strong ? 24 : 21, color: c),
+        const SizedBox(height: 2),
+        Text(it.label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 10.5, fontWeight: it.on || strong ? FontWeight.w700 : FontWeight.w500, color: c)),
+      ]),
     );
   }
 
@@ -405,10 +430,11 @@ class _MorePage extends StatelessWidget {
       body: SafeArea(
         bottom: false,
         child: ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 24), children: [
-          Text(context.tr('more'), style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
+          Text(context.tr('more'), style: TextStyle(fontSize: Z.compact ? 18 : 24, fontWeight: FontWeight.w800)),
           const SizedBox(height: 12),
           ZCard(
-            gradient: Z.grad(Z.green),
+            gradient: Z.compact ? null : Z.grad(Z.green),
+            color: Z.compact ? Z.g2 : null,
             child: Row(children: [
               LetterAvatar(app.actor!.displayName, size: 52, colors: Z.orange),
               const SizedBox(width: 14),
@@ -422,6 +448,31 @@ class _MorePage extends StatelessWidget {
             ]),
           ),
           const SizedBox(height: 16),
+          if (Z.compact)
+            ZCard(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: GridView.count(
+                crossAxisCount: 4,
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                childAspectRatio: 1.4,
+                children: [
+                  for (var i = 0; i < dests.length; i++)
+                    InkWell(
+                      key: Key('more_${dests[i].key}'),
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: () => onPick(i),
+                      child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+                        Icon(dests[i].icon, size: 22, color: Z.accent(context)),
+                        const SizedBox(height: 4),
+                        Text(context.tr(dests[i].key),
+                            textAlign: TextAlign.center, maxLines: 2, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 11)),
+                      ]),
+                    ),
+                ],
+              ),
+            )
+          else
           LayoutBuilder(builder: (context, c) {
             final cols = c.maxWidth > 520 ? 4 : 3;
             final w = (c.maxWidth - (cols - 1) * 12) / cols;
@@ -493,8 +544,8 @@ class _LicenseBanner extends StatelessWidget {
     return SafeArea(
       bottom: false,
       child: Container(
-        margin: const EdgeInsets.fromLTRB(12, 8, 12, 0),
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        margin: EdgeInsets.fromLTRB(Z.compact ? 8 : 12, Z.compact ? 4 : 8, Z.compact ? 8 : 12, 0),
+        padding: EdgeInsets.symmetric(horizontal: 14, vertical: Z.compact ? 6 : 10),
         decoration: BoxDecoration(
           color: bad ? const Color(0xFFFEE2E2) : const Color(0xFFFFEDD5),
           borderRadius: BorderRadius.circular(16),

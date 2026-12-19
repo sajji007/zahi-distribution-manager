@@ -86,6 +86,13 @@ class UserService {
             db.exec('UPDATE roles SET permissions = ? WHERE id = ?', [jsonEncode([...cur, ...missing]), have['id']]);
           }
         }
+        // 1.4.5: totals permission for the built-in office roles, once.
+        final add145 = Perm.added145[e.key];
+        if (add145 != null && have['is_system'] == 1 && db.setting('roles_v145') == null) {
+          final cur = (jsonDecode(db.one('SELECT permissions FROM roles WHERE id = ?', [have['id']])!['permissions'] as String) as List).cast<String>();
+          final missing = add145.where((p) => !cur.contains(p)).toList();
+          if (missing.isNotEmpty) db.exec('UPDATE roles SET permissions = ? WHERE id = ?', [jsonEncode([...cur, ...missing]), have['id']]);
+        }
         continue;
       }
       db.insert('roles', {
@@ -98,6 +105,7 @@ class UserService {
   /// these permissions on purpose does not get it back.
   void markRolesUpgraded() {
     if (db.setting('roles_v12') == null) db.setSetting('roles_v12', '1');
+    if (db.setting('roles_v145') == null) db.setSetting('roles_v145', '1');
   }
 
   String roleId(String name) =>

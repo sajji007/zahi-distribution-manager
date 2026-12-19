@@ -57,6 +57,16 @@ abstract class Perm {
   static const deliveryRun = 'delivery.run';
   static const teamView = 'team.view';
   static const cloudManage = 'cloud.manage';
+  // 1.4.5: company totals (udhaar, recovery, sale) and dashboards; staff see only each shop's own balance.
+  static const totalsView = 'totals.view';
+
+  /// Added in 1.4.5; merged into the built-in roles of older companies.
+  static const added145 = <String, List<String>>{
+    'Owner': [totalsView],
+    'Administrator': [totalsView],
+    'Manager': [totalsView],
+    'Accountant': [totalsView],
+  };
 
   /// Added in 1.2; merged into the built-in roles of older companies.
   static const added12 = <String, List<String>>{
@@ -77,7 +87,7 @@ abstract class Perm {
     depositsManage, waterManage, expensesCreate, expensesApprove, accountingView,
     accountingPost, accountingReverse, reportsView, reportsFinancial, staffManage,
     schemesManage, syncManage, backupManage, licenseManage, auditView, exportData,
-    visitsCreate, dispatchManage, deliveryRun, teamView, cloudManage,
+    visitsCreate, dispatchManage, deliveryRun, teamView, cloudManage, totalsView,
   ];
 }
 
@@ -106,13 +116,14 @@ class DefaultRoles {
           Perm.closingApprove, Perm.containersManage, Perm.depositsManage, Perm.waterManage,
           Perm.expensesCreate, Perm.expensesApprove, Perm.reportsView, Perm.staffManage,
           Perm.schemesManage, Perm.syncManage, Perm.exportData, Perm.visitsCreate, Perm.dispatchManage, Perm.teamView,
+          Perm.totalsView,
         ],
         accountant: [
           Perm.productsView, Perm.pricesView, Perm.customersView, Perm.customersAll,
           Perm.supplierPay, Perm.recoveryCreate, Perm.refunds, Perm.closingApprove,
           Perm.expensesCreate, Perm.expensesApprove, Perm.accountingView, Perm.accountingPost,
           Perm.accountingReverse, Perm.reportsView, Perm.reportsFinancial, Perm.depositsManage,
-          Perm.auditView, Perm.exportData, Perm.backupManage,
+          Perm.auditView, Perm.exportData, Perm.backupManage, Perm.totalsView,
         ],
         warehouse: [
           Perm.productsView, Perm.stockView, Perm.stockManage, Perm.stockAdjust,

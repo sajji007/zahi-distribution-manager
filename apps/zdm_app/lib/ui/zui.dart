@@ -7,6 +7,10 @@ import 'package:material_ui/material_ui.dart';
 /// colours and shapes from here so the look stays the same everywhere.
 class Z {
   // The colour set (palette) can be changed in Settings; see [apply].
+  /// Phone (narrow screen) look: small fonts, flat white cards, no 3D.
+  /// Set by the app on every build from the screen width.
+  static bool compact = false;
+
   static Color g1 = const Color(0xFF6366F1);
   static Color g2 = const Color(0xFF4F46E5);
   static Color o1 = const Color(0xFFFCD34D);
@@ -88,7 +92,9 @@ class Z {
   static Color bgOf(BuildContext c) => isDark(c) ? dBg : bg;
   static Color accent(BuildContext c) => isDark(c) ? g1 : g2;
 
-  static List<BoxShadow> shadow(BuildContext c, {double strength = 1}) => isDark(c)
+  static List<BoxShadow> shadow(BuildContext c, {double strength = 1}) => compact
+      ? const []
+      : isDark(c)
       ? [BoxShadow(color: Colors.black.withValues(alpha: .35 * strength), blurRadius: 18, offset: const Offset(0, 8))]
       : [
           BoxShadow(color: shadowTint.withValues(alpha: .14 * strength), blurRadius: 26, spreadRadius: -8, offset: const Offset(0, 12)),
@@ -360,6 +366,20 @@ class Chip3D extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (Z.compact) {
+      // Flat: icons sit on a pale tint, letters on a plain colour.
+      final s = size * .78;
+      final base = colors.last;
+      return Container(
+        width: s,
+        height: s,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(radius != null ? radius! * .6 : s * .28),
+          color: child != null ? base : base.withValues(alpha: Z.isDark(context) ? .25 : .12),
+        ),
+        child: Center(child: child ?? Icon(icon, color: Z.isDark(context) ? colors.first : base, size: iconSize != null ? iconSize! * .8 : s * .52)),
+      );
+    }
     final r = BorderRadius.circular(radius ?? size * .34);
     return Container(
       width: size,
@@ -404,7 +424,9 @@ class ZCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final r = BorderRadius.circular(radius);
+    final c = Z.compact;
+    final r = BorderRadius.circular(c ? (radius > 10 ? 10 : radius) : radius);
+    final padding = c ? this.padding.resolve(Directionality.of(context)) * .7 : this.padding;
     return Container(
       margin: margin,
       decoration: BoxDecoration(
@@ -412,7 +434,11 @@ class ZCard extends StatelessWidget {
         gradient: gradient,
         borderRadius: r,
         boxShadow: Z.shadow(context),
-        border: borderColor == null ? null : Border.all(color: borderColor!, width: 2),
+        border: borderColor != null
+            ? Border.all(color: borderColor!, width: c ? 1.5 : 2)
+            : c && gradient == null
+                ? Border.all(color: Z.lineOf(context))
+                : null,
       ),
       child: Material(
         type: MaterialType.transparency,
@@ -508,6 +534,7 @@ class HeroBanner extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (Z.compact) return _compact(context);
     return Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(26),
@@ -560,6 +587,39 @@ class HeroBanner extends StatelessWidget {
   }
 
   Widget _circle(double s, double a) => Container(width: s, height: s, decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withValues(alpha: a)));
+
+  /// Phone look: a slim solid strip with small figures.
+  Widget _compact(BuildContext context) => Container(
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+        decoration: BoxDecoration(borderRadius: BorderRadius.circular(10), color: colors.last),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Row(children: [
+            Expanded(child: Text(label, style: const TextStyle(color: Colors.white70, fontSize: 11.5))),
+            ?badge,
+          ]),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.centerStart,
+            child: Text(value, style: const TextStyle(color: Colors.white, fontSize: 20, fontWeight: FontWeight.w800)),
+          ),
+          if (minis.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Row(children: [
+              for (var i = 0; i < minis.length; i++)
+                Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text(minis[i].$1, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70, fontSize: 10.5)),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(minis[i].$2, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13)),
+                    ),
+                  ]),
+                ),
+            ]),
+          ],
+        ]),
+      );
 }
 
 /// Section heading with an optional action on the other side.
@@ -741,16 +801,16 @@ class ZRow extends StatelessWidget {
   Widget build(BuildContext context) => InkWell(
         onTap: onTap,
         child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 11),
+          padding: EdgeInsets.symmetric(vertical: Z.compact ? 7 : 11),
           decoration: BoxDecoration(border: divider ? Border(bottom: BorderSide(color: Z.lineOf(context))) : null),
           child: Row(children: [
             leading,
             const SizedBox(width: 12),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5)),
+                Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w600, fontSize: Z.compact ? 13.5 : 14.5)),
                 if (subtitle != null && subtitle!.isNotEmpty)
-                  Text(subtitle!, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: Z.sub(context), fontSize: 12.5)),
+                  Text(subtitle!, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: Z.sub(context), fontSize: Z.compact ? 11.5 : 12.5)),
               ]),
             ),
             if (trailing != null) ...[const SizedBox(width: 8), trailing!],
@@ -823,7 +883,7 @@ class ZDialog extends StatelessWidget {
                 child: Row(children: [
                   SquareIconButton(icon: Icons.close, onTap: () => Navigator.of(context).maybePop()),
                   const SizedBox(width: 12),
-                  Expanded(child: DefaultTextStyle.merge(style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800), child: title ?? const SizedBox())),
+                  Expanded(child: DefaultTextStyle.merge(style: TextStyle(fontSize: Z.compact ? 17 : 20, fontWeight: FontWeight.w800), child: title ?? const SizedBox())),
                 ]),
               ),
               Expanded(child: Padding(padding: const EdgeInsets.fromLTRB(16, 8, 16, 8), child: content ?? const SizedBox())),
@@ -842,7 +902,7 @@ class ZDialog extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(22, 20, 22, 16),
           child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             if (title != null) ...[
-              DefaultTextStyle.merge(style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Z.text(context)), child: title!),
+              DefaultTextStyle.merge(style: TextStyle(fontSize: Z.compact ? 17 : 20, fontWeight: FontWeight.w800, color: Z.text(context)), child: title!),
               const SizedBox(height: 14),
             ],
             if (content != null) Flexible(child: content!),
@@ -890,4 +950,66 @@ class SquareIconButton extends StatelessWidget {
     final w = badge == null ? b : Stack(clipBehavior: Clip.none, children: [b, Positioned(top: -4, right: -4, child: badge!)]);
     return tooltip == null ? w : Tooltip(message: tooltip!, child: w);
   }
+}
+
+
+/// Phone version of the theme: NotoSans, smaller text, flat cards and
+/// tighter fields/buttons so more fits on one screen.
+ThemeData zCompactTheme(ThemeData t, {required bool urdu}) {
+  final line = t.brightness == Brightness.dark ? Z.dLine : Z.line;
+  final family = urdu ? 'NotoNaskh' : 'NotoSans';
+  final tt = t.textTheme.apply(fontFamily: family, fontSizeFactor: .9);
+  final r10 = BorderRadius.circular(10);
+  OutlineInputBorder ob(Color c, double w) => OutlineInputBorder(borderRadius: r10, borderSide: BorderSide(color: c, width: w));
+  return t.copyWith(
+    visualDensity: VisualDensity.compact,
+    materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+    textTheme: tt.copyWith(
+      titleLarge: tt.titleLarge?.copyWith(fontSize: 17, fontWeight: FontWeight.w700),
+      titleMedium: tt.titleMedium?.copyWith(fontSize: 14.5, fontWeight: FontWeight.w700),
+      titleSmall: tt.titleSmall?.copyWith(fontSize: 13, fontWeight: FontWeight.w700),
+    ),
+    appBarTheme: t.appBarTheme.copyWith(
+      titleTextStyle: t.appBarTheme.titleTextStyle?.copyWith(fontFamily: family, fontSize: 17, fontWeight: FontWeight.w700),
+    ),
+    cardTheme: t.cardTheme.copyWith(
+      elevation: 0,
+      margin: const EdgeInsets.symmetric(vertical: 4),
+      shape: RoundedRectangleBorder(borderRadius: r10, side: BorderSide(color: line)),
+    ),
+    listTileTheme: const ListTileThemeData(dense: true, visualDensity: VisualDensity.compact, minVerticalPadding: 4),
+    inputDecorationTheme: t.inputDecorationTheme.copyWith(
+      isDense: true,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+      border: ob(line, 1),
+      enabledBorder: ob(line, 1),
+      focusedBorder: ob(t.colorScheme.primary, 1.5),
+      errorBorder: ob(Z.red, 1),
+      focusedErrorBorder: ob(Z.red, 1.5),
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: t.filledButtonTheme.style?.copyWith(
+        minimumSize: const WidgetStatePropertyAll(Size(56, 42)),
+        padding: const WidgetStatePropertyAll(EdgeInsets.symmetric(horizontal: 16, vertical: 10)),
+        elevation: const WidgetStatePropertyAll(0),
+        shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: r10)),
+        textStyle: WidgetStatePropertyAll(TextStyle(fontFamily: family, fontWeight: FontWeight.w700, fontSize: 14)),
+      ),
+    ),
+    elevatedButtonTheme: ElevatedButtonThemeData(
+      style: t.elevatedButtonTheme.style?.copyWith(
+        minimumSize: const WidgetStatePropertyAll(Size(56, 40)),
+        elevation: const WidgetStatePropertyAll(0),
+        shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: r10, side: BorderSide(color: line))),
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: t.outlinedButtonTheme.style?.copyWith(
+        minimumSize: const WidgetStatePropertyAll(Size(40, 40)),
+        side: WidgetStatePropertyAll(BorderSide(color: line)),
+        shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: r10)),
+      ),
+    ),
+    chipTheme: t.chipTheme.copyWith(labelStyle: TextStyle(fontFamily: family, fontSize: 12), padding: const EdgeInsets.symmetric(horizontal: 4)),
+  );
 }

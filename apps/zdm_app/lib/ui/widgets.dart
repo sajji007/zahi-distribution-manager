@@ -294,6 +294,31 @@ class StatCard extends StatelessWidget {
     // Point-of-sale tile: a solid coloured box with white text.
     final colors = color == null ? Z.chip(tone) : [Color.lerp(color, Colors.white, .35)!, color!];
     final base = colors.last;
+    if (Z.compact) {
+      // Phone: small white box, coloured figure.
+      return SizedBox(
+        width: width,
+        child: Material(
+          color: Z.card(context),
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8), side: BorderSide(color: Z.lineOf(context))),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(8),
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Z.sub(context), fontSize: 11)),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.centerStart,
+                  child: Text(value, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5, color: Z.isDark(context) ? colors.first : base)),
+                ),
+              ]),
+            ),
+          ),
+        ),
+      );
+    }
     return SizedBox(
       width: width,
       child: Material(
@@ -349,14 +374,20 @@ class PageFrame extends StatelessWidget {
     final menu = ShellMenu.of(context);
     Widget? leading;
     if (nav.canPop()) {
-      leading = Padding(padding: const EdgeInsets.all(7), child: SquareIconButton(icon: Icons.arrow_back, tooltip: 'Back', onTap: () => nav.maybePop()));
+      leading = Z.compact
+          ? IconButton(icon: const Icon(Icons.arrow_back, size: 22), tooltip: 'Back', onPressed: () => nav.maybePop())
+          : Padding(padding: const EdgeInsets.all(7), child: SquareIconButton(icon: Icons.arrow_back, tooltip: 'Back', onTap: () => nav.maybePop()));
     } else if (menu != null) {
-      leading = Padding(padding: const EdgeInsets.all(7), child: SquareIconButton(icon: Icons.menu, tooltip: 'Menu', onTap: menu));
+      leading = Z.compact
+          ? IconButton(icon: const Icon(Icons.menu, size: 22), tooltip: 'Menu', onPressed: menu)
+          : Padding(padding: const EdgeInsets.all(7), child: SquareIconButton(icon: Icons.menu, tooltip: 'Menu', onTap: menu));
     }
     return Scaffold(
       appBar: AppBar(
-        toolbarHeight: 64,
-        leadingWidth: leading == null ? null : 58,
+        toolbarHeight: Z.compact ? 50 : 64,
+        leadingWidth: leading == null ? null : (Z.compact ? 48 : 58),
+        backgroundColor: Z.compact ? Z.card(context) : null,
+        shape: Z.compact ? Border(bottom: BorderSide(color: Z.lineOf(context))) : null,
         automaticallyImplyLeading: false,
         title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [...actions, const SizedBox(width: 8)],

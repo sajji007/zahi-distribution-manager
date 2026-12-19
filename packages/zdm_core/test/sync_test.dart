@@ -69,7 +69,22 @@ void main() {
     expect(f.sync.available(product), 50);
     expect(f.core.customers.listFor(actor).map((r) => r['id']), [cust]);
     expect(f.sync.customerBalance(cust), w.rs(2000));
+    expect(f.sync.ownerView(), isNull); // staff never get company totals
+    expect(actor.can(Perm.totalsView), isFalse);
     expect(os.devices().single['status'], 'active');
+  });
+
+  test('staff phone gets no company totals; admin phone gets all shops and the office summary', () async {
+    final admin = office.users.create(w.owner, username: 'boss', displayName: 'Boss', role: DefaultRoles.admin, pin: '9999');
+    final g = Field.create(w.clock, 'phone-a');
+    final qr = await os.startPairing(w.owner, deviceName: 'Boss phone', userId: admin, host: '127.0.0.1');
+    await g.sync.finishPairing(qr, await client.post('/zdm/pair', await g.sync.pairingRequest(qr)));
+    final actor = g.core.users.login('boss', '9999', pin: true, deviceId: g.sync.deviceId);
+    expect(actor.can(Perm.totalsView), isTrue);
+    expect(g.core.customers.listFor(actor).map((r) => r['id']).toSet(), {cust, other});
+    final o = g.sync.ownerView()!;
+    expect((o['dash'] as Map)['receivables'], w.rs(2000));
+    expect((o['top_due'] as List).first['name'], 'Assigned Shop');
   });
 
   test('a manager phone with no vehicle sees warehouse stock and sells from the warehouse', () async {

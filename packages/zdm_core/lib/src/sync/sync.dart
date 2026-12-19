@@ -303,6 +303,10 @@ class OfficeSync {
     if (lat != null && lng != null) {
       db.exec('UPDATE devices SET last_lat = ?, last_lng = ?, last_loc_at = ? WHERE id = ? AND (last_loc_at IS NULL OR last_loc_at < ?)',
           [lat, lng, p['at'] ?? core.ctx.now(), deviceId, p['at'] ?? core.ctx.now()]);
+      // A sale, recovery or visit at a shop with no map point marks it.
+      if (p['customer_id'] is String && type != 'customer.create') {
+        db.exec('UPDATE customers SET lat = ?, lng = ?, rev = rev + 1 WHERE id = ? AND lat IS NULL', [lat, lng, p['customer_id']]);
+      }
     }
     switch (type) {
       case 'invoice.create':
@@ -384,6 +388,23 @@ class OfficeSync {
   }
 
   /// Master data and balances a field device needs to work offline.
+  Map<String, Object?> _ownerView(Actor actor) {
+    final d = core.ctx.today();
+    return {
+      'at': core.ctx.now(),
+      'dash': core.reports.dashboard(actor, date: d),
+      'top_due': () {
+        final rows = [
+          for (final c in db.query('SELECT c.id, c.name, c.shop_name, r.name route FROM customers c LEFT JOIN routes r ON r.id = c.route_id WHERE c.archived = 0'))
+            {...c, 'balance': core.customers.balance(c['id'] as String)},
+        ]..removeWhere((r) => (r['balance'] as int) <= 0);
+        rows.sort((x, y) => (y['balance'] as int).compareTo(x['balance'] as int));
+        return rows.take(15).toList();
+      }(),
+      'by_salesman': core.reports.sales(actor, groupBy: 'salesman', from: d, to: d),
+    };
+  }
+
   Map<String, Object?> snapshotFor(String deviceId) {
     final dev = device(deviceId);
     final actor = core.users.actorFor(dev['user_id'] as String, deviceId: deviceId);
@@ -468,6 +489,8 @@ class OfficeSync {
         for (final v in db.query('SELECT customer_id, date, outcome FROM visits WHERE date = ? ORDER BY at', [core.ctx.today()]))
           if (ids.contains(v['customer_id'])) v,
       ],
+      // Owner/admin phones get the office summary (company totals).
+      'owner': actor.can(Perm.totalsView) && actor.can(Perm.reportsView) ? _ownerView(actor) : null,
       'balances': [
         for (final id in ids)
           {

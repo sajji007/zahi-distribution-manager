@@ -390,6 +390,12 @@ class DeviceSync {
   }
 
   /// What the phone recorded today (the office does the full closing).
+  /// Office summary for owner/admin phones (null for staff phones).
+  Map<String, Object?>? ownerView() {
+    final t = db.setting('office_owner_view');
+    return t == null ? null : (jsonDecode(t) as Map).cast<String, Object?>();
+  }
+
   Map<String, int> daySummary(String date) {
     final out = <String, int>{'sales': 0, 'cash': 0, 'digital': 0, 'recovery': 0, 'expense': 0, 'invoices': 0, 'pending': 0};
     for (final r in db.query('SELECT * FROM outbox WHERE status <> ? ORDER BY seq', ['rejected'])) {
@@ -552,6 +558,12 @@ class DeviceSync {
             db.setSetting('cloud_device_token', cl['token'] as String);
             if (cl['code'] != null) db.setSetting('cloud_code', cl['code'] as String);
           }
+        }
+        final owner = s['owner'];
+        if (owner != null) {
+          db.setSetting('office_owner_view', jsonEncode(owner));
+        } else {
+          db.exec("DELETE FROM settings WHERE key = 'office_owner_view'");
         }
         db.setSetting('sync_snapshot_at', s['at'] as String);
       });
