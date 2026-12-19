@@ -114,7 +114,7 @@ class _CustomerCard extends StatelessWidget {
   const _CustomerCard({required this.r, required this.balance, required this.onTap});
   @override
   Widget build(BuildContext context) {
-    final sub = [r['code'], r['shop_name'], r['mobile']].where((e) => e != null && '$e'.isNotEmpty).join(' • ');
+    final sub = [r['code'], routeLabel(AppScope.read(context), r), r['shop_name'], r['mobile']].where((e) => e != null && '$e'.isNotEmpty).join(' • ');
     return ZCard(
       padding: const EdgeInsets.all(12),
       onTap: onTap,
@@ -155,7 +155,8 @@ Future<bool> showCustomerForm(BuildContext context, {DbRow? existing}) async {
   String? routeId = t('route_id');
   var business = (e?['business'] as int?) ?? 1;
   final b2 = app.db.setting('business2_name') ?? '';
-  final routes = app.isFieldDevice ? <DbRow>[] : app.core.routes.routes();
+  final routes = app.isFieldDevice ? <DbRow>[] : [...app.core.routes.routes()];
+  final canRoutes = !app.isFieldDevice && app.can(Perm.routesManage);
   final salesmen = app.isFieldDevice ? <DbRow>[] : app.core.staff.all(kind: 'salesman');
   final ok = await showDialog<bool>(
     context: context,
@@ -190,26 +191,56 @@ Future<bool> showCustomerForm(BuildContext context, {DbRow? existing}) async {
                     onSelectionChanged: (v) => set(() => business = v.first),
                   ),
                 ],
-                if (routes.isEmpty && !app.isFieldDevice) ...[
-                  const SizedBox(height: 12),
-                  const Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: Text('Route: make a route first in the Route menu, then pick it here.'),
-                  ),
-                ],
-                if (routes.isNotEmpty) ...[
+                // Route and shop no. always show on the office; a new route can be made right here.
+                if (!app.isFieldDevice) ...[
                   const SizedBox(height: 12),
                   Row(children: [
                     Expanded(
                       child: DropdownButtonFormField<String?>(
-                        key: const Key('c_route'),
+                        key: ValueKey('c_route_${routeId}_${routes.length}'),
                         initialValue: routeId,
                         decoration: InputDecoration(labelText: context.tr('route')),
                         items: [
                           const DropdownMenuItem(value: null, child: Text('General (no route)')),
                           for (final r in routes) DropdownMenuItem(value: r['id'] as String, child: Text('${r['name']}')),
+                          if (canRoutes) const DropdownMenuItem(value: '__new__', child: Text('+ New route')),
                         ],
-                        onChanged: (v) => set(() {
+                        onChanged: (v) async {
+                          if (v == '__new__') {
+                            final nameCtl = TextEditingController();
+                            final rn = await showDialog<String>(
+                              context: c,
+                              builder: (d) => ZDialog(
+                                title: const Text('New route'),
+                                content: TextField(
+                                  key: const Key('new_route_name'),
+                                  controller: nameCtl,
+                                  autofocus: true,
+                                  decoration: const InputDecoration(labelText: 'Route name, e.g. Monday Main Bazar'),
+                                  onSubmitted: (x) => Navigator.pop(d, x.trim()),
+                                ),
+                                actions: [
+                                  OutlinedButton(onPressed: () => Navigator.pop(d), child: Text(context.tr('cancel'))),
+                                  FilledButton(onPressed: () => Navigator.pop(d, nameCtl.text.trim()), child: Text(context.tr('save'))),
+                                ],
+                              ),
+                            );
+                            if (rn == null || rn.isEmpty || !c.mounted) {
+                              set(() {});
+                              return;
+                            }
+                            final id = guarded(c, () => app.core.routes.createRoute(app.actor!, name: rn));
+                            if (id == null) return;
+                            set(() {
+                              routes
+                                ..clear()
+                                ..addAll(app.core.routes.routes());
+                              routeId = id;
+                              seq.text = '1';
+                            });
+                            return;
+                          }
+                          set(() {
                           routeId = v;
                           // Next shop number on that route; it can be changed.
                           if (v == null) {
@@ -219,7 +250,8 @@ Future<bool> showCustomerForm(BuildContext context, {DbRow? existing}) async {
                             final top = shops.fold<int>(0, (m, r) => (r['visit_seq'] as int? ?? 0) > m ? r['visit_seq'] as int : m);
                             seq.text = '${(top > shops.length ? top : shops.length) + 1}';
                           }
-                        }),
+                        });
+                        },
                       ),
                     ),
                     const SizedBox(width: 10),
@@ -338,7 +370,7 @@ class _CustomerDetailState extends State<CustomerDetail> {
             "SELECT t.name, SUM(b.qty) AS qty FROM container_balances b JOIN container_types t ON t.id = b.container_type_id "
             "WHERE b.holder_type = 'customer' AND b.holder_id = ? GROUP BY t.id HAVING SUM(b.qty) <> 0", [widget.customerId]);
     final business = core.db.setting('business_name') ?? '';
-    final info = [c['code'], c['mobile'], c['address']].where((e) => e != null && '$e'.isNotEmpty).join(' • ');
+    final info = [c['code'], routeLabel(app, c), c['mobile'], c['address']].where((e) => e != null && '$e'.isNotEmpty).join(' • ');
     final actions = <(String, IconData, int, String, VoidCallback)>[
       if (app.can(Perm.salesCreate))
         ('sale_for_customer', Icons.add_shopping_cart_rounded, 2, context.tr('new_sale'),
@@ -601,4 +633,12 @@ Future<void> shopLinkDialog(BuildContext context, DbRow c) async {
       ],
     ),
   );
+}
+
+/// "Route Monday #3", or "General route" when the customer has none.
+String routeLabel(AppState app, Map<String, Object?> c) {
+  if (c['route_id'] == null) return 'General route';
+  final n = app.db.one('SELECT name FROM routes WHERE id = ?', [c['route_id']])?['name'];
+  final seq = c['visit_seq'] as int? ?? 0;
+  return 'Route ${n ?? '-'}${seq > 0 ? ' #$seq' : ''}';
 }

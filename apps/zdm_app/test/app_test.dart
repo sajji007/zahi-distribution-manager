@@ -427,6 +427,32 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('add customer: route box always shows, a new route is made right there, shop no. fills in', (tester) async {
+    await big(tester);
+    final s = await newState(tester, setUp: true);
+    s.login('owner', 'secret123');
+    expect(s.core.routes.routes(), isEmpty);
+    await tester.pumpWidget(host(s, const CustomersScreen()));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('add_customer')).first);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('c_name')), 'Abdul Aziz Karyana');
+    await tester.tap(find.text('General (no route)').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('+ New route').last);
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('new_route_name')), 'Monday Main Bazar');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pumpAndSettle();
+    expect(find.text('Monday Main Bazar'), findsWidgets);
+    await tester.tap(find.byKey(const Key('c_save')));
+    await tester.pumpAndSettle();
+    final c = s.db.one("SELECT * FROM customers WHERE name = 'Abdul Aziz Karyana'")!;
+    expect(c['route_id'], isNotNull);
+    expect(c['visit_seq'], 1);
+    expect(find.textContaining('Route Monday Main Bazar #1'), findsWidgets);
+  });
+
   testWidgets('sales return from the customer: good stock back, damaged kept apart, khata credited', (tester) async {
     await big(tester);
     final s = await newState(tester, setUp: true);

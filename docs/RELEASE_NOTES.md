@@ -1,5 +1,9 @@
 # Release notes
 
+## 1.4.3 (19 December 2026, route in the customer form, unverified on devices)
+- Add/edit customer always shows Route (General by default) and Shop no.; "+ New route" makes a route right there.
+- Customer list and khata page show the route and shop number.
+
 ## 1.4.2 (19 December 2026, point-of-sale look, customer routes, fresh start, unverified on devices)
 - Point-of-sale look: dark side menu, coloured total boxes; Reports is one dashboard (totals, all reports as cards, the chosen report beside them).
 - New Sale: cursor starts in the customer box (name or mobile, Enter), then the product box (name, item code or barcode, Enter), then quantity (Enter) adds it to the cart.
