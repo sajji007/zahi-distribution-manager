@@ -99,6 +99,45 @@ Future<void> openWhatsApp(BuildContext context, String? phone, String text) asyn
 
 bool get isPhone => Platform.isAndroid || Platform.isIOS;
 
+/// Sends a bill or receipt as a picture on WhatsApp (not only text).
+/// Phone: the share sheet opens with the picture; pick WhatsApp. Windows:
+/// the picture is saved and shown in its folder, and the customer's chat
+/// opens; drag the picture into the chat. Nothing is sent by itself.
+Future<void> sendDocOnWhatsApp(BuildContext context, {required String? phone, required PrintDoc Function(String lang) build,
+    required String fileName, required String caption}) async {
+  final app = AppScope.read(context);
+  await guardedAsync(context, () async {
+    final pdf = await PdfRenderer.render(build(app.lang), Paper.roll80, await loadFonts());
+    final page = await Printing.raster(pdf, dpi: 200).first;
+    final png = await page.toPng();
+    final safe = fileName.replaceAll(RegExp(r'[^A-Za-z0-9_.-]'), '_');
+    if (isPhone) {
+      final dir = await getTemporaryDirectory();
+      final f = File('${dir.path}${Platform.pathSeparator}$safe.png');
+      await f.writeAsBytes(png, flush: true);
+      await SharePlus.instance.share(ShareParams(files: [XFile(f.path, mimeType: 'image/png')], text: caption));
+      return;
+    }
+    final dir = Directory('${app.dataDir}${Platform.pathSeparator}Bills');
+    await dir.create(recursive: true);
+    final f = File('${dir.path}${Platform.pathSeparator}$safe.png');
+    await f.writeAsBytes(png, flush: true);
+    if (Platform.isWindows) await Process.start('explorer.exe', ['/select,', f.path]);
+    await launchUrl(WhatsApp.link(phone ?? '', caption), mode: LaunchMode.externalApplication);
+    if (context.mounted) {
+      await showDialog<void>(
+        context: context,
+        builder: (c) => ZDialog(
+          title: const Text('Bill picture ready'),
+          content: Text('The bill picture is saved and shown in its folder:\n${f.path}\n\n'
+              'In WhatsApp, drag the picture into the chat (or click the clip and pick it), then press Send.'),
+          actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text('OK'))],
+        ),
+      );
+    }
+  });
+}
+
 /// Saves a file the user asked for (CSV export, backup, sync package).
 /// On Windows a Save dialog opens; on a phone the share sheet opens, so the
 /// user can keep it in Files, Google Drive or send it to the office.

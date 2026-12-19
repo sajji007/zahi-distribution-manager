@@ -232,11 +232,13 @@ class _SaleScreenState extends State<SaleScreen> {
             title: Text(context.tr('whatsapp')),
             onTap: () {
               Navigator.pop(s);
-              openWhatsApp(context, c['whatsapp'] as String? ?? c['mobile'] as String?,
-                  WhatsApp.render('invoice', app.lang, {
-                    'customer': c['name'], 'invoice_no': invoiceNo, 'date': app.core.ctx.today(), 'amount': total,
-                    'paid': paid, 'balance': balance, 'business': app.db.setting('business_name') ?? '',
-                  }));
+              sendDocOnWhatsApp(context,
+                  phone: c['whatsapp'] as String? ?? c['mobile'] as String?,
+                  build: (l) => invoiceId != null
+                      ? app.core.printing.invoice(app.actor!, invoiceId, lang: l)
+                      : _phoneInvoice(app, l, c, invoiceNo, snapshot, total, paid, balance),
+                  fileName: invoiceNo,
+                  caption: 'Bill $invoiceNo: ${rs(total)}. Balance ${rs(balance)}. ${app.db.setting('business_name') ?? ''}');
             },
           ),
         ]),
@@ -458,17 +460,17 @@ class _SaleScreenState extends State<SaleScreen> {
     return ZCard(
       padding: const EdgeInsets.all(14),
       child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Row(children: [
-          Expanded(child: MoneyField(key: const Key('sale_cash'), controller: cash, label: context.tr('cash'), onChanged: (_) => setState(() {}))),
+        // Cash box gets the full width; quick-fill buttons sit under it.
+        MoneyField(key: const Key('sale_cash'), controller: cash, label: context.tr('cash'), onChanged: (_) => setState(() {})),
+        if (d != null) const SizedBox(height: 8),
+        Wrap(spacing: 8, runSpacing: 8, children: [
           if (d != null) ...[
-            const SizedBox(width: 8),
             ZPill('Full cash',
                 leading: const Icon(Icons.bolt_rounded, size: 16, color: Z.o2),
                 onTap: () => setState(() {
                       cash.text = Money.format(d.total - paisa(digital)).replaceAll('Rs ', '');
                     })),
             if (_bal > 0 && !widget.orderMode) ...[
-              const SizedBox(width: 8),
               ZPill('Bill + old balance',
                   key: const Key('full_payment'),
                   leading: const Icon(Icons.done_all_rounded, size: 16, color: Z.g2),

@@ -238,11 +238,18 @@ class _OrdersScreenState extends State<OrdersScreen> {
                     ? core.vehicles.locationOf(o['vehicle_id'] as String)
                     : core.stock.warehouses().first['id'] as String;
                 final proof = Proof();
+                final cashCtl = TextEditingController();
+                final oldBal = core.customers.balance(o['customer_id'] as String);
                 final go = await showDialog<bool>(
                   context: c,
                   builder: (d) => ZDialog(
                     title: Text(context.tr('deliver')),
                     content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('Order ${rs(o['total'])} • old balance ${rs(oldBal)} • total due ${rs(oldBal + (o['total'] as int))}'),
+                      const SizedBox(height: 8),
+                      MoneyField(key: const Key('deliver_cash'), controller: cashCtl,
+                          label: 'Cash received now (more than the order clears the old balance)'),
+                      const SizedBox(height: 8),
                       const Text('Optional: customer signature, photo of the goods, location.'),
                       const SizedBox(height: 8),
                       ProofSection(proof: proof),
@@ -255,7 +262,8 @@ class _OrdersScreenState extends State<OrdersScreen> {
                 );
                 if (go != true || !c.mounted) return;
                 final r = guarded(c, () => app.db.tx(() {
-                      final iid = core.orders.deliver(app.actor!, id, locationId: loc);
+                      final iid = core.orders.deliver(app.actor!, id, locationId: loc,
+                          payments: [if (paisa(cashCtl) > 0) PaymentInput('cash', paisa(cashCtl))]);
                       proof.saveTo(core, app.actor!, 'invoice', iid);
                       return iid;
                     }), success: 'Delivered. Invoice made.');

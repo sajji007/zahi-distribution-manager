@@ -89,6 +89,58 @@ class ReportService {
         [from, to]);
   }
 
+  /// Products ranked by sale in the period: [slow] puts the least sold
+  /// first, including products that did not sell at all.
+  List<Row> itemRanking(Actor actor, {required String from, required String to, bool slow = false, int limit = 20}) {
+    actor.require(Perm.reportsView);
+    return db.query(
+        "SELECT p.name product, COALESCE(p.category,'-') category, COALESCE(SUM(l.base_qty),0) qty, COALESCE(SUM(l.line_total),0) amount, "
+        "COALESCE((SELECT SUM(qty) FROM stock_balances s JOIN locations lo ON lo.id = s.location_id "
+        "WHERE s.product_id = p.id AND lo.type IN ('warehouse','vehicle')),0) in_stock "
+        "FROM products p LEFT JOIN invoice_lines l ON l.product_id = p.id AND l.invoice_id IN "
+        "(SELECT id FROM invoices WHERE status = 'posted' AND date BETWEEN ? AND ?) "
+        "WHERE p.active = 1 GROUP BY p.id ORDER BY amount ${slow ? 'ASC' : 'DESC'}, qty ${slow ? 'ASC' : 'DESC'}, p.name LIMIT ?",
+        [from, to, limit]);
+  }
+
+  /// Stock that did not sell at all since [since] (dead stock).
+  List<Row> deadStock(Actor actor, {required String since}) => [
+        for (final r in itemRanking(actor, from: since, to: '9999-12-31', slow: true, limit: 1000))
+          if (r['qty'] == 0 && (r['in_stock'] as int) > 0) {'product': r['product'], 'category': r['category'], 'in_stock': r['in_stock']},
+      ];
+
+  /// Sales per day for the last [days] days (for the trend bars).
+  List<Row> dailySales(Actor actor, {required int days}) {
+    actor.require(Perm.reportsView);
+    final to = ctx.today();
+    final from = Clock.dateKey(DateTime.parse(to).subtract(Duration(days: days - 1)));
+    final got = {
+      for (final r in db.query("SELECT date, SUM(total) amount, COUNT(*) n FROM invoices WHERE status = 'posted' AND date BETWEEN ? AND ? GROUP BY date",
+          [from, to]))
+        r['date']: r,
+    };
+    return [
+      for (var i = 0; i < days; i++)
+        () {
+          final d = Clock.dateKey(DateTime.parse(from).add(Duration(days: i)));
+          return <String, Object?>{'date': d, 'amount': got[d]?['amount'] ?? 0, 'invoices': got[d]?['n'] ?? 0};
+        }(),
+    ];
+  }
+
+  /// Stock value by category (at cost and at sale price).
+  List<Row> stockByCategory(Actor actor) {
+    actor.require(Perm.pricesView);
+    final by = <String, List<Row>>{};
+    for (final r in stock.stockSummary()) {
+      by.putIfAbsent((r['category'] as String?) ?? '-', () => []).add(r);
+    }
+    return [
+      for (final e in by.entries)
+        {'category': e.key, 'items': e.value.length, 'cost_value': StockService.valueOf(e.value).cost, 'sale_value': StockService.valueOf(e.value).sale},
+    ]..sort((a, b) => (b['cost_value'] as int).compareTo(a['cost_value'] as int));
+  }
+
   List<Row> recovery(Actor actor, {required String from, required String to, String groupBy = 'salesman'}) {
     actor.require(Perm.reportsView);
     final col = switch (groupBy) { 'day' => 'r.date', 'method' => 'r.method', 'vehicle' => 'v.number', 'customer' => 'c.name', _ => 's.name' };

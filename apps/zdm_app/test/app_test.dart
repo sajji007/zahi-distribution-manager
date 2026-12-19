@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zdm_app/app.dart';
 import 'package:zdm_app/screens/activity.dart';
+import 'package:zdm_app/screens/insights.dart';
 import 'package:zdm_app/screens/backup.dart';
 import 'package:zdm_app/screens/customer_prices.dart';
 import 'package:zdm_app/screens/customers.dart';
@@ -155,7 +156,7 @@ void main() {
       'orders': const OrdersScreen(), 'vehicles': const VehiclesScreen(), 'expenses': const ExpensesScreen(),
       'water': const WaterScreen(), 'reports': const ReportsScreen(), 'sync': const SyncScreen(),
       'backup': const BackupScreen(), 'license': const LicenseScreen(), 'settings': const SettingsScreen(),
-      'manage': const ManageScreen(), 'dispatch': const DispatchScreen(), 'team': const TeamTodayScreen(), 'activity': const ActivityScreen(),
+      'manage': const ManageScreen(), 'dispatch': const DispatchScreen(), 'team': const TeamTodayScreen(), 'activity': const ActivityScreen(), 'insights': const InsightsScreen(), 'routes': const RoutesScreen(),
       'cloud': const CloudScreen(), 'owner_cloud': const OwnerCloudScreen(),
     };
     for (final lang in ['en', 'ur']) {
@@ -221,6 +222,36 @@ void main() {
     final inv = s.db.query('SELECT * FROM invoices').single;
     expect(inv['total'], Money.fromRupees(500));
     expect(core.stock.onHand(pid, wh), 90);
+    expect(customerBalance(s, cid), 0);
+  });
+
+  testWidgets('credit first, then a cash sale with "Bill + old balance" clears everything', (tester) async {
+    await big(tester);
+    final s = await newState(tester, setUp: true);
+    final actor = s.login('owner', 'secret123');
+    final core = s.core;
+    final pid = core.products.create(actor, ProductInput(name: 'Juice Box', sku: 'JB', baseUnit: 'Piece',
+        purchasePrice: Money.fromRupees(30), retailPrice: Money.fromRupees(50), wholesalePrice: Money.fromRupees(50), distributorPrice: Money.fromRupees(50)));
+    final wh = s.db.query('SELECT id FROM locations WHERE type = ?', ['warehouse']).first['id'] as String;
+    core.stock.openingStock(actor, productId: pid, locationId: wh, baseQty: 100, unitCost: Money.fromRupees(30));
+    final cid = core.customers.create(actor, CustomerInput(name: 'Bilal Store'));
+    final unit = core.products.baseUnit(pid)['id'] as String;
+    core.sales.createInvoice(actor, customerId: cid, kind: 'counter', locationId: wh, lines: [SaleLineInput(productId: pid, unitId: unit, qty: 4)]);
+    expect(customerBalance(s, cid), Money.fromRupees(200));
+
+    await tester.pumpWidget(host(s, SaleScreen(customerId: cid)));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('add_line')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Juice Box').last);
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('full_payment')));
+    await tester.tap(find.byKey(const Key('full_payment')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byKey(const Key('save_sale')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('save_sale')));
+    await tester.pumpAndSettle();
     expect(customerBalance(s, cid), 0);
   });
 

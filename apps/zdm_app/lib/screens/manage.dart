@@ -34,6 +34,14 @@ class ManageScreen extends StatelessWidget {
   }
 }
 
+/// Routes as their own screen in the menu: add, edit, close a route, and
+/// put customers on it in visit order.
+class RoutesScreen extends StatelessWidget {
+  const RoutesScreen({super.key});
+  @override
+  Widget build(BuildContext context) => PageFrame(title: context.tr('route'), body: const _RoutesTab());
+}
+
 String _days(String d) {
   const n = ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   if (d.isEmpty) return 'Every day';
@@ -74,7 +82,17 @@ class _RoutesTabState extends State<_RoutesTab> {
                   title: Text(r['name'] as String),
                   subtitle: Text('${_days(r['visit_days'] as String)} • ${staff[r['salesman_id']] ?? 'no salesman'}'
                       '${planned.contains(r['id']) ? ' • due today' : ''}'),
-                  trailing: Text('Target ${rs(r['monthly_sales_target'])}'),
+                  trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                    Text('${core.routes.routeCustomers(r['id'] as String).length} shops'),
+                    IconButton(
+                      key: Key('edit_route_${r['name']}'),
+                      tooltip: 'Edit',
+                      icon: const Icon(Icons.edit),
+                      onPressed: () async {
+                        if (await _routeForm(context, existing: r)) setState(() {});
+                      },
+                    ),
+                  ]),
                   onTap: () => Navigator.of(context)
                       .push(MaterialPageRoute<void>(builder: (_) => AppScope(state: app, child: _RouteCustomers(route: r))))
                       .then((_) => setState(() {})),
@@ -83,22 +101,27 @@ class _RoutesTabState extends State<_RoutesTab> {
     );
   }
 
-  Future<bool> _routeForm(BuildContext context) async {
+  Future<bool> _routeForm(BuildContext context, {DbRow? existing}) async {
     final app = AppScope.read(context);
     final core = app.core;
-    final name = TextEditingController();
-    final target = TextEditingController();
-    final recTarget = TextEditingController();
-    final days = <int>{};
-    String? salesman;
-    String? vehicle;
-    final salesmen = core.staff.all(kind: 'salesman');
+    final e = existing;
+    String m(String k) => e == null || (e[k] as int? ?? 0) == 0 ? '' : Money.format(e[k] as int, symbol: false);
+    final name = TextEditingController(text: e?['name'] as String?);
+    final target = TextEditingController(text: m('monthly_sales_target'));
+    final recTarget = TextEditingController(text: m('monthly_recovery_target'));
+    final days = <int>{
+      if (e != null && (e['visit_days'] as String).isNotEmpty) ...(e['visit_days'] as String).split(',').map(int.parse),
+    };
+    String? salesman = e?['salesman_id'] as String?;
+    String? vehicle = e?['vehicle_id'] as String?;
+    // Any staff member can run a route (booker, salesman, manager).
+    final salesmen = core.staff.all();
     final vehicles = core.vehicles.all();
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => StatefulBuilder(
         builder: (c, set) => ZDialog(
-          title: const Text('New route'),
+          title: Text(e == null ? 'New route' : 'Edit route'),
           content: SizedBox(
             width: 460,
             child: SingleChildScrollView(
@@ -132,11 +155,34 @@ class _RoutesTabState extends State<_RoutesTab> {
             ),
           ),
           actions: [
+            if (e != null)
+              TextButton(
+                style: TextButton.styleFrom(foregroundColor: Colors.red),
+                onPressed: () async {
+                  if (!await confirm(c, 'Close route ${e['name']}? Its customers stay, without a route.') || !c.mounted) return;
+                  final r = guarded(c, () => core.db.tx(() {
+                        core.db.exec('UPDATE customers SET route_id = NULL, rev = rev + 1 WHERE route_id = ?', [e['id']]);
+                        core.routes.updateRoute(app.actor!, e['id'] as String, {'active': 0});
+                        return true;
+                      }));
+                  if (r != null) Navigator.pop(c, true);
+                },
+                child: const Text('Close route'),
+              ),
             OutlinedButton(onPressed: () => Navigator.pop(c, false), child: Text(context.tr('cancel'))),
             FilledButton(
+              key: const Key('route_save'),
               onPressed: () {
-                final r = guarded(c, () => core.routes.createRoute(app.actor!, name: name.text, salesmanId: salesman, vehicleId: vehicle,
-                    visitDays: (days.toList()..sort()).join(','), monthlyTarget: paisa(target), recoveryTarget: paisa(recTarget)));
+                final r = guarded(c, () {
+                  if (e == null) return null;
+                  core.routes.updateRoute(app.actor!, e['id'] as String, {
+                    'name': name.text.trim(), 'salesman_id': salesman, 'vehicle_id': vehicle,
+                    'visit_days': (days.toList()..sort()).join(','), 'monthly_sales_target': paisa(target),
+                    'monthly_recovery_target': paisa(recTarget),
+                  });
+                  return e['id'] as String;
+                }) ?? (e != null ? null : guarded(c, () => core.routes.createRoute(app.actor!, name: name.text, salesmanId: salesman, vehicleId: vehicle,
+                    visitDays: (days.toList()..sort()).join(','), monthlyTarget: paisa(target), recoveryTarget: paisa(recTarget))));
                 if (r != null) Navigator.pop(c, true);
               },
               child: Text(context.tr('save')),

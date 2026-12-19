@@ -30,6 +30,37 @@ class _SettingsScreenState extends State<SettingsScreen> {
           subtitle: Text(app.isFieldDevice ? 'Phone connected to ${company['business_name'] ?? 'office'}' : company['business_name'] ?? ''),
           trailing: FilledButton.tonalIcon(onPressed: app.logout, icon: const Icon(Icons.logout), label: Text(context.tr('logout'))),
         ),
+        if (!app.isFieldDevice) ...[
+          _section(context, 'Businesses'),
+          const Text('Each business has its own customers, products, stock, accounts and users.'),
+          for (final b in app.businesses.list)
+            ListTile(
+              dense: true,
+              leading: Icon(Icons.store, color: b['id'] == app.businesses.current ? Z.g2 : null),
+              title: Text(b['id'] == app.businesses.current ? (company['business_name'] ?? app.businesses.nameOf(b)) : app.businesses.nameOf(b)),
+              trailing: b['id'] == app.businesses.current
+                  ? const Text('Open now')
+                  : OutlinedButton(
+                      key: Key('open_${b['id']}'),
+                      onPressed: () => guardedAsync(context, () => app.switchBusiness(b['id'] as String)),
+                      child: const Text('Open'),
+                    ),
+            ),
+          if (app.can(Perm.setup))
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: OutlinedButton.icon(
+                key: const Key('add_business'),
+                icon: const Icon(Icons.add_business),
+                label: const Text('Add business'),
+                onPressed: () async {
+                  final name = await _ask(context, 'New business name', '');
+                  if (name == null || name.trim().isEmpty || !context.mounted) return;
+                  await guardedAsync(context, () => app.addBusiness(name.trim()));
+                },
+              ),
+            ),
+        ],
         const Divider(),
         _section(context, context.tr('language')),
         SegmentedButton<String>(
@@ -123,7 +154,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ]),
             );
           }),
-          for (final k in ['business_name', 'business2_name', 'owner_name', 'phone', 'whatsapp', 'address', 'city', 'ntn', 'strn', 'invoice_footer', 'receipt_footer'])
+          for (final k in ['business_name', 'owner_name', 'phone', 'whatsapp', 'address', 'city', 'ntn', 'strn', 'invoice_footer', 'receipt_footer'])
             ListTile(
               dense: true,
               title: Text(k == 'business2_name' ? 'Second business name (empty = one business)' : k.replaceAll('_', ' ')),
@@ -322,6 +353,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ]),
           ),
           actions: [
+            if (!self)
+              TextButton(
+                key: const Key('delete_user'),
+                style: TextButton.styleFrom(foregroundColor: Colors.red),
+                onPressed: () async {
+                  if (!await confirm(c, 'Delete ${u['display_name']}? A user with sales or payments is blocked instead, so the record keeps the name.') ||
+                      !c.mounted) {
+                    return;
+                  }
+                  final del = guarded(c, () => core.users.delete(app.actor!, uid));
+                  if (del == null || !c.mounted) return;
+                  toast(c, del ? 'Deleted.' : 'Blocked: this user has work on record.');
+                  Navigator.pop(c, true);
+                },
+                child: const Text('Delete'),
+              ),
             OutlinedButton(onPressed: () => Navigator.pop(c, false), child: Text(context.tr('cancel'))),
             FilledButton(
               key: const Key('edit_user_save'),

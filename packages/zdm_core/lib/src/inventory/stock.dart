@@ -442,12 +442,27 @@ class StockService {
 
   // ---------- reports ----------
   List<Row> stockSummary({String? locationId}) => db.query(
-      'SELECT p.id, p.name, p.name_ur, p.sku, p.base_unit, p.min_stock, p.max_stock, '
+      'SELECT p.id, p.name, p.name_ur, p.sku, p.base_unit, p.min_stock, p.max_stock, p.retail_price, p.purchase_price, p.category, '
       'COALESCE((SELECT SUM(qty) FROM stock_balances s WHERE s.product_id = p.id '
       '${locationId == null ? "AND s.location_id IN (SELECT id FROM locations WHERE type IN ('warehouse','vehicle'))" : 'AND s.location_id = ?'}),0) qty, '
       'c.qty pool_qty, c.value pool_value FROM products p LEFT JOIN product_costs c ON c.product_id = p.id '
       'WHERE p.active = 1 ORDER BY p.name',
       [?locationId]);
+
+  /// Stock value of [rows] (from [stockSummary]): at cost (average cost,
+  /// or the purchase price when no cost is known) and at sale price.
+  static ({int cost, int sale}) valueOf(List<Row> rows) {
+    var cost = 0, sale = 0;
+    for (final r in rows) {
+      final q = r['qty'] as int;
+      if (q <= 0) continue;
+      final pq = (r['pool_qty'] as int?) ?? 0, pv = (r['pool_value'] as int?) ?? 0;
+      final unitCost = pq > 0 && pv > 0 ? pv / pq : ((r['purchase_price'] as int?) ?? 0).toDouble();
+      cost += (unitCost * q).round();
+      sale += q * ((r['retail_price'] as int?) ?? 0);
+    }
+    return (cost: cost, sale: sale);
+  }
 
   List<Row> lowStock() => stockSummary().where((r) => (r['qty'] as int) <= (r['min_stock'] as int) && (r['min_stock'] as int) > 0).toList();
 

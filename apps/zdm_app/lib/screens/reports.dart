@@ -23,6 +23,10 @@ const _reports = [
   _Report('outstanding_route', 'Market outstanding by route', Perm.reportsView, dates: false),
   _Report('aging', 'Receivables by age', Perm.reportsView, dates: false),
   _Report('stock', 'Stock', Perm.reportsView, dates: false),
+  _Report('top_items', 'Best selling items', Perm.reportsView),
+  _Report('slow_items', 'Slow selling items', Perm.reportsView),
+  _Report('dead_stock', 'Stock not sold in the period', Perm.reportsView),
+  _Report('stock_category', 'Stock value by category', Perm.pricesView, dates: false),
   _Report('containers', 'Bottles and containers', Perm.reportsView, dates: false),
   _Report('closings', 'Daily closings', Perm.reportsView),
   _Report('expenses', 'Expenses', Perm.reportsView),
@@ -93,6 +97,14 @@ class _ReportsScreenState extends State<ReportsScreen> {
         return app.core.customers.aging();
       case 'stock':
         return r.stockReport(a);
+      case 'top_items':
+        return r.itemRanking(a, from: from, to: to, limit: 100);
+      case 'slow_items':
+        return r.itemRanking(a, from: from, to: to, slow: true, limit: 100);
+      case 'dead_stock':
+        return r.deadStock(a, since: from);
+      case 'stock_category':
+        return r.stockByCategory(a);
       case 'containers':
         return r.containerReport(a);
       case 'closings':
@@ -162,7 +174,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
   }
 
   static bool _isMoney(String col) => const [
-        'total', 'amount', 'outstanding', 'balance', 'debit', 'credit', 'sales', 'paid', 'value', 'cost', 'profit', 'expected_cash', 'handed_cash',
+        'total', 'amount', 'outstanding', 'cost_value', 'sale_value', 'balance', 'debit', 'credit', 'sales', 'paid', 'value', 'cost', 'profit', 'expected_cash', 'handed_cash',
         'difference', 'recovery', 'commission', 'expense', 'bal', 'deposit', 'net', 'discount', 'tax', 'current', 'd30', 'd60', 'd90', 'over90', 'held', 'gross',
       ].any((m) => col == m || col.endsWith('_$m') || col.startsWith('${m}_'));
 

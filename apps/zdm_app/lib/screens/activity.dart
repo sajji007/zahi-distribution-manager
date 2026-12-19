@@ -162,6 +162,9 @@ class _ActivityScreenState extends State<ActivityScreen> {
         actions: [
           OutlinedButton(onPressed: () => Navigator.pop(c), child: Text(context.tr('cancel'))),
           if (canPrint)
+            OutlinedButton.icon(key: const Key('act_whatsapp'), icon: const Icon(Icons.chat), onPressed: () => Navigator.pop(c, 'wa'),
+                label: const Text('WhatsApp')),
+          if (canPrint)
             OutlinedButton.icon(key: const Key('act_print'), icon: const Icon(Icons.print), onPressed: () => Navigator.pop(c, 'print'),
                 label: Text(context.tr('print'))),
           if (canDelete)
@@ -176,6 +179,16 @@ class _ActivityScreenState extends State<ActivityScreen> {
       ),
     );
     if (choice == null || !context.mounted) return false;
+    if (choice == 'wa') {
+      final cust = core.db.one(
+          'SELECT c.whatsapp, c.mobile FROM customers c JOIN ${type == 'invoice' ? 'invoices' : 'receipts'} x ON x.customer_id = c.id WHERE x.id = ?', [id]);
+      await sendDocOnWhatsApp(context,
+          phone: cust?['whatsapp'] as String? ?? cust?['mobile'] as String?,
+          build: (l) => type == 'invoice' ? core.printing.invoice(app.actor!, id, lang: l) : core.printing.receipt(app.actor!, id, lang: l),
+          fileName: '${r['no']}',
+          caption: '${r['no']}: ${rs(r['amount'])}. ${core.db.setting('business_name') ?? ''}');
+      return false;
+    }
     if (choice == 'print') {
       await showDocument(context, (l) => type == 'invoice' ? core.printing.invoice(app.actor!, id, lang: l) : core.printing.receipt(app.actor!, id, lang: l),
           fileName: '${r['no']}');

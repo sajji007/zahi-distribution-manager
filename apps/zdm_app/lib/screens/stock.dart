@@ -77,13 +77,14 @@ class _StockScreenState extends State<StockScreen> {
                     ),
                   ),
                 ),
-                if (location == null && app.can(Perm.pricesView))
+                if (app.can(Perm.pricesView))
                   Padding(
                     padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
                     child: HeroBanner(
-                      label: context.tr('stock_value'),
-                      value: rs(summary.fold<int>(0, (a, r) => a + ((r['pool_value'] as int?) ?? 0))),
+                      label: '${context.tr('stock_value')} (at cost)',
+                      value: rs(StockService.valueOf(summary).cost),
                       minis: [
+                        ('At sale price', rs(StockService.valueOf(summary).sale)),
                         (context.tr('products'), '${summary.length}'),
                         (context.tr('low_stock'), '${core.stock.lowStock().length}'),
                       ],

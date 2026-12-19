@@ -235,6 +235,31 @@ class UserService {
     ctx.audit(actor, active ? 'user.activate' : 'user.deactivate', entity: 'user', entityId: userId);
   }
 
+  /// Deletes a user with no work recorded; one who made sales, payments or
+  /// orders is blocked instead, so the history keeps their name. Returns
+  /// true when really deleted.
+  bool delete(Actor actor, String userId) {
+    actor.require(Perm.usersManage);
+    ctx.guardWrite();
+    require(actor.userId != userId, 'self', 'You cannot delete yourself');
+    final u = db.one('SELECT u.*, r.name role FROM users u JOIN roles r ON r.id = u.role_id WHERE u.id = ?', [userId]);
+    require(u != null, 'not_found', 'User not found');
+    if (u!['role'] == DefaultRoles.owner) {
+      require(db.intOf("SELECT COUNT(*) FROM users u JOIN roles r ON r.id = u.role_id WHERE r.name = ? AND u.active = 1", [DefaultRoles.owner]) > 1,
+          'last_owner', 'The last owner cannot be deleted');
+    }
+    final used = db.one('SELECT 1 FROM invoices WHERE created_by = ? UNION ALL SELECT 1 FROM receipts WHERE created_by = ? '
+        'UNION ALL SELECT 1 FROM orders WHERE created_by = ? UNION ALL SELECT 1 FROM expenses WHERE created_by = ? '
+        'UNION ALL SELECT 1 FROM devices WHERE user_id = ? LIMIT 1', [userId, userId, userId, userId, userId]);
+    if (used != null) {
+      setActive(actor, userId, false);
+      return false;
+    }
+    db.exec('DELETE FROM users WHERE id = ?', [userId]);
+    ctx.audit(actor, 'user.delete', entity: 'user', entityId: userId, details: {'username': u['username']});
+    return true;
+  }
+
   /// Permissions a role gives, by role name.
   Set<String> rolePermissions(String role) => _rolePerms(roleId(role));
 

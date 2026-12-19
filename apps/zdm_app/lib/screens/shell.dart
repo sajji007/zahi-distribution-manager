@@ -14,6 +14,7 @@ import 'expenses.dart';
 import 'field.dart';
 import 'activity.dart';
 import 'field_team.dart';
+import 'insights.dart';
 import 'license.dart';
 import 'manage.dart';
 import 'orders.dart';
@@ -88,10 +89,12 @@ class _ShellState extends State<Shell> {
       if (can(Perm.ordersCreate) && app.moduleOn('orders')) const _Dest('orders', Icons.assignment, OrdersScreen.new),
       if (can(Perm.dispatchManage) && app.moduleOn('orders')) const _Dest('dispatch', Icons.alt_route, DispatchScreen.new),
       if ((can(Perm.loadingManage) || can(Perm.closingApprove)) && app.moduleOn('vehicles')) const _Dest('vehicles', Icons.local_shipping, VehiclesScreen.new),
+      if (can(Perm.routesManage)) const _Dest('route', Icons.alt_route, RoutesScreen.new),
       if (can(Perm.teamView)) const _Dest('team_today', Icons.groups, TeamTodayScreen.new),
       if (can(Perm.reportsView)) const _Dest('activity', Icons.history, ActivityScreen.new),
       if (can(Perm.expensesCreate)) const _Dest('expenses', Icons.receipt_long, ExpensesScreen.new),
       if (can(Perm.waterManage) && app.moduleOn('water')) const _Dest('water', Icons.water_drop, WaterScreen.new),
+      if (can(Perm.reportsView)) const _Dest('insights', Icons.insights, InsightsScreen.new),
       if (can(Perm.reportsView)) const _Dest('reports', Icons.bar_chart, ReportsScreen.new),
       if (can(Perm.routesManage) || can(Perm.staffManage) || can(Perm.schemesManage) || can(Perm.accountingView))
         const _Dest('manage', Icons.tune, ManageScreen.new),

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:async';
 import 'dart:io';
 
@@ -16,7 +17,7 @@ const licensePublicKey = _publicKeyOverride == '' ? zahiTechLicensePublicKey : _
 class AppState extends ChangeNotifier {
   ZdmCore core;
   final String dataDir;
-  final String dbPath;
+  String dbPath;
   DeviceSync? _device;
   OfficeSync? _office;
   SyncServer? server;
@@ -84,7 +85,7 @@ class AppState extends ChangeNotifier {
 
   static Future<AppState> open(String dataDir, {Clock? clock}) async {
     await Directory(dataDir).create(recursive: true);
-    final path = '$dataDir${Platform.pathSeparator}zdm_company.db';
+    final path = '$dataDir${Platform.pathSeparator}${Businesses(dataDir).currentFile}';
     final core = ZdmCore.open(ZdmDatabase.open(path), clock: clock, licensePublicKey: licensePublicKey);
     final s = AppState(core, dataDir: dataDir, dbPath: path);
     await s.refreshLicense();
@@ -223,6 +224,39 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// The businesses on this PC. Each one is its own company file with its
+  /// own customers, products, stock, accounts and users.
+  Businesses get businesses => Businesses(dataDir);
+
+  /// Opens another business. Its own login follows.
+  Future<void> switchBusiness(String id) async {
+    final b = businesses;
+    final file = b.fileOf(id);
+    final name = db.setting('business_name');
+    if (name != null && name.isNotEmpty) b.rename(b.current, name);
+    b.setCurrent(id);
+    dbPath = '$dataDir${Platform.pathSeparator}$file';
+    await reopen();
+    unawaited(resumeOfficeServer());
+    notifyListeners();
+  }
+
+  /// Adds a new, empty business and opens it (the setup wizard follows).
+  /// It is licensed by this PC's license, like the first business.
+  Future<void> addBusiness(String name) async {
+    final b = businesses;
+    final id = b.add(name);
+    final path = '$dataDir${Platform.pathSeparator}${b.fileOf(id)}';
+    final fresh = ZdmDatabase.open(path);
+    // Same PC: same activation code and the same license.
+    for (final k in ['device_id', 'license_text']) {
+      final v = db.setting(k);
+      if (v != null) fresh.setSetting(k, v);
+    }
+    fresh.raw.dispose();
+    await switchBusiness(id);
+  }
+
   /// After a restore the database file was replaced; open it again.
   Future<void> reopen() async {
     await stopServer(remember: false);
@@ -306,4 +340,47 @@ class AppScope extends InheritedNotifier<AppState> {
   const AppScope({super.key, required AppState state, required super.child}) : super(notifier: state);
   static AppState of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<AppScope>()!.notifier!;
   static AppState read(BuildContext context) => context.getInheritedWidgetOfExactType<AppScope>()!.notifier!;
+}
+
+
+/// List of businesses kept next to the company files (businesses.json).
+/// Business 1 is the original zdm_company.db.
+class Businesses {
+  final String dir;
+  Businesses(this.dir);
+  File get _file => File('$dir${Platform.pathSeparator}businesses.json');
+
+  Map<String, Object?> _read() {
+    try {
+      if (_file.existsSync()) return (jsonDecode(_file.readAsStringSync()) as Map).cast<String, Object?>();
+    } catch (_) {}
+    return {'current': 'b1', 'list': [{'id': 'b1', 'name': '', 'file': 'zdm_company.db'}]};
+  }
+
+  void _write(Map<String, Object?> m) => _file.writeAsStringSync(jsonEncode(m));
+
+  List<Map<String, Object?>> get list => [for (final e in (_read()['list'] as List)) (e as Map).cast<String, Object?>()];
+  String get current => _read()['current'] as String? ?? 'b1';
+  String nameOf(Map<String, Object?> e) =>
+      (e['name'] as String? ?? '').isNotEmpty ? e['name'] as String : 'Business ${list.indexWhere((x) => x['id'] == e['id']) + 1}';
+  String fileOf(String id) => list.firstWhere((e) => e['id'] == id, orElse: () => list.first)['file'] as String;
+  String get currentFile => fileOf(current);
+
+  void setCurrent(String id) => _write({..._read(), 'current': id});
+
+  void rename(String id, String name) {
+    final m = _read();
+    _write({...m, 'list': [for (final e in list) e['id'] == id ? {...e, 'name': name} : e]});
+  }
+
+  String add(String name) {
+    final m = _read();
+    final n = list.length + 1;
+    var id = 'b$n';
+    while (list.any((e) => e['id'] == id)) {
+      id = '${id}x';
+    }
+    _write({...m, 'list': [...list, {'id': id, 'name': name, 'file': 'zdm_company_$id.db'}]});
+    return id;
+  }
 }

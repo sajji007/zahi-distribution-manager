@@ -46,6 +46,22 @@ class _LoginScreenState extends State<LoginScreen> {
           Text(context.tr('welcome_back'), style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
           const SizedBox(height: 2),
           Text(company.isNotEmpty ? company : context.tr('login_hint'), style: TextStyle(color: Z.sub(context), fontWeight: FontWeight.w500)),
+          if (!app.isFieldDevice && app.businesses.list.length > 1) ...[
+            const SizedBox(height: 10),
+            DropdownButtonFormField<String>(
+              key: const Key('login_business'),
+              initialValue: app.businesses.current,
+              decoration: const InputDecoration(labelText: 'Business'),
+              items: [
+                for (final b in app.businesses.list)
+                  DropdownMenuItem(value: b['id'] as String,
+                      child: Text(b['id'] == app.businesses.current && company.isNotEmpty ? company : app.businesses.nameOf(b))),
+              ],
+              onChanged: (v) {
+                if (v != null && v != app.businesses.current) app.switchBusiness(v);
+              },
+            ),
+          ],
           const SizedBox(height: 18),
           if (lic.readOnly || lic.expiringSoon)
             Container(
