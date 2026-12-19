@@ -238,7 +238,9 @@ class _SaleScreenState extends State<SaleScreen> {
                       ? app.core.printing.invoice(app.actor!, invoiceId, lang: l)
                       : _phoneInvoice(app, l, c, invoiceNo, snapshot, total, paid, balance),
                   fileName: invoiceNo,
-                  caption: 'Bill $invoiceNo: ${rs(total)}. Balance ${rs(balance)}. ${app.db.setting('business_name') ?? ''}');
+                  caption: '${app.db.setting('business_name') ?? ''} bill $invoiceNo\n'
+                      'Previous balance: ${rs(balance - total + paid)}\nThis bill: ${rs(total)}\n'
+                      'Total due: ${rs(balance + paid)}\nPaid (cash): ${rs(paid)}\nBalance: ${rs(balance)}');
             },
           ),
         ]),
