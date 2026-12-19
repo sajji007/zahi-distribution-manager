@@ -402,6 +402,15 @@ void main() {
     expect(find.text('All days'), findsOneWidget);
     expect(find.text(no), findsWidgets);
 
+    // New sale: type part of the name, pick the customer from the suggestions.
+    await tester.pumpWidget(host(s, const SaleScreen()));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const Key('sale_customer_search')), 'bil');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Bilal Store').last);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const Key('sale_customer_clear')), findsOneWidget);
+
     await tester.pumpWidget(host(s, const ReportsScreen(key: ValueKey('cd'), initialReport: 'credit_day')));
     await tester.pumpAndSettle();
     expect(find.byKey(const Key('report_error')), findsNothing);

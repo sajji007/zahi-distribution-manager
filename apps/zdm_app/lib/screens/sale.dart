@@ -393,29 +393,95 @@ class _SaleScreenState extends State<SaleScreen> {
 
   Widget _customerCard(AppState app, int bal) {
     final c = customer;
+    if (c == null) {
+      // Type a name, shop, code or mobile number; matches show right below.
+      final all = app.core.customers.listFor(app.actor!);
+      return ZCard(
+        padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+        child: Row(children: [
+          Expanded(
+            child: Autocomplete<DbRow>(
+              displayStringForOption: (r) => r['name'] as String,
+              optionsBuilder: (v) {
+                final q = v.text.trim().toLowerCase();
+                if (q.isEmpty) return const Iterable<DbRow>.empty();
+                final digits = q.replaceAll(RegExp(r'[^0-9]'), '');
+                return all.where((r) {
+                  final text = '${r['name']} ${r['shop_name'] ?? ''} ${r['code']}'.toLowerCase();
+                  final phone = '${r['mobile'] ?? ''}${r['whatsapp'] ?? ''}'.replaceAll(RegExp(r'[^0-9]'), '');
+                  return text.contains(q) || digits.length >= 3 && phone.contains(digits);
+                }).take(8);
+              },
+              onSelected: (r) => setState(() => customer = r),
+              fieldViewBuilder: (context, ctl, focus, onDone) => TextField(
+                key: const Key('sale_customer_search'),
+                controller: ctl,
+                focusNode: focus,
+                decoration: const InputDecoration(
+                  prefixIcon: Icon(Icons.person_search_rounded),
+                  hintText: 'Customer: type name or mobile number',
+                  border: InputBorder.none,
+                ),
+              ),
+              optionsViewBuilder: (context, onSelect, options) => Align(
+                alignment: Alignment.topLeft,
+                child: Material(
+                  elevation: 6,
+                  borderRadius: BorderRadius.circular(14),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 320, maxWidth: 460),
+                    child: ListView(padding: EdgeInsets.zero, shrinkWrap: true, children: [
+                      for (final r in options)
+                        ListTile(
+                          dense: true,
+                          leading: LetterAvatar(r['name'] as String, size: 34),
+                          title: Text(r['name'] as String, style: const TextStyle(fontWeight: FontWeight.w700)),
+                          subtitle: Text([r['mobile'], r['shop_name'], r['code']].where((e) => e != null && '$e'.isNotEmpty).join(' • ')),
+                          trailing: Text(rs(app.core.ledger.customerBalance(r['id'] as String))),
+                          onTap: () => onSelect(r),
+                        ),
+                    ]),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          IconButton(key: const Key('sale_customer'), tooltip: 'All customers', icon: const Icon(Icons.list_alt_rounded), onPressed: pickCustomer),
+        ]),
+      );
+    }
+    final limit = c['credit_limit'] as int? ?? 0;
+    final route = c['route_id'] == null ? null : app.core.routes.routes().where((r) => r['id'] == c['route_id']).firstOrNull?['name'];
     return ZCard(
       key: const Key('sale_customer'),
       padding: const EdgeInsets.all(12),
       onTap: pickCustomer,
       child: Row(children: [
-        c == null ? const Chip3D(icon: Icons.person_add_alt_1_rounded, size: 46) : LetterAvatar(c['name'] as String, size: 46),
+        LetterAvatar(c['name'] as String, size: 46),
         const SizedBox(width: 12),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(c?['name'] as String? ?? context.tr('customer'), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15.5)),
-            if (c == null)
-              Text('Tap to choose', style: TextStyle(color: Z.sub(context), fontSize: 12.5))
-            else
-              Text.rich(TextSpan(children: [
-                TextSpan(text: '${context.tr('balance')}: ', style: TextStyle(color: Z.sub(context), fontSize: 12.5)),
-                TextSpan(text: rs(bal), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5, color: bal > 0 ? Z.o2 : Z.accent(context))),
-              ])),
+            Text(c['name'] as String, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15.5)),
+            Text.rich(TextSpan(children: [
+              TextSpan(text: '${context.tr('balance')}: ', style: TextStyle(color: Z.sub(context), fontSize: 12.5)),
+              TextSpan(text: rs(bal), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5, color: bal > 0 ? Z.o2 : Z.accent(context))),
+              if (limit > 0) TextSpan(text: '  •  Limit ${rs(limit)}', style: TextStyle(color: Z.sub(context), fontSize: 12.5)),
+              if (route != null) TextSpan(text: '  •  $route${(c['visit_seq'] as int? ?? 0) > 0 ? ' #${c['visit_seq']}' : ''}',
+                  style: TextStyle(color: Z.sub(context), fontSize: 12.5)),
+              if ((c['mobile'] as String? ?? '').isNotEmpty) TextSpan(text: '  •  ${c['mobile']}', style: TextStyle(color: Z.sub(context), fontSize: 12.5)),
+            ])),
           ]),
         ),
-        Icon(Icons.expand_more_rounded, color: Z.sub(context)),
+        IconButton(
+          key: const Key('sale_customer_clear'),
+          tooltip: 'Change customer',
+          icon: Icon(Icons.close_rounded, color: Z.sub(context)),
+          onPressed: widget.customerId != null ? null : () => setState(() => customer = null),
+        ),
       ]),
     );
   }
+
 
   Widget _sourcePicker(AppState app) {
     return Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
