@@ -390,7 +390,12 @@ class PageFrame extends StatelessWidget {
         shape: Z.compact ? Border(bottom: BorderSide(color: Z.lineOf(context))) : null,
         automaticallyImplyLeading: false,
         title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
-        actions: [...actions, const SizedBox(width: 8)],
+        actions: [
+          ...actions,
+          // Phone: Sync now on every page, easy to find.
+          if (AppScope.of(context).isFieldDevice) const SyncNowButton(),
+          const SizedBox(width: 8),
+        ],
         leading: leading,
         bottom: bottom,
       ),
@@ -537,5 +542,38 @@ Future<T?> withApproval<T>(BuildContext context, T Function(Actor? approver) act
   } catch (e) {
     toast(context, errorText(e), error: true);
     return null;
+  }
+}
+
+/// Phone top bar: sends this phone's work and brings office changes now.
+class SyncNowButton extends StatefulWidget {
+  const SyncNowButton({super.key});
+  @override
+  State<SyncNowButton> createState() => _SyncNowButtonState();
+}
+
+class _SyncNowButtonState extends State<SyncNowButton> {
+  bool busy = false;
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 4),
+      child: FilledButton.tonalIcon(
+        key: const Key('top_sync_now'),
+        onPressed: busy
+            ? null
+            : () async {
+                setState(() => busy = true);
+                final app = AppScope.read(context);
+                final msg = await guardedAsync(context, app.syncNow);
+                if (!mounted) return;
+                setState(() => busy = false);
+                if (msg != null) toast(context, msg);
+              },
+        icon: busy ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.sync_rounded, size: 18),
+        label: Text(context.tr('sync_now')),
+        style: FilledButton.styleFrom(minimumSize: const Size(40, 36), padding: const EdgeInsets.symmetric(horizontal: 10), visualDensity: VisualDensity.compact),
+      ),
+    );
   }
 }

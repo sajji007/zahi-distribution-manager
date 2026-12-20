@@ -48,6 +48,33 @@ class AppState extends ChangeNotifier {
   /// new work; with nothing to send it still fetches office changes every
   /// 30 seconds. With no Wi-Fi the call fails quietly and the phone keeps
   /// working offline; the next tick on Wi-Fi catches up.
+  /// Phone: the "Sync now" button. Sends this phone's work and brings the
+  /// office changes at once (and the office copy on an owner/admin phone).
+  /// Returns a short line for the person.
+  Future<String> syncNow() async {
+    final host = db.setting('sync_office_host') ?? '';
+    if (host.isEmpty) {
+      if (deviceCloud.ready) {
+        await deviceCloud.syncNow();
+        changed();
+        return 'Synced over the internet';
+      }
+      throw ValidationError('no_office', 'Office address unknown: pair this phone again on the office Wi-Fi.');
+    }
+    final port = int.tryParse(db.setting('sync_office_port') ?? '') ?? 47321;
+    final msg = await device.buildMessage();
+    final reply = await SyncClient(host, port, timeout: const Duration(seconds: 15)).post('/zdm/sync', msg);
+    await device.handleReply(reply);
+    lanOnline = true;
+    lanLastOk = DateTime.now();
+    var office = false;
+    try {
+      office = await refreshOfficeView(force: true);
+    } catch (_) {}
+    changed();
+    return office ? 'Synced. Office data is fresh too.' : 'Synced with the office';
+  }
+
   Future<void> lanTick({bool force = false}) async {
     if (_lanBusy || dbPath == ':memory:' && !force || !isFieldDevice) return;
     final host = db.setting('sync_office_host');

@@ -30,18 +30,31 @@ class _OfficeViewScreenState extends State<OfficeViewScreen> {
 
   Future<void> _open() async {
     final app = AppScope.read(context);
-    final view = await guardedAsync(context, () => app.openOfficeView());
-    if (view == null || !mounted) return;
-    await Navigator.of(context, rootNavigator: true).push(MaterialPageRoute<void>(builder: (c) {
-      view.onLogout = () => Navigator.of(c).maybePop();
-      return AppScope(state: view, child: _OfficeFrame(at: app.db.setting('office_view_at') ?? ''));
-    }));
-    app.officeViewClosed(view);
-    view.dispose();
-    view.db.close();
-    try {
-      await Directory(view.dataDir).delete(recursive: true);
-    } catch (_) {}
+    // "Sync now" inside the office closes the copy, brings fresh office
+    // data and opens it again.
+    var again = true;
+    while (again && mounted) {
+      again = false;
+      final view = await guardedAsync(context, () => app.openOfficeView());
+      if (view == null || !mounted) return;
+      final r = await Navigator.of(context, rootNavigator: true).push(MaterialPageRoute<String>(builder: (c) {
+        view.onLogout = () => Navigator.of(c).maybePop();
+        return AppScope(state: view, child: _OfficeFrame(at: app.db.setting('office_view_at') ?? ''));
+      }));
+      app.officeViewClosed(view);
+      view.dispose();
+      view.db.close();
+      try {
+        await Directory(view.dataDir).delete(recursive: true);
+      } catch (_) {}
+      if (r == 'sync' && mounted) {
+        final msg = await guardedAsync(context, app.syncNow);
+        if (msg != null && mounted) {
+          toast(context, msg);
+          again = true;
+        }
+      }
+    }
   }
 
   @override
@@ -69,7 +82,7 @@ class _OfficeViewScreenState extends State<OfficeViewScreen> {
                 key: const Key('office_refresh'),
                 onPressed: busy ? null : _refresh,
                 icon: busy ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.sync_rounded),
-                label: const Text('Bring office data'),
+                label: Text(context.tr('sync_now')),
               ),
             ]),
           ]),
@@ -119,6 +132,12 @@ class _OfficeFrame extends StatelessWidget {
                     style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13),
                   ),
                 ),
+              ),
+              TextButton.icon(
+                key: const Key('office_sync_now'),
+                onPressed: () => Navigator.of(context).pop('sync'),
+                icon: const Icon(Icons.sync_rounded, color: Colors.white, size: 18),
+                label: Text(context.tr('sync_now'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
               ),
               if (at.isNotEmpty) Text(localTime(at).length > 11 ? localTime(at).substring(11) : localTime(at), style: const TextStyle(color: Colors.white70, fontSize: 12)),
             ]),
