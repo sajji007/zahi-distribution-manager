@@ -36,6 +36,9 @@ class ReportService {
       'expenses_today': q("SELECT COALESCE(SUM(amount),0) FROM expenses WHERE date = ? AND status = 'posted'", [d]),
       'sales_month': q("SELECT COALESCE(SUM(total),0) FROM invoices WHERE substr(date,1,7) = ? AND status = 'posted'", [month]),
       'orders_pending': q("SELECT COUNT(*) FROM orders WHERE status IN ('booked','approved','packed','loaded','out_for_delivery')"),
+      // 1.4.8: orders still not delivered two days or more after booking.
+      'orders_late': q("SELECT COUNT(*) FROM orders WHERE status IN ('booked','approved','packed','loaded','out_for_delivery') AND date <= ?",
+          [DateTime.parse(d).subtract(const Duration(days: 2)).toIso8601String().substring(0, 10)]),
       'orders_today': q('SELECT COUNT(*) FROM orders WHERE date = ?', [d]),
       'deliveries_failed_today': q('SELECT COUNT(*) FROM delivery_failures WHERE date = ?', [d]),
       'vehicles_out': q("SELECT COUNT(DISTINCT vehicle_id) FROM loadings WHERE date = ? AND status = 'confirmed'", [d]),

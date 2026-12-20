@@ -37,4 +37,15 @@ void main() {
     expect(dormant.map((r) => r['shop']), ['Ali Store']);
     expect(dormant.single['last_bill'], 'never');
   });
+
+  test('orders waiting two days or more show on the dashboard', () {
+    final w = World();
+    final c = w.core;
+    final p = w.product('Cola');
+    final shop = w.customer('Shop');
+    c.orders.create(w.owner, customerId: shop, lines: [SaleLineInput(productId: p, unitId: w.baseUnit(p), qty: 3)]);
+    expect(c.reports.dashboard(w.owner)['orders_late'], 0);
+    final later = DateTime.parse(c.ctx.today()).add(const Duration(days: 3)).toIso8601String().substring(0, 10);
+    expect(c.reports.dashboard(w.owner, date: later)['orders_late'], 1);
+  });
 }

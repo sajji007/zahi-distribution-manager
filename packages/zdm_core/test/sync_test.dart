@@ -66,7 +66,10 @@ void main() {
       f.sync.handleReply(await client.post('/zdm/sync', await f.sync.buildMessage()));
 
   test('pairing over Wi-Fi gives the phone its vehicle stock and only its customers', () async {
+    office.orders.create(w.owner, customerId: cust, lines: [SaleLineInput(productId: product, unitId: w.baseUnit(product), qty: 8)]);
     final (f, actor) = await pair();
+    // Usual order: 8 in the last 4 weeks is 2 a week.
+    expect(f.sync.usualLines(cust).single['qty'], 2);
     expect(f.sync.available(product), 50);
     expect(f.core.customers.listFor(actor).map((r) => r['id']), [cust]);
     expect(f.sync.customerBalance(cust), w.rs(2000));

@@ -278,6 +278,12 @@ class DeviceSync {
   }
 
   /// The shop's last order (product, unit, qty) for one-tap repeat.
+  /// What this shop usually takes in a week, in base units (1.4.8).
+  List<Map<String, Object?>> usualLines(String customerId) {
+    final all = (jsonDecode(db.setting('m_usual_lines') ?? '[]') as List).cast<Map>();
+    return [for (final l in all) if (l['customer_id'] == customerId) l.cast<String, Object?>()];
+  }
+
   List<Row> lastLines(String customerId) =>
       db.query('SELECT * FROM m_last_lines WHERE customer_id = ?', [customerId]);
 
@@ -560,6 +566,7 @@ class DeviceSync {
         for (final a in (s['allocation'] as List).cast<Map>()) {
           db.insert('m_vehicle_allocation', {'product_id': a['product_id'], 'qty': a['qty']});
         }
+        db.setSetting('m_usual_lines', jsonEncode(s['usual_lines'] ?? const []));
         db.exec('DELETE FROM m_last_lines');
         for (final l in ((s['last_lines'] as List?) ?? const []).cast<Map>()) {
           db.exec('INSERT OR REPLACE INTO m_last_lines(customer_id, product_id, unit_id, qty) VALUES (?,?,?,?)',

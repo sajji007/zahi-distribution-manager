@@ -119,6 +119,7 @@ Future<void> shopVisit(BuildContext context, Map<String, Object?> shop) async {
   final app = AppScope.read(context);
   final cid = shop['id'] as String;
   final last = app.device.lastLines(cid);
+  final usual = app.device.usualLines(cid);
   final balance = app.device.customerBalance(cid);
   final can = app.can;
   final pick = await showModalBottomSheet<String>(
@@ -154,6 +155,21 @@ Future<void> shopVisit(BuildContext context, Map<String, Object?> shop) async {
                 icon: const Icon(Icons.replay_rounded),
                 label: Text('${c.tr('repeat_last_order')} (${last.length})')),
           ],
+          if (can(Perm.ordersCreate) && usual.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            // 1.4.8: what this shop usually takes in a week (last 4 weeks).
+            OutlinedButton.icon(
+                key: const Key('visit_usual'),
+                onPressed: () => Navigator.pop(c, 'usual'),
+                icon: const Icon(Icons.auto_awesome_rounded),
+                label: Text('Usual order (${usual.length} items)')),
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                  usual.map((l) => '${app.db.scalar<String>('SELECT name FROM products WHERE id = ?', [l['product_id']]) ?? '?'} ${l['qty']}').join(', '),
+                  maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: Z.sub(c), fontSize: 12)),
+            ),
+          ],
           const SizedBox(height: 8),
           Row(children: [
             if (can(Perm.recoveryCreate))
@@ -186,14 +202,19 @@ Future<void> shopVisit(BuildContext context, Map<String, Object?> shop) async {
   );
   if (pick == null || !context.mounted) return;
   switch (pick) {
-    case 'order' || 'repeat':
+    case 'order' || 'repeat' || 'usual':
       final done = await Navigator.of(context).push<bool>(MaterialPageRoute(
           builder: (_) => SaleScreen(
                 customerId: cid,
                 orderMode: true,
                 initialLines: pick == 'repeat'
                     ? [for (final l in last) (productId: l['product_id'] as String, unitId: l['unit_id'] as String, qty: l['qty'] as int)]
-                    : const [],
+                    : pick == 'usual'
+                        ? [
+                            for (final l in usual)
+                              (productId: l['product_id'] as String, unitId: app.core.products.baseUnit(l['product_id'] as String)['id'] as String, qty: l['qty'] as int)
+                          ]
+                        : const [],
               )));
       if (done == true && context.mounted) {
         final loc = await _maybeLocation(context);

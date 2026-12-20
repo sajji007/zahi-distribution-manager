@@ -94,6 +94,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final alerts = <Widget>[
       if (n('below_cost_today') > 0 && app.can(Perm.pricesView))
         _alert(context, Icons.warning_amber_rounded, '${n('below_cost_today')} item(s) sold below cost today', () => go('reports')),
+      if (n('orders_late') > 0)
+        _alert(context, Icons.schedule_rounded, '${n('orders_late')} order(s) waiting 2 days or more, not delivered yet', () => go('orders')),
       if (dues.isNotEmpty)
         _alert(context, Icons.event_note_rounded,
             '${dues.length} supplier payment(s) due soon: ${dues.map((r) => r['supplier']).take(3).join(', ')}', () => go('supplier_dues')),

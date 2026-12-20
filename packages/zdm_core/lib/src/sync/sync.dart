@@ -168,6 +168,26 @@ class OfficeSync {
     return _seal(devId, {'results': results, 'snapshot': snapshotFor(devId)});
   }
 
+  List<Map<String, Object?>> _usualLines(List<String> ids) {
+    if (ids.isEmpty) return const [];
+    final from = DateTime.parse(core.ctx.today()).subtract(const Duration(days: 28)).toIso8601String().substring(0, 10);
+    final out = <Map<String, Object?>>[];
+    for (final id in ids) {
+      final rows = db.query(
+          "SELECT product_id, SUM(q) q FROM ("
+          "SELECT l.product_id, l.base_qty q FROM order_lines l JOIN orders o ON o.id = l.order_id "
+          "WHERE o.customer_id = ? AND o.status <> 'cancelled' AND o.date >= ? "
+          "UNION ALL SELECT l.product_id, l.base_qty q FROM invoice_lines l JOIN invoices i ON i.id = l.invoice_id "
+          "WHERE i.customer_id = ? AND i.status = 'posted' AND i.order_id IS NULL AND i.date >= ?) GROUP BY product_id",
+          [id, from, id, from]);
+      for (final r in rows) {
+        final weekly = ((r['q'] as int) / 4).ceil();
+        if (weekly > 0) out.add({'customer_id': id, 'product_id': r['product_id'], 'qty': weekly});
+      }
+    }
+    return out;
+  }
+
   /// A full copy of the office data for an owner/admin phone, so it can
   /// show every office screen (view only). Passwords, PINs, sync keys and
   /// cloud tokens are removed from the copy before it leaves the PC.
@@ -573,6 +593,9 @@ class OfficeSync {
             ];
           }(),
       ],
+      // 1.4.8: what each shop usually takes in a week (last 4 weeks of
+      // orders and bills), for the booker's "Usual order".
+      'usual_lines': _usualLines(ids),
       'visits_done': [
         for (final v in db.query('SELECT customer_id, date, outcome FROM visits WHERE date = ? ORDER BY at', [core.ctx.today()]))
           if (ids.contains(v['customer_id'])) v,

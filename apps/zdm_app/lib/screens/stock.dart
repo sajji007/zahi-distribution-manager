@@ -6,6 +6,7 @@ import '../state.dart';
 import '../ui/zui.dart';
 import '../ui/lines.dart';
 import '../ui/widgets.dart';
+import '../ui/documents.dart' show openWhatsApp;
 import 'stock_count.dart';
 
 class StockScreen extends StatefulWidget {
@@ -77,6 +78,23 @@ class _StockScreenState extends State<StockScreen> {
                     ),
                   ),
                 ),
+                // 1.4.8: low stock with a buying plan, one tap from Stock.
+                if (core.stock.lowStock().isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                    child: Card(
+                      child: ListTile(
+                        key: const Key('low_stock_plan'),
+                        leading: Icon(Icons.warning_amber_rounded, color: Z.o2),
+                        title: Text('${core.stock.lowStock().length} item(s) low on stock'),
+                        subtitle: const Text('See what to buy and order from the supplier'),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () => Navigator.of(context)
+                            .push(MaterialPageRoute<void>(builder: (_) => AppScope(state: app, child: const LowStockPlanScreen())))
+                            .then((_) => setState(() {})),
+                      ),
+                    ),
+                  ),
                 if (app.can(Perm.pricesView))
                   Padding(
                     padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
@@ -295,6 +313,69 @@ class _StockCard extends StatelessWidget {
             ]),
           ]),
         ),
+      ]),
+    );
+  }
+}
+
+/// Low stock buying plan: each item low on stock, how much to buy (up to
+/// its maximum, or twice its minimum) and from which supplier. Sends the
+/// list on WhatsApp or makes the purchase orders, one per supplier.
+class LowStockPlanScreen extends StatefulWidget {
+  const LowStockPlanScreen({super.key});
+  @override
+  State<LowStockPlanScreen> createState() => _LowStockPlanScreenState();
+}
+
+class _LowStockPlanScreenState extends State<LowStockPlanScreen> {
+  @override
+  Widget build(BuildContext context) {
+    final app = AppScope.of(context);
+    final core = app.core;
+    final rows = [
+      for (final r in core.stock.lowStock())
+        () {
+          final p = core.products.get(r['id'] as String);
+          final max = (r['max_stock'] as int? ?? 0) > 0 ? r['max_stock'] as int : (r['min_stock'] as int) * 2;
+          final sup = p['supplier_id'] == null ? null : core.db.scalar<String>('SELECT name FROM suppliers WHERE id = ?', [p['supplier_id']]);
+          return (name: p['name'] as String, qty: r['qty'] as int, min: r['min_stock'] as int, buy: (max - (r['qty'] as int)).clamp(0, 1 << 30), supplier: sup);
+        }()
+    ];
+    String text() {
+      final b = StringBuffer('*Order list* (${core.ctx.today()})\n');
+      for (final r in rows) {
+        if (r.buy > 0) b.writeln('${r.name}: ${r.buy}');
+      }
+      return b.toString();
+    }
+
+    return PageFrame(
+      title: 'Low stock: what to buy',
+      actions: [
+        IconButton(key: const Key('low_stock_share'), tooltip: 'Send on WhatsApp', icon: const Icon(Icons.share_rounded),
+            onPressed: () => openWhatsApp(context, null, text())),
+      ],
+      body: ListView(padding: const EdgeInsets.all(12), children: [
+        for (final r in rows)
+          ListTile(
+            dense: true,
+            title: Text(r.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+            subtitle: Text('In stock ${r.qty} • minimum ${r.min}${r.supplier != null ? ' • ${r.supplier}' : ' • no supplier set'}'),
+            trailing: Text('Buy ${r.buy}', style: TextStyle(fontWeight: FontWeight.w800, color: Z.o2)),
+          ),
+        const SizedBox(height: 12),
+        if (app.can(Perm.purchasesManage))
+          FilledButton.icon(
+            key: const Key('low_stock_make_po'),
+            icon: const Icon(Icons.shopping_cart_checkout_rounded),
+            label: const Text('Make purchase orders'),
+            onPressed: () {
+              final r = guarded(context, () => core.purchases.reorderLowStock(app.actor!));
+              if (r == null) return;
+              toast(context, '${r.orders.length} purchase order(s) made${r.noSupplier.isEmpty ? '' : '. No supplier: ${r.noSupplier.join(', ')}'}');
+              setState(() {});
+            },
+          ),
       ]),
     );
   }
