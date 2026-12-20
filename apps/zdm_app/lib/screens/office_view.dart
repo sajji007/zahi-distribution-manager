@@ -71,8 +71,8 @@ class _OfficeViewScreenState extends State<OfficeViewScreen> {
             Text(
                 app.hasOfficeView
                     ? 'Office data from ${localTime(at)}. Reports, stock, products, customers, activity and more. '
-                        '${app.officeCanEdit ? 'Changes you make here go to the office PC at once (same Wi-Fi).' : app.can(Perm.setup) ? 'Bring office data to make changes.' : 'View only: make changes on the office PC.'}'
-                    : 'Connect to the office Wi-Fi and tap "Bring office data". After that it updates by itself on every sync.',
+                        '${app.officeCanEdit ? 'Changes you make here go to the office PC at once (same Wi-Fi).' : app.can(Perm.setup) ? 'Tap Sync now to make changes.' : 'View only: make changes on the office PC.'}'
+                    : 'Connect to the office Wi-Fi and tap Sync now. After that it updates by itself on every sync.',
                 style: TextStyle(color: Z.sub(context), fontSize: 12.5)),
             const SizedBox(height: 12),
             Wrap(spacing: 8, runSpacing: 8, children: [
