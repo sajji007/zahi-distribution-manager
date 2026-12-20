@@ -5,6 +5,7 @@ import '../i18n.dart';
 import '../state.dart';
 import '../ui/zui.dart';
 import '../ui/widgets.dart';
+import '../ui/documents.dart' show openWhatsApp;
 
 /// Office setup that changes less often: routes, staff, schemes and the
 /// chart of accounts. Every action goes through the core services, which
@@ -102,6 +103,13 @@ class _RoutesTabState extends State<_RoutesTab> {
                       '${staff[r['salesman_id']] != null ? ' • booker: ${staff[r['salesman_id']]}' : ''}'
                       '${planned.contains(r['id']) ? ' • due today' : ''}'),
                   trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                    IconButton(
+                      key: Key('sheet_route_${r['name']}'),
+                      tooltip: 'Route sheet',
+                      icon: const Icon(Icons.receipt_long_rounded),
+                      onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                          builder: (_) => AppScope(state: app, child: RouteSheetScreen(routeId: r['id'] as String, name: r['name'] as String)))),
+                    ),
                     IconButton(
                       key: Key('edit_route_${r['name']}'),
                       tooltip: 'Edit',
@@ -876,5 +884,50 @@ class _AccountsTabState extends State<_AccountsTab> {
       ),
     );
     return ok ?? false;
+  }
+}
+
+/// Route sheet: the route's shops in visit order with each shop's balance
+/// and last bill, to read on screen or send on WhatsApp. The total udhaar
+/// shows only for the owner and admin.
+class RouteSheetScreen extends StatelessWidget {
+  final String routeId;
+  final String name;
+  const RouteSheetScreen({super.key, required this.routeId, required this.name});
+
+  @override
+  Widget build(BuildContext context) {
+    final app = AppScope.of(context);
+    final rows = app.core.reports.routeSheet(app.actor!, routeId);
+    final total = rows.fold<int>(0, (a, r) => a + (r['balance'] as int));
+    final showTotal = app.can(Perm.totalsView);
+    String text() {
+      final b = StringBuffer('*Route sheet: $name* (${app.core.ctx.today()})\n');
+      for (final r in rows) {
+        b.writeln('${r['seq']}. ${r['shop']}: ${rs(r['balance'])}${r['last_bill'] != null ? ' (last bill ${r['last_bill']})' : ''}');
+      }
+      if (showTotal) b.writeln('Total udhaar: ${rs(total)}');
+      return b.toString();
+    }
+
+    return PageFrame(
+      title: 'Route sheet: $name',
+      actions: [
+        IconButton(key: const Key('route_sheet_share'), tooltip: 'Send on WhatsApp', icon: const Icon(Icons.share_rounded),
+            onPressed: () => openWhatsApp(context, null, text())),
+      ],
+      body: ListView(padding: const EdgeInsets.all(12), children: [
+        Text('${rows.length} shops${showTotal ? ' • udhaar ${rs(total)}' : ''}', style: TextStyle(color: Z.sub(context))),
+        const SizedBox(height: 6),
+        for (final r in rows)
+          ListTile(
+            dense: true,
+            leading: CircleAvatar(radius: 14, child: Text('${r['seq']}', style: const TextStyle(fontSize: 12))),
+            title: Text(r['shop'] as String, maxLines: 1, overflow: TextOverflow.ellipsis),
+            subtitle: Text(r['last_bill'] == null ? 'No bill yet' : 'Last bill ${r['last_bill']} • ${rs(r['last_amount'])}'),
+            trailing: Text(rs(r['balance']), style: TextStyle(fontWeight: FontWeight.w700, color: (r['balance'] as int) > 0 ? Z.o2 : null)),
+          ),
+      ]),
+    );
   }
 }

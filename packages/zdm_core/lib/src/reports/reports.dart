@@ -301,6 +301,65 @@ class ReportService {
 
   /// Sales and recoveries recorded more than [meters] away from the shop's
   /// map point (both need a location). For checking field staff.
+  /// Route sheet: the route's shops in visit order with each shop's own
+  /// balance and last bill (a salesman gets only shops he may see).
+  List<Row> routeSheet(Actor actor, String routeId) {
+    actor.require(Perm.customersView);
+    final mine = {for (final c in customers.listFor(actor)) c['id']};
+    return [
+      for (final c in db.query('SELECT id, name, mobile, visit_seq FROM customers WHERE route_id = ? AND archived = 0 ORDER BY visit_seq, name', [routeId]))
+        if (mine.contains(c['id']))
+          () {
+            final last = db.one(
+                "SELECT date, total FROM invoices WHERE customer_id = ? AND status = 'posted' ORDER BY date DESC, created_at DESC LIMIT 1", [c['id']]);
+            return <String, Object?>{
+              'seq': c['visit_seq'], 'shop': c['name'], 'mobile': c['mobile'], 'balance': customers.balance(c['id'] as String),
+              'last_bill': last?['date'], 'last_amount': last?['total'],
+            };
+          }()
+    ];
+  }
+
+  /// Route visits on [date]: every shop on the routes due that day, visited
+  /// (and what came of it) or missed, with the no-order reason.
+  List<Row> routeVisits(Actor actor, {required String date}) {
+    actor.require(Perm.reportsView);
+    final wd = DateTime.parse(date).weekday.toString();
+    final out = <Row>[];
+    for (final r in db.query('SELECT r.id, r.name, s.name salesman, r.visit_days FROM routes r LEFT JOIN staff s ON s.id = r.salesman_id WHERE r.active = 1 ORDER BY r.name')) {
+      final days = r['visit_days'] as String;
+      if (days.isNotEmpty && !days.split(',').contains(wd)) continue;
+      for (final c in db.query('SELECT id, name FROM customers WHERE route_id = ? AND archived = 0 ORDER BY visit_seq, name', [r['id']])) {
+        final v = db.one('SELECT outcome, reason, amount FROM visits WHERE customer_id = ? AND date = ? ORDER BY at DESC LIMIT 1', [c['id'], date]);
+        final sold = v == null && db.intOf("SELECT COUNT(*) FROM invoices WHERE customer_id = ? AND date = ? AND status = 'posted'", [c['id'], date]) > 0;
+        out.add({
+          'route': r['name'], 'salesman': r['salesman'], 'shop': c['name'],
+          'result': v?['outcome'] ?? (sold ? 'sale' : 'missed'), 'reason': v?['reason'], 'amount': v?['amount'] ?? 0,
+        });
+      }
+    }
+    return out;
+  }
+
+  /// Shops with no bill for [days] days or more (or never), by route.
+  List<Row> dormantShops(Actor actor, {int days = 15}) {
+    actor.require(Perm.customersView);
+    final cut = DateTime.parse(ctx.today()).subtract(Duration(days: days)).toIso8601String().substring(0, 10);
+    final rows = <Row>[];
+    for (final c in customers.listFor(actor)) {
+      final last = db.scalar<String>("SELECT MAX(date) FROM invoices WHERE customer_id = ? AND status = 'posted'", [c['id']]);
+      if (last != null && last.compareTo(cut) > 0) continue;
+      final route = c['route_id'] == null ? null : db.scalar<String>('SELECT name FROM routes WHERE id = ?', [c['route_id']]);
+      rows.add({
+        'route': route ?? 'General', 'shop': c['name'], 'mobile': c['mobile'], 'last_bill': last ?? 'never',
+        'days': last == null ? null : DateTime.parse(ctx.today()).difference(DateTime.parse(last)).inDays,
+        'balance': customers.balance(c['id'] as String),
+      });
+    }
+    rows.sort((a, b) => '${a['route']}'.compareTo('${b['route']}'));
+    return rows;
+  }
+
   List<Row> farFromShop(Actor actor, {required String from, required String to, int meters = 300}) {
     actor.require(Perm.reportsView);
     final rows = <Row>[];

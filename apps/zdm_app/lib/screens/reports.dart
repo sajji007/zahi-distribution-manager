@@ -40,6 +40,9 @@ const _reports = [
   _Report('below_cost', 'Sold below cost (loss alert)', Perm.pricesView),
   _Report('rate_changes', 'Rate changes (who and when)', Perm.pricesView),
   _Report('far_from_shop', 'Sales and recovery away from the shop', Perm.reportsView),
+  _Report('route_visits', 'Route visits on the "to" date: visited, missed, reasons', Perm.reportsView),
+  _Report('dormant_15', 'Shops with no bill for 15 days', Perm.reportsView, dates: false),
+  _Report('dormant_30', 'Shops with no bill for 30 days', Perm.reportsView, dates: false),
   _Report('tb', 'Trial balance', Perm.reportsFinancial, dates: false),
   _Report('bs', 'Balance sheet (up to the "to" date)', Perm.reportsFinancial),
   _Report('cf', 'Cash flow (cash, bank, wallets)', Perm.reportsFinancial),
@@ -64,6 +67,7 @@ const _icons = <String, IconData>{
   'deposits': Icons.lock_rounded, 'commission': Icons.percent_rounded, 'vehicle_profit': Icons.local_shipping_rounded,
   'audit': Icons.history_rounded, 'profit_month': Icons.calendar_month_rounded, 'salesman_perf': Icons.emoji_events_rounded,
   'below_cost': Icons.warning_amber_rounded, 'rate_changes': Icons.price_change_rounded, 'far_from_shop': Icons.wrong_location_rounded,
+  'route_visits': Icons.fact_check_rounded, 'dormant_15': Icons.bedtime_rounded, 'dormant_30': Icons.bedtime_off_rounded,
 };
 
 class ReportsScreen extends StatefulWidget {
@@ -208,6 +212,12 @@ class _ReportsScreenState extends State<ReportsScreen> {
         return r.rateChanges(a, from: from, to: to);
       case 'far_from_shop':
         return r.farFromShop(a, from: from, to: to);
+      case 'route_visits':
+        return r.routeVisits(a, date: to);
+      case 'dormant_15':
+        return r.dormantShops(a, days: 15);
+      case 'dormant_30':
+        return r.dormantShops(a, days: 30);
       case 'commission':
         a.require(Perm.reportsFinancial);
         return [

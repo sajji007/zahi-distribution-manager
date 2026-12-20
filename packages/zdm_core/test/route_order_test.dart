@@ -1,4 +1,5 @@
 import 'package:test/test.dart';
+import 'package:zdm_core/zdm_core.dart';
 
 import 'helpers.dart';
 
@@ -13,5 +14,27 @@ void main() {
     c.routes.setVisitSequence(w.owner, rid, [d, b]);
     expect(c.routes.routeCustomers(rid).map((r) => r['name']), ['Danish Mart', 'Bilal Store']);
     expect(c.db.one('SELECT route_id FROM customers WHERE id = ?', [a])!['route_id'], isNull);
+  });
+
+  test('route sheet, route visits and shops with no bill', () {
+    final w = World();
+    final c = w.core;
+    final rid = c.routes.createRoute(w.owner, name: 'Main Bazar');
+    final a = w.customer('Ali Store', openingRs: 500), b = w.customer('Bilal Store');
+    c.routes.setVisitSequence(w.owner, rid, [a, b]);
+    final p = w.product('Cola');
+    w.opening(p, 50);
+    final wh = c.db.query("SELECT id FROM locations WHERE type = 'warehouse'").first['id'] as String;
+    c.sales.createInvoice(w.owner, customerId: b, kind: 'counter', locationId: wh,
+        lines: [SaleLineInput(productId: p, unitId: w.baseUnit(p), qty: 2)], payments: [PaymentInput('cash', w.rs(300))]);
+    final sheet = c.reports.routeSheet(w.owner, rid);
+    expect(sheet.map((r) => r['shop']), ['Ali Store', 'Bilal Store']);
+    expect(sheet.first['balance'], w.rs(500));
+    expect(sheet.last['last_bill'], c.ctx.today());
+    final visits = c.reports.routeVisits(w.owner, date: c.ctx.today());
+    expect({for (final v in visits) v['shop']: v['result']}, {'Ali Store': 'missed', 'Bilal Store': 'sale'});
+    final dormant = c.reports.dormantShops(w.owner, days: 15);
+    expect(dormant.map((r) => r['shop']), ['Ali Store']);
+    expect(dormant.single['last_bill'], 'never');
   });
 }
