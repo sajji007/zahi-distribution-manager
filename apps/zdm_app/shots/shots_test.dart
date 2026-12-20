@@ -188,4 +188,16 @@ void main() {
       await shot(tester, fresh, 'setup_pc', pc);
     }
   });
+
+  testWidgets('paired owner phone', (tester) async {
+    if ((Platform.environment['SHOTS'] ?? '').isNotEmpty && !(Platform.environment['SHOTS'] ?? '').contains('paired')) return;
+    addTearDown(tester.view.reset);
+    final s = await seeded(tester);
+    s.db.setSetting('sync_key', 'shot');
+    s.db.setSetting('sync_device_id', 'shot-phone');
+    s.db.setSetting('sync_office_host', '192.168.1.5');
+    s.db.setSetting('lan_auto_sync', 'off');
+    s.login('owner', 'secret123');
+    await shot(tester, s, 'paired_owner_phone', phone);
+  });
 }
