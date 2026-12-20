@@ -447,10 +447,16 @@ class _BottomBar extends StatelessWidget {
       child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
         Icon(it.icon, size: strong ? 24 : 21, color: c),
         const SizedBox(height: 2),
-        Text(it.label,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 10.5, fontWeight: it.on || strong ? FontWeight.w700 : FontWeight.w500, color: c)),
+        // Whole word, shrunk to fit (no "Custo..." on big phone fonts).
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 2),
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Text(it.label,
+                maxLines: 1,
+                style: TextStyle(fontSize: 10.5, fontWeight: it.on || strong ? FontWeight.w700 : FontWeight.w500, color: c)),
+          ),
+        ),
       ]),
     );
   }
@@ -512,9 +518,33 @@ class _MorePage extends StatelessWidget {
         child: ListView(padding: const EdgeInsets.fromLTRB(16, 12, 16, 24), children: [
           Text(context.tr('more'), style: TextStyle(fontSize: Z.compact ? 18 : 24, fontWeight: FontWeight.w800)),
           const SizedBox(height: 12),
+          if (Z.compact) ...[
+            // Phone: one small line for who is signed in.
+            Row(children: [
+              LetterAvatar(app.actor!.displayName, size: 34, colors: Z.orange),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text('${app.actor!.displayName} • ${app.actor!.roleName}',
+                    maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+              ),
+            ]),
+            const SizedBox(height: 10),
+            // A plain list: one row each, nothing overlaps.
+            ZCard(
+              padding: EdgeInsets.zero,
+              child: Column(children: [
+                for (var i = 0; i < dests.length; i++) ...[
+                  if (i > 0) Divider(height: 1, indent: 52, color: Z.lineOf(context)),
+                  _ListRow(key: Key('more_${dests[i].key}'), icon: dests[i].icon, tone: i, label: context.tr(dests[i].key), onTap: () => onPick(i)),
+                ],
+                Divider(height: 1, indent: 52, color: Z.lineOf(context)),
+                _ListRow(key: const Key('more_logout'), icon: Icons.logout_rounded, tone: 6, label: context.tr('logout'), onTap: app.logout, chevron: false),
+              ]),
+            ),
+          ]
+          else ...[
           ZCard(
-            gradient: Z.compact ? null : Z.grad(Z.green),
-            color: Z.compact ? Z.g2 : null,
+            gradient: Z.grad(Z.green),
             child: Row(children: [
               LetterAvatar(app.actor!.displayName, size: 52, colors: Z.orange),
               const SizedBox(width: 14),
@@ -528,31 +558,6 @@ class _MorePage extends StatelessWidget {
             ]),
           ),
           const SizedBox(height: 16),
-          if (Z.compact)
-            ZCard(
-              padding: const EdgeInsets.symmetric(vertical: 6),
-              child: GridView.count(
-                crossAxisCount: 4,
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                childAspectRatio: 1.4,
-                children: [
-                  for (var i = 0; i < dests.length; i++)
-                    InkWell(
-                      key: Key('more_${dests[i].key}'),
-                      borderRadius: BorderRadius.circular(8),
-                      onTap: () => onPick(i),
-                      child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                        Icon(dests[i].icon, size: 22, color: Z.accent(context)),
-                        const SizedBox(height: 4),
-                        Text(context.tr(dests[i].key),
-                            textAlign: TextAlign.center, maxLines: 2, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 11)),
-                      ]),
-                    ),
-                ],
-              ),
-            )
-          else
           LayoutBuilder(builder: (context, c) {
             final cols = c.maxWidth > 520 ? 4 : 3;
             final w = (c.maxWidth - (cols - 1) * 12) / cols;
@@ -585,6 +590,7 @@ class _MorePage extends StatelessWidget {
               onTap: app.logout,
             ),
           ),
+          ],
         ]),
       ),
     );
@@ -642,3 +648,43 @@ class _LicenseBanner extends StatelessWidget {
     );
   }
 }
+
+/// Phone list row: small coloured icon, one-line name, chevron.
+class ListRowTile extends StatelessWidget {
+  final IconData icon;
+  final int tone;
+  final String label;
+  final String? hint;
+  final VoidCallback onTap;
+  final bool chevron;
+  const ListRowTile({super.key, required this.icon, required this.tone, required this.label, this.hint, required this.onTap, this.chevron = true});
+  @override
+  Widget build(BuildContext context) {
+    final c = Z.chip(tone + 1).last;
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        child: Row(children: [
+          Container(
+            width: 30,
+            height: 30,
+            decoration: BoxDecoration(color: c.withValues(alpha: .13), borderRadius: BorderRadius.circular(8)),
+            child: Icon(icon, size: 17, color: c),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+              Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+              if (hint != null)
+                Text(hint!, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Z.sub(context), fontSize: 11.5)),
+            ]),
+          ),
+          if (chevron) Icon(Icons.chevron_right_rounded, size: 20, color: Z.sub(context)),
+        ]),
+      ),
+    );
+  }
+}
+
+typedef _ListRow = ListRowTile;

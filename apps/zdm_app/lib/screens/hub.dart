@@ -4,6 +4,7 @@ import '../i18n.dart';
 import '../state.dart';
 import '../ui/widgets.dart';
 import '../ui/zui.dart';
+import 'shell.dart' show ListRowTile;
 
 /// One option inside a menu group.
 class HubItem {
@@ -52,6 +53,27 @@ class _HubPageState extends State<HubPage> {
           const gap = 12.0;
           final pad = Z.compact ? 10.0 : 20.0;
           final w = (c.maxWidth - pad * 2 - (cols - 1) * gap) / cols;
+          if (Z.compact) {
+            // Phone: one plain list, a row per page, short hint on one line.
+            return ListView(padding: const EdgeInsets.all(10), children: [
+              ZCard(
+                padding: EdgeInsets.zero,
+                child: Column(children: [
+                  for (var n = 0; n < widget.items.length; n++) ...[
+                    if (n > 0) Divider(height: 1, indent: 52, color: Z.lineOf(context)),
+                    ListRowTile(
+                      key: Key('open_${widget.items[n].key}'),
+                      icon: widget.items[n].icon,
+                      tone: n,
+                      label: context.tr(widget.items[n].key),
+                      hint: S.maybe(AppScope.of(context).lang, '${widget.items[n].key}_hint'),
+                      onTap: () => _push(widget.items[n]),
+                    ),
+                  ],
+                ]),
+              ),
+            ]);
+          }
           return ListView(padding: EdgeInsets.all(pad), children: [
             Wrap(spacing: gap, runSpacing: gap, children: [
               for (var n = 0; n < widget.items.length; n++)
