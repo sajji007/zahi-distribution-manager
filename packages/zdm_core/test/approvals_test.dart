@@ -64,4 +64,21 @@ void main() {
     expect(due['balance'], w.rs(1000));
     expect(due['days_left'], 15);
   });
+
+  test('company totals: only owner and administrator; older companies lose it on manager and accountant once', () {
+    final w = World();
+    final c = w.core;
+    for (final r in [DefaultRoles.manager, DefaultRoles.accountant]) {
+      expect(c.users.rolePermissions(r), isNot(contains(Perm.totalsView)));
+    }
+    expect(c.users.rolePermissions(DefaultRoles.owner), contains(Perm.totalsView));
+    expect(c.users.rolePermissions(DefaultRoles.admin), contains(Perm.totalsView));
+    // A company from 1.4.7: its manager role still has totals.
+    final rid = c.users.roleId(DefaultRoles.manager);
+    c.db.exec('UPDATE roles SET permissions = ? WHERE id = ?', ['["${Perm.totalsView}","${Perm.reportsView}"]', rid]);
+    c.db.setSetting('roles_v148', null);
+    c.db.exec("DELETE FROM settings WHERE key = 'roles_v148'");
+    c.users.seedRoles();
+    expect(c.users.rolePermissions(DefaultRoles.manager), [Perm.reportsView]);
+  });
 }

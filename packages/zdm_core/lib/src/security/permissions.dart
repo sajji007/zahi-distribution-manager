@@ -64,11 +64,12 @@ abstract class Perm {
 
   /// Added in 1.4.5; merged into the built-in roles of older companies.
   static const added146 = <String, List<String>>{'Owner': [stockLossApprove], 'Administrator': [stockLossApprove], 'Manager': [stockLossApprove]};
+  /// 1.4.8: company totals only for Owner and Administrator (his rule);
+  /// taken once from the built-in Manager and Accountant roles.
+  static const removed148 = <String, List<String>>{'Manager': [totalsView], 'Accountant': [totalsView]};
   static const added145 = <String, List<String>>{
     'Owner': [totalsView],
     'Administrator': [totalsView],
-    'Manager': [totalsView],
-    'Accountant': [totalsView],
   };
 
   /// Added in 1.2; merged into the built-in roles of older companies.
@@ -119,14 +120,14 @@ class DefaultRoles {
           Perm.closingApprove, Perm.containersManage, Perm.depositsManage, Perm.waterManage,
           Perm.expensesCreate, Perm.expensesApprove, Perm.reportsView, Perm.staffManage,
           Perm.schemesManage, Perm.syncManage, Perm.exportData, Perm.visitsCreate, Perm.dispatchManage, Perm.teamView,
-          Perm.totalsView, Perm.stockLossApprove,
+          Perm.stockLossApprove,
         ],
         accountant: [
           Perm.productsView, Perm.pricesView, Perm.customersView, Perm.customersAll,
           Perm.supplierPay, Perm.recoveryCreate, Perm.refunds, Perm.closingApprove,
           Perm.expensesCreate, Perm.expensesApprove, Perm.accountingView, Perm.accountingPost,
           Perm.accountingReverse, Perm.reportsView, Perm.reportsFinancial, Perm.depositsManage,
-          Perm.auditView, Perm.exportData, Perm.backupManage, Perm.totalsView,
+          Perm.auditView, Perm.exportData, Perm.backupManage,
         ],
         warehouse: [
           Perm.productsView, Perm.stockView, Perm.stockManage, Perm.stockAdjust,

@@ -100,6 +100,14 @@ class UserService {
           final missing = add146.where((p) => !cur.contains(p)).toList();
           if (missing.isNotEmpty) db.exec('UPDATE roles SET permissions = ? WHERE id = ?', [jsonEncode([...cur, ...missing]), have['id']]);
         }
+        // 1.4.8: company totals off for built-in Manager and Accountant, once.
+        final rm148 = Perm.removed148[e.key];
+        if (rm148 != null && have['is_system'] == 1 && db.setting('roles_v148') == null) {
+          final cur = (jsonDecode(db.one('SELECT permissions FROM roles WHERE id = ?', [have['id']])!['permissions'] as String) as List).cast<String>();
+          if (cur.any(rm148.contains)) {
+            db.exec('UPDATE roles SET permissions = ? WHERE id = ?', [jsonEncode(cur.where((p) => !rm148.contains(p)).toList()), have['id']]);
+          }
+        }
         continue;
       }
       db.insert('roles', {
@@ -114,6 +122,7 @@ class UserService {
     if (db.setting('roles_v12') == null) db.setSetting('roles_v12', '1');
     if (db.setting('roles_v145') == null) db.setSetting('roles_v145', '1');
     if (db.setting('roles_v146') == null) db.setSetting('roles_v146', '1');
+    if (db.setting('roles_v148') == null) db.setSetting('roles_v148', '1');
   }
 
   String roleId(String name) =>
