@@ -301,8 +301,8 @@ Future<bool> showCustomerForm(BuildContext context, {DbRow? existing}) async {
                     ),
                   ]),
                 ],
-                // 1.4.8: the owner/admin phone can give a new shop its previous balance too.
-                if (e == null && app.isFieldDevice && app.can(Perm.totalsView)) ...[
+                // 1.4.8: owner, admin and manager phones can give a new shop its previous balance (not salesmen).
+                if (e == null && app.isFieldDevice && app.can(Perm.customersAll)) ...[
                   const SizedBox(height: 12),
                   MoneyField(key: const Key('c_opening'), controller: opening, label: context.tr('opening_balance')),
                 ],

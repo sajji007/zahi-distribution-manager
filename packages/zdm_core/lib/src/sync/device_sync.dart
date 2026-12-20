@@ -397,7 +397,7 @@ class DeviceSync {
 
   String addCustomer(Actor actor, CustomerInput c, {String? id, bool allowDuplicate = false, int openingBalance = 0}) {
     actor.require(Perm.customersManage);
-    if (openingBalance != 0) actor.require(Perm.totalsView);
+    if (openingBalance != 0) actor.require(Perm.customersAll);
     final cid = id ?? Ids.newId();
     return _record(actor, 'customer.create', {
       'id': cid, 'customer': c.toJson(), 'allow_duplicate': allowDuplicate,
