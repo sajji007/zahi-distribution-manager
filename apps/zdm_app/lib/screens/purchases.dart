@@ -23,21 +23,6 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
       child: PageFrame(
         title: context.tr('purchases'),
         actions: [
-          if (app.can(Perm.purchasesManage) && app.featureOn('reorder_low_stock'))
-            TextButton.icon(
-              key: const Key('reorder_low'),
-              icon: const Icon(Icons.playlist_add_check_rounded),
-              label: const Text('Order low stock'),
-              onPressed: () {
-                final r = guarded(context, () => app.core.purchases.reorderLowStock(app.actor!));
-                if (r == null) return;
-                toast(context, [
-                  r.orders.isEmpty ? 'Nothing to order: no low stock, or already on an order.' : '${r.orders.length} purchase order(s) made. Check them in Purchase orders.',
-                  if (r.noSupplier.isNotEmpty) 'No supplier set: ${r.noSupplier.join(', ')}',
-                ].join(' '));
-                setState(() {});
-              },
-            ),
         ],
         fab: app.can(Perm.purchasesManage)
             ? FloatingActionButton.extended(

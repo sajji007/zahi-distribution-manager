@@ -1,5 +1,16 @@
 # Release notes
 
+## 1.4.8 (20 December 2026, owner phone does office work, unverified on devices)
+- Owner/admin phone: the Office screens now save changes (add, edit, delete, rates, purchases, stock, bill cancel, users, settings) straight to the office PC over Wi-Fi. If the PC data changed meanwhile, nothing is saved and the phone asks to sync and do it again. Backup, license, pairing and cloud stay on the PC. Manager phones see no Office (it shows company totals). Needs PC and phone both on 1.4.8.
+- Sync now button at the top of every phone page and inside Office.
+- Phone look: one plain font, compact lists for More and menu groups, bottom bar names fit.
+- Company total udhaar/recovery only for Owner and Administrator (Manager and Accountant lose it once on update; each shop's own balance still shows).
+- Previous balance when adding a customer on owner, admin and manager phones.
+- Routes: route sheet (shops in order with own balance, WhatsApp), route visits report, shops with no bill for 15/30 days.
+- Orders: "Usual order" for the booker (4-week weekly average); dashboard warning for orders waiting 2+ days.
+- Stock: low stock list with "Add purchase". "Order low stock" button removed from Purchases.
+- Office times in local time; first setup option renamed "Connect this phone to the office".
+
 ## 1.4.7 (19 December 2026, full office screens on the owner's phone, unverified on devices)
 - A phone paired with an owner/admin login gets "Office" first in its menu: at every Wi-Fi sync (at most every 5 minutes, or with Sync now / "Bring office data") it brings a copy of the office data and opens every office screen on it (reports, stock, products, customers, activity, recovery list...). View only: changes are made on the office PC; sales, recovery and orders still go from the phone's own menu. Passwords, PINs, sync keys and cloud tokens are removed from the copy before it leaves the PC.
 - Owner/admin phone without a vehicle no longer shows Today's route, My deliveries and Closing; the bottom bar is Office, Dashboard, New Sale, Customers, More.
