@@ -41,7 +41,8 @@ class _RecoveryListScreenState extends State<RecoveryListScreen> {
             onChanged: (v) => setState(() => salesman = v),
           ),
         const SizedBox(height: 8),
-        Text('${rows.length} shops • ${rs(rows.fold<int>(0, (a, r) => a + (r['balance'] as int)))}',
+        // The total udhaar is for the owner and admin only.
+        Text(app.can(Perm.totalsView) ? '${rows.length} shops • ${rs(rows.fold<int>(0, (a, r) => a + (r['balance'] as int)))}' : '${rows.length} shops',
             style: TextStyle(color: Z.sub(context), fontSize: 12.5)),
         const SizedBox(height: 6),
         if (rows.isEmpty) EmptyState(context.tr('no_data'), icon: Icons.savings_outlined),

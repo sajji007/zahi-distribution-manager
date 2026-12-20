@@ -53,7 +53,7 @@ class ReportService {
           "JOIN products p ON p.id = l.product_id WHERE i.date = ? AND i.status = 'posted' GROUP BY p.id ORDER BY amount DESC LIMIT 5", [d]),
     };
     if (actor.can(Perm.reportsFinancial)) {
-      out['receivables'] = ledger.balance(Acc.receivable);
+      if (actor.can(Perm.totalsView)) out['receivables'] = ledger.balance(Acc.receivable);
       out['payables'] = -ledger.balance(Acc.payable);
       out['cash_in_hand'] = ledger.balanceBySubtype('cash');
       out['bank_and_wallets'] = ledger.balance(Acc.bank) + ledger.balance(Acc.jazzcash) + ledger.balance(Acc.easypaisa);
