@@ -478,6 +478,30 @@ class PrintService {
     );
   }
 
+  /// Route list in slips (1.4.13): shops [from]..[to] (1-based, inclusive),
+  /// [perSlip] shops on each slip (0 = all on one), each slip its own page so
+  /// a roll printer cuts after it. Numbers keep the shop's place on the route.
+  List<PrintDoc> routeCustomerSlips(Actor actor, String routeName, List<Map<String, Object?>> rows,
+      {int perSlip = 0, int from = 1, int? to, String lang = 'en'}) {
+    final numbered = [
+      for (var i = 0; i < rows.length; i++)
+        {...rows[i], 'visit_seq': ((rows[i]['visit_seq'] as int?) ?? 0) > 0 ? rows[i]['visit_seq'] : i + 1},
+    ];
+    final a = (from < 1 ? 1 : from) - 1;
+    final b = (to == null || to > numbered.length) ? numbered.length : to;
+    final pick = a >= b ? <Map<String, Object?>>[] : numbered.sublist(a, b);
+    if (pick.isEmpty) throw ValidationError('no_shops', 'No shops in that range');
+    final size = perSlip <= 0 ? pick.length : perSlip;
+    final out = <PrintDoc>[];
+    for (var i = 0; i < pick.length; i += size) {
+      final part = pick.sublist(i, i + size > pick.length ? pick.length : i + size);
+      final first = part.first['visit_seq'], last = part.last['visit_seq'];
+      out.add(routeCustomerList(actor, pick.length == part.length && a == 0 && b == numbered.length ? routeName : '$routeName ($first-$last)',
+          part, lang: lang));
+    }
+    return out;
+  }
+
   /// Customer account statement (khata) for a period; [rows] come from
   /// CustomerService.statement (opening line first, running balance).
   PrintDoc statement(Actor actor, String customerId, List<Row> rows, {required String from, required String to, String lang = 'en'}) {

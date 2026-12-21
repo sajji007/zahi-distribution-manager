@@ -334,3 +334,52 @@ class _BillPreviewState extends State<BillPreview> {
     );
   }
 }
+
+
+/// Route customer list (1.4.13): pick which shops (from - to) and how many on
+/// each slip (all, 10, 20 or 30); each slip prints on its own so a roll
+/// printer cuts after it.
+Future<void> printRouteList(BuildContext context, String routeName, List<Map<String, Object?>> rows) async {
+  final app = AppScope.read(context);
+  final from = TextEditingController(text: '1');
+  final to = TextEditingController(text: '${rows.length}');
+  var per = int.tryParse(app.db.setting('local_route_slip') ?? '') ?? 0;
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (c) => StatefulBuilder(
+      builder: (c, set) => ZDialog(
+        title: Text('Print $routeName (${rows.length} shops)'),
+        content: SizedBox(
+          width: 380,
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Expanded(child: TextField(key: const Key('route_from'), controller: from, keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'From shop no.'))),
+              const SizedBox(width: 12),
+              Expanded(child: TextField(key: const Key('route_to'), controller: to, keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'To shop no.'))),
+            ]),
+            const SizedBox(height: 14),
+            const Text('Shops on each slip'),
+            const SizedBox(height: 6),
+            Wrap(spacing: 8, children: [
+              for (final n in const [0, 10, 20, 30])
+                ChoiceChip(key: Key('route_slip_$n'), label: Text(n == 0 ? 'All on one' : '$n'), selected: per == n, onSelected: (_) => set(() => per = n)),
+            ]),
+            const SizedBox(height: 8),
+            const Text('Each slip prints on its own, so the printer cuts after it.', style: TextStyle(fontSize: 12.5)),
+          ]),
+        ),
+        actions: [
+          OutlinedButton(onPressed: () => Navigator.pop(c, false), child: Text(context.tr('cancel'))),
+          FilledButton(key: const Key('route_print_go'), onPressed: () => Navigator.pop(c, true), child: Text(context.tr('print'))),
+        ],
+      ),
+    ),
+  );
+  if (ok != true || !context.mounted) return;
+  app.db.setSetting('local_route_slip', '$per');
+  final a = int.tryParse(from.text.trim()) ?? 1, b = int.tryParse(to.text.trim()) ?? rows.length;
+  await showDocuments(context, (l) => app.core.printing.routeCustomerSlips(app.actor!, routeName, rows, perSlip: per, from: a, to: b, lang: l),
+      fileName: '$routeName customers');
+}

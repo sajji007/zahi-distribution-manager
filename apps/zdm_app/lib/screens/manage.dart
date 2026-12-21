@@ -6,7 +6,7 @@ import '../state.dart';
 import '../ui/zui.dart';
 import '../ui/widgets.dart';
 import 'activity.dart';
-import '../ui/documents.dart' show openWhatsApp, showDocument;
+import '../ui/documents.dart' show openWhatsApp, showDocument, printRouteList;
 
 /// Office setup that changes less often: routes, staff, schemes and the
 /// chart of accounts. Every action goes through the core services, which
@@ -933,11 +933,8 @@ class RouteSheetScreen extends StatelessWidget {
       title: 'Route sheet: $name',
       actions: [
         IconButton(key: const Key('route_sheet_print'), tooltip: 'Print customer list', icon: const Icon(Icons.print_rounded),
-            onPressed: () => showDocument(
-                context,
-                (l) => app.core.printing.routeCustomerList(app.actor!, 'Route $name',
-                    [for (final r in rows) {'name': r['shop'], 'mobile': r['mobile'], 'address': r['address'], 'visit_seq': r['seq'], 'balance': r['balance']}], lang: l),
-                fileName: 'Route $name customers')),
+            onPressed: () => printRouteList(context, 'Route $name',
+                [for (final r in rows) {'name': r['shop'], 'mobile': r['mobile'], 'address': r['address'], 'visit_seq': r['seq'], 'balance': r['balance']}])),
         IconButton(key: const Key('route_sheet_share'), tooltip: 'Send on WhatsApp', icon: const Icon(Icons.share_rounded),
             onPressed: () => openWhatsApp(context, null, text())),
       ],

@@ -73,10 +73,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
             key: const Key('print_route_list'),
             tooltip: 'Print $routeName list',
             icon: const Icon(Icons.print_rounded),
-            onPressed: () => showDocument(
-                context,
-                (l) => app.core.printing.routeCustomerList(app.actor!, routeName, [for (final r in rows) {...r, 'balance': bals[r['id']]}], lang: l),
-                fileName: '$routeName customers'),
+            onPressed: () => printRouteList(context, routeName, [for (final r in rows) {...r, 'balance': bals[r['id']]}]),
           ),
         if (canAdd && wide)
           Padding(
@@ -139,10 +136,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
                   key: const Key('print_route_list_btn'),
                   icon: const Icon(Icons.print_rounded, size: 18),
                   label: Text('Print ${rows.length} shops of $routeName'),
-                  onPressed: () => showDocument(
-                      context,
-                      (l) => app.core.printing.routeCustomerList(app.actor!, routeName, [for (final r in rows) {...r, 'balance': bals[r['id']]}], lang: l),
-                      fileName: '$routeName customers'),
+                  onPressed: () => printRouteList(context, routeName, [for (final r in rows) {...r, 'balance': bals[r['id']]}]),
                 ),
               ),
             ),

@@ -609,6 +609,10 @@ class SalesService {
         'closing_locked', 'Daily closing for this vehicle is approved and locked');
     db.tx(() {
       ledger.reverse(inv['journal_id'] as String, date: ctx.today(), reason: reason, createdBy: actor.userId);
+      // A bill from before "profit from" had its profit set to 0 already.
+      if (ledger.beforeProfitStart(inv['date'] as String, inv['created_at'] as String?)) {
+        ledger.keepOldProfit(inv['journal_id'] as String, createdBy: actor.userId);
+      }
       for (final r in db.query("SELECT * FROM receipts WHERE invoice_id = ? AND kind = 'sale_payment' AND status = 'posted'", [invoiceId])) {
         ledger.reverse(r['journal_id'] as String, date: ctx.today(), reason: reason, createdBy: actor.userId);
         db.exec("UPDATE receipts SET status = 'reversed' WHERE id = ?", [r['id']]);

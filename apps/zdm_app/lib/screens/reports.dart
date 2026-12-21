@@ -35,6 +35,7 @@ const _reports = [
   _Report('closings', 'Daily closings', Perm.reportsView),
   _Report('expenses', 'Expenses', Perm.reportsView),
   _Report('pl', 'Profit and loss', Perm.reportsFinancial),
+  _Report('profit_check', 'Profit check: cost used vs purchase rate, by product', Perm.reportsFinancial),
   _Report('profit_month', 'Profit month by month (pick the year)', Perm.reportsFinancial),
   _Report('salesman_perf', 'Salesman performance and targets', Perm.reportsView),
   _Report('below_cost', 'Sold below cost (loss alert)', Perm.pricesView),
@@ -81,7 +82,7 @@ const _groups = <(String, IconData, List<String>)>[
       ['top_customers', 'route_visits', 'dormant_15', 'dormant_30', 'far_from_shop', 'outstanding_route']),
   ('Salesman and vehicles', Icons.emoji_events_rounded, ['salesman_perf', 'commission', 'closings', 'vehicle_profit']),
   ('Profit and accounts', Icons.query_stats_rounded,
-      ['pl', 'profit_month', 'below_cost', 'rate_changes', 'expenses', 'tb', 'bs', 'cf']),
+      ['pl', 'profit_check', 'profit_month', 'below_cost', 'rate_changes', 'expenses', 'tb', 'bs', 'cf']),
   ('Other', Icons.more_horiz_rounded, ['audit']),
 ];
 
@@ -179,6 +180,8 @@ class _ReportsScreenState extends State<ReportsScreen> {
         return app.core.expenses.list(from: from, to: to);
       case 'pl':
         return [for (final e in r.profitLoss(a, from: from, to: to).entries) {'line': e.key, 'amount': e.value}];
+      case 'profit_check':
+        return r.profitCheck(a, from: from, to: to);
       case 'tb':
         return r.trialBalance(a);
       case 'audit':
@@ -257,7 +260,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
   static bool _isMoney(String col) => const [
         'total', 'amount', 'outstanding', 'cost_value', 'sale_value', 'cash', 'other', 'balance', 'debit', 'credit', 'sales', 'paid', 'value', 'cost', 'profit', 'expected_cash', 'handed_cash',
         'difference', 'recovery', 'commission', 'expense', 'bal', 'deposit', 'net', 'discount', 'tax', 'current', 'd30', 'd60', 'd90', 'over90', 'held', 'gross',
-        'margin', 'loss', 'sold', 'rate', 'target', 'expenses', 'extra', 'd0', 'd31', 'd61', 'd90p',
+        'margin', 'loss', 'sold', 'rate', 'used', 'each', 'sale', 'target', 'expenses', 'extra', 'd0', 'd31', 'd61', 'd90p',
       ].any((m) => col == m || col.endsWith('_$m') || col.startsWith('${m}_'));
 
   static String _head(String c) {
@@ -459,6 +462,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
               headers: {for (final c in cols) c: _head(c)},
               // Balance sheet and trial balance already end with their own totals; balances by date don't add up.
               total: !const {'tb', 'bs', 'pl', 'cf', 'profit_month', 'rate_changes'}.contains(rep.key) && !cols.contains('balance') || rep.key == 'receivables',
+              noSum: const {'sale_rate', 'cost_used', 'purchase_rate', 'profit_each'},
             ),
         ]),
       );

@@ -568,6 +568,9 @@ class ExpenseService {
     ctx.ensureVehicleDayOpen(e['vehicle_id'] as String?, e['date'] as String);
     db.tx(() {
       ledger.reverse(e['journal_id'] as String, date: ctx.today(), reason: reason, createdBy: actor.userId);
+      if (ledger.beforeProfitStart(e['date'] as String, e['created_at'] as String?)) {
+        ledger.keepOldProfit(e['journal_id'] as String, createdBy: actor.userId);
+      }
       db.exec("UPDATE expenses SET status = 'cancelled' WHERE id = ?", [expenseId]);
       ctx.audit(actor, 'expense.cancel', entity: 'expense', entityId: expenseId, details: {'reason': reason, 'amount': e['amount']});
     });

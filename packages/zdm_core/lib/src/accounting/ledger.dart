@@ -347,6 +347,58 @@ class Ledger {
           '${subtype == null ? '' : not ? 'AND COALESCE(a.subtype,\'\') <> ?' : 'AND a.subtype = ?'}',
           [type, from, to, ?subtype]);
 
+  /// Closes every income and expense account up to [upTo] into opening
+  /// equity, one entry per day, so profit and expenses of those days read 0
+  /// (1.4.13 reset). Balances of customers, suppliers, cash and bank stay.
+  int closeProfitUpTo(String upTo, {String? createdBy, required String key}) {
+    final rows = db.query(
+        'SELECT e.date d, l.account_id acc, SUM(l.debit - l.credit) n FROM journal_lines l '
+        'JOIN journal_entries e ON e.id = l.entry_id JOIN accounts a ON a.id = l.account_id '
+        "WHERE a.type IN ('income','expense') AND e.date <= ? GROUP BY e.date, l.account_id HAVING n <> 0 ORDER BY e.date",
+        [upTo]);
+    final byDate = <String, List<JLine>>{};
+    for (final r in rows) {
+      final n = r['n'] as int;
+      byDate.putIfAbsent(r['d'] as String, () => []).add(n > 0 ? JLine.cr(r['acc'] as String, n) : JLine.dr(r['acc'] as String, -n));
+    }
+    for (final e in byDate.entries) {
+      final net = e.value.fold<int>(0, (a, l) => a + l.debit - l.credit);
+      final lines = [...e.value, if (net > 0) JLine.cr(Acc.openingEquity, net) else if (net < 0) JLine.dr(Acc.openingEquity, -net)];
+      post(date: e.key, sourceType: 'profit_reset', sourceKey: 'profit_reset:${e.key}:$key',
+          memo: 'Profit and expenses set to 0 (fresh start of profit)', createdBy: createdBy, lines: lines);
+    }
+    return byDate.length;
+  }
+
+  /// True for an entry made before profit was set to 0 ("profit from").
+  bool beforeProfitStart(String date, String? createdAt) {
+    final at = db.setting('profit_from_at');
+    if (at != null && createdAt != null) return createdAt.compareTo(at) < 0;
+    final pf = db.setting('profit_from');
+    return pf != null && date.compareTo(pf) < 0;
+  }
+
+  /// After a bill or expense from before the profit start date is cancelled
+  /// today, its reversal would change today's profit. This books the old
+  /// income/expense lines again against opening equity so today's profit
+  /// stays as it was (1.4.13).
+  void keepOldProfit(String journalId, {String? createdBy}) {
+    final lines = db.query(
+        'SELECT l.* FROM journal_lines l JOIN accounts a ON a.id = l.account_id '
+        "WHERE l.entry_id = ? AND a.type IN ('income','expense')", [journalId]);
+    if (lines.isEmpty) return;
+    final jl = [
+      for (final l in lines)
+        JLine(l['account_id'] as String, debit: l['debit'] as int, credit: l['credit'] as int,
+            vehicleId: l['vehicle_id'] as String?, routeId: l['route_id'] as String?, staffId: l['staff_id'] as String?),
+    ];
+    final net = jl.fold<int>(0, (a, l) => a + l.debit - l.credit);
+    if (net > 0) jl.add(JLine.cr(Acc.openingEquity, net));
+    if (net < 0) jl.add(JLine.dr(Acc.openingEquity, -net));
+    post(date: ctx.today(), sourceType: 'old_profit_kept', sourceId: journalId, sourceKey: 'old_profit_kept:$journalId',
+        memo: 'Cancelled entry from before profit start: today\'s profit unchanged', createdBy: createdBy, lines: jl);
+  }
+
   /// Profit & loss for a period. All figures in paisa.
   ProfitLoss profitLoss({required String from, required String to}) {
     int acct(String code) => -db.intOf(

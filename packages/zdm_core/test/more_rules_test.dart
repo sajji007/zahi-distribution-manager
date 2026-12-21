@@ -329,4 +329,54 @@ void main() {
     c.ledger.reverseManual(w.owner, jid, 'wrong');
     expect(c.ledger.balance(Acc.bank), 0);
   });
+
+  test('1.4.13: stock, profit and expenses to zero keeps udhaar; new stock gives real profit; old bill cancel keeps today', () {
+    final p = w.product('Feed bag', costRs: 0, priceRs: 3400);
+    w.opening(p, 50, costRs: 0); // stock came in with no purchase rate
+    final cust = w.customer('Mahar Bashir');
+    String sell(int qty) => c.sales.createInvoice(w.owner, customerId: cust, kind: 'counter', locationId: w.warehouse,
+        lines: [SaleLineInput(productId: p, unitId: w.baseUnit(p), qty: qty)]);
+    final old = sell(10); // profit 34,000 because cost was 0
+    c.expenses.create(w.owner, categoryId: c.expenses.categories().first['id'] as String, amount: w.rs(1000));
+    w.clock.advance(const Duration(minutes: 5));
+    final udhaar = c.ledger.customerBalance(cust);
+    final d = c.ctx.today();
+    expect(c.ledger.profitLoss(from: d, to: d).netProfit, w.rs(34000 - 1000));
+    c.db.exec('UPDATE products SET purchase_price = ? WHERE id = ?', [w.rs(3200), p]);
+
+    final r = c.stock.resetStockAndProfit(w.owner);
+    w.clock.advance(const Duration(minutes: 5));
+    expect(r['days'], 1);
+    expect(c.ledger.profitLoss(from: d, to: d).netProfit, 0);
+    expect(c.ledger.customerBalance(cust), udhaar);
+    expect(c.stock.available(p, w.warehouse), 0);
+    expect(c.ledger.balance(Acc.inventory), 0);
+
+    // New stock at the real rate, then a sale: profit 200 a bag.
+    final sup = c.suppliers.create(w.owner, name: 'Mill');
+    c.purchases.post(w.owner, supplierId: sup, supplierInvoiceNo: 'M-1', warehouseId: w.warehouse,
+        lines: [PurchaseLineInput(productId: p, unitId: w.baseUnit(p), qty: 100, price: w.rs(3200))]);
+    sell(5);
+    expect(c.ledger.profitLoss(from: d, to: d).netProfit, w.rs(1000));
+    final check = c.reports.profitCheck(w.owner, from: d, to: d).single;
+    expect(check['cost_used'], w.rs(3200));
+    expect(check['check'], 'OK');
+    expect(check['purchase_rate'], w.rs(3200));
+
+    // Cancelling the old bill (before the reset) does not change today's profit.
+    c.sales.cancelInvoice(w.owner, old, 'typed wrong');
+    expect(c.ledger.profitLoss(from: d, to: d).netProfit, w.rs(1000));
+    expect(c.ledger.customerBalance(cust), udhaar + w.rs(5 * 3400) - w.rs(10 * 3400));
+  });
+
+  test('1.4.13: route list in slips of 10 with a range', () {
+    final rows = [for (var i = 0; i < 45; i++) {'name': 'Shop $i', 'balance': w.rs(100)}];
+    final all = c.printing.routeCustomerSlips(w.owner, 'R1', rows);
+    expect(all.length, 1);
+    expect(all.single.lines.length, 45);
+    final slips = c.printing.routeCustomerSlips(w.owner, 'R1', rows, perSlip: 10, from: 5, to: 32);
+    expect(slips.map((d) => d.lines.length).toList(), [10, 10, 8]);
+    expect(slips.first.lines.first.name, startsWith('5. '));
+    expect(slips.first.title, contains('(5-14)'));
+  });
 }

@@ -318,28 +318,42 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
         ],
-        // 1.4.12 (his ask): moved here from Reports so it is not pressed by mistake.
-        if (app.can(Perm.setup) && !app.isFieldDevice) ...[
+        // 1.4.13 (his ask): stock, profit and expenses to 0; customers and udhaar stay.
+        // Owner only, on the PC only, with the owner's password, a typed word and a backup first.
+        if (app.can(Perm.licenseManage) && !app.isFieldDevice) ...[
           const SizedBox(height: 18),
-          Text(app.db.setting('profit_from') == null
-              ? 'Start profit from today: every sale so far shows profit 0, and profit counts only from new sales. A backup is saved first.'
-              : 'Profit is counted from ${app.db.setting('profit_from')}. Use this again only if purchase rates were wrong.'),
+          const Text('Stock, profit and expenses to zero', style: TextStyle(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 4),
+          const Text('Stays as it is: customers and their udhaar, suppliers, cash and bank, bills, products and their rates.\n'
+              'Goes to zero: stock, profit and expenses up to today.\n'
+              'Then add your stock again with Add purchase at the right purchase rate; profit counts from then. A backup is saved first.'),
+          if (app.db.setting('profit_from') != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text('Profit is counted from ${app.db.setting('profit_from')}.', style: TextStyle(color: Z.sub(context), fontSize: 12.5)),
+            ),
           const SizedBox(height: 8),
           Align(
             alignment: AlignmentDirectional.centerStart,
             child: OutlinedButton.icon(
-              key: const Key('profit_from_today'),
+              key: const Key('reset_stock_profit'),
+              style: OutlinedButton.styleFrom(foregroundColor: Colors.red),
               icon: const Icon(Icons.restart_alt_rounded),
-              label: const Text('Start profit from today'),
+              label: const Text('Set stock, profit and expenses to zero'),
               onPressed: () async {
-                final typed = await _ask(context, 'Type PROFIT to set old profit to 0 and count profit from new sales only', '');
-                if (typed?.trim().toUpperCase() != 'PROFIT' || !context.mounted) return;
+                final owner = await askApproval(context, perm: Perm.licenseManage,
+                    what: 'Owner only. Stock, profit and expenses go to zero. Customers, udhaar, bills and products stay.');
+                if (owner == null || !context.mounted) return;
+                final typed = await _ask(context, 'Type ZERO to set stock, profit and expenses to zero', '');
+                if (typed?.trim().toUpperCase() != 'ZERO' || !context.mounted) return;
+                String? saved;
                 final r = await guardedAsync(context, () async {
-                  await core.backups.create(Actor.system(), await app.backupDir(), kind: 'auto');
-                  return core.stock.startProfitFromNow(app.actor!);
+                  saved = (await core.backups.create(Actor.system(), await app.backupDir(), kind: 'auto')).path;
+                  return core.stock.resetStockAndProfit(owner);
                 });
                 if (r != null && context.mounted) {
-                  toast(context, 'Done: ${r['lines']} old sale line(s) set to no profit. Profit now counts from new sales.');
+                  toast(context, 'Done. Now add your stock with Add purchase. Backup from just before: '
+                      '${(saved ?? '').split(Platform.pathSeparator).last} (Backup > Restore brings it back).');
                   setState(() {});
                 }
               },

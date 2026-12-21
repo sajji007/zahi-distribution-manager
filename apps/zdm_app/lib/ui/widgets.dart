@@ -210,14 +210,17 @@ class RowsTable extends StatelessWidget {
   final void Function(DbRow)? onTap;
   /// Adds a Total line that adds up the money columns.
   final bool total;
-  const RowsTable({super.key, required this.rows, required this.columns, this.money = const {}, this.headers = const {}, this.onTap, this.total = false});
+  /// Money columns left out of the total row (rates per unit).
+  final Set<String> noSum;
+  const RowsTable({super.key, required this.rows, required this.columns, this.money = const {}, this.headers = const {}, this.onTap, this.total = false,
+      this.noSum = const {}});
 
   @override
   Widget build(BuildContext context) {
     if (rows.isEmpty) return Padding(padding: const EdgeInsets.all(12), child: EmptyState(context.tr('no_data'), icon: Icons.inbox_outlined));
     String cell(DbRow r, String c) => money.contains(c) ? rs(r[c]) : '${r[c] ?? ''}';
     String head(String c) => headers[c] ?? context.tr(c);
-    final sums = {for (final c in columns) if (total && money.contains(c)) c: rows.fold<int>(0, (a, r) => a + ((r[c] as num?)?.toInt() ?? 0))};
+    final sums = {for (final c in columns) if (total && money.contains(c) && !noSum.contains(c)) c: rows.fold<int>(0, (a, r) => a + ((r[c] as num?)?.toInt() ?? 0))};
     // Phones get one card per row, which is easier to read than a wide table.
     if (MediaQuery.sizeOf(context).width < 600 && columns.length > 1) {
       return Column(children: [

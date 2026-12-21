@@ -103,6 +103,36 @@ class ReportService {
         [from, to]);
   }
 
+  /// Profit check (1.4.13): per product, units sold and free, sale, the cost
+  /// the app used per unit, the product's purchase rate now and profit.
+  /// [check] is "Cost differs" when the cost used is more than 2% away from
+  /// the purchase rate. Bills from before profit was set to 0 are left out.
+  List<Row> profitCheck(Actor actor, {required String from, required String to}) {
+    actor.require(Perm.reportsFinancial);
+    final rows = db.query(
+        "SELECT p.name product, SUM(l.base_qty) sold, SUM(l.free_base_qty) free, SUM(l.line_total) sale, "
+        "SUM(l.cogs) cost, SUM(l.free_cost) free_cost, p.purchase_price, p.id pid "
+        "FROM invoice_lines l JOIN invoices i ON i.id = l.invoice_id JOIN products p ON p.id = l.product_id "
+        "WHERE i.status = 'posted' AND i.date BETWEEN ? AND ? AND i.created_at >= ? GROUP BY p.id ORDER BY sale DESC",
+        [from, to, db.setting('profit_from_at') ?? '']);
+    return [
+      for (final r in rows)
+        () {
+          final sold = r['sold'] as int, cost = r['cost'] as int, rate = r['purchase_price'] as int;
+          final unitCost = sold == 0 ? 0 : (cost / sold).round();
+          final profit = (r['sale'] as int) - cost - (r['free_cost'] as int);
+          final off = rate > 0 && (unitCost - rate).abs() * 50 > rate;
+          return <String, Object?>{
+            'product': r['product'], 'qty': sold, 'free_qty': r['free'], 'sale': r['sale'],
+            'sale_rate': sold == 0 ? 0 : ((r['sale'] as int) / sold).round(),
+            'cost_used': unitCost, 'purchase_rate': rate, 'cost': cost + (r['free_cost'] as int), 'profit': profit,
+            'profit_each': sold == 0 ? 0 : (profit / sold).round(),
+            'check': rate == 0 ? 'No purchase rate' : off ? 'Cost differs' : 'OK',
+          };
+        }(),
+    ];
+  }
+
   /// Products ranked by sale in the period: [slow] puts the least sold
   /// first, including products that did not sell at all.
   List<Row> itemRanking(Actor actor, {required String from, required String to, bool slow = false, int limit = 20}) {

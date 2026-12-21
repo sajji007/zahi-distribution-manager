@@ -133,7 +133,54 @@ class StockService {
       }
       out['stock_value'] = stockTotal;
       db.setSetting('profit_from', ctx.today());
+      db.setSetting('profit_from_at', now);
       ctx.audit(actor, 'profit.start', details: out);
+    });
+    return out;
+  }
+
+  /// 1.4.13 (his ask): stock to zero, profit and expenses to zero; customers,
+  /// their udhaar, suppliers, cash, bank, bills and products stay. The stock
+  /// value goes to opening equity. Then new purchases bring stock back at
+  /// their real rates, and profit counts from today. Back up first.
+  Map<String, int> resetStockAndProfit(Actor actor) {
+    actor.require(Perm.licenseManage); // owner only
+    ctx.guardWrite();
+    final out = <String, int>{'products': 0, 'stock_value': 0, 'days': 0};
+    db.tx(() {
+      final now = ctx.now(), today = ctx.today();
+      // Old sale lines show no profit in reports (sale = cost).
+      db.exec("UPDATE invoice_lines SET cogs = MAX(line_total - free_cost, 0) "
+          "WHERE invoice_id IN (SELECT id FROM invoices WHERE status = 'posted')");
+      // Every stock place to 0, with a movement for the history.
+      for (final b in db.query('SELECT * FROM stock_balances WHERE qty <> 0')) {
+        final q = b['qty'] as int;
+        db.insert('stock_movements', {
+          'id': Ids.newId(), 'txn_id': 'stock_reset:$now', 'txn_type': 'stock_reset', 'date': today,
+          'product_id': b['product_id'], 'batch_id': b['batch_id'],
+          'from_location_id': q > 0 ? b['location_id'] : null, 'to_location_id': q > 0 ? null : b['location_id'],
+          'qty': q.abs(), 'value': 0, 'reason': 'Stock set to 0 (fresh start of stock and profit)',
+          'created_by': actor.userId, 'created_at': now,
+        });
+      }
+      db.exec('UPDATE stock_balances SET qty = 0');
+      out['products'] = db.intOf('SELECT COUNT(*) FROM product_costs WHERE qty <> 0 OR value <> 0');
+      // Cost pools empty; a sale before the next purchase uses the purchase rate.
+      db.exec('UPDATE product_costs SET qty = 0, value = 0, '
+          'last_unit_cost_milli = COALESCE((SELECT purchase_price * 1000 FROM products p WHERE p.id = product_costs.product_id), 0)');
+      final inv = ledger.balance(Acc.inventory);
+      if (inv != 0) {
+        ledger.post(date: today, sourceType: 'stock_reset', sourceKey: 'stock_reset:$now', memo: 'Stock set to 0 (fresh start)',
+            createdBy: actor.userId,
+            lines: inv > 0
+                ? [JLine.dr(Acc.openingEquity, inv), JLine.cr(Acc.inventory, inv)]
+                : [JLine.dr(Acc.inventory, -inv), JLine.cr(Acc.openingEquity, -inv)]);
+      }
+      out['stock_value'] = inv;
+      out['days'] = ledger.closeProfitUpTo(today, createdBy: actor.userId, key: now);
+      db.setSetting('profit_from', today);
+      db.setSetting('profit_from_at', now);
+      ctx.audit(actor, 'stock_profit.reset', details: out);
     });
     return out;
   }
