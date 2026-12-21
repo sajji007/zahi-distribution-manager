@@ -102,6 +102,19 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  /// 1.4.11: bills, customers and purchases from 001 (INV-001, CUS-001,
+  /// P-001). Once per business file on the office PC, after a backup.
+  Future<void> renumberOnce() async {
+    if (isFieldDevice || dbPath == ':memory:' || db.setting('numbering_1411') != null) return;
+    final any = db.intOf("SELECT (SELECT COUNT(*) FROM invoices) + (SELECT COUNT(*) FROM customers) + (SELECT COUNT(*) FROM purchases)") > 0;
+    try {
+      if (any) await core.backups.create(Actor.system(), await backupDir(), kind: 'auto');
+      core.setup.renumberDocsOnce();
+    } catch (_) {
+      // No backup, no renumbering: it is tried again at the next start.
+    }
+  }
+
   /// The office PC turns Wi-Fi sync back on by itself if it was on before.
   Future<void> resumeOfficeServer() async {
     if (isFieldDevice || dbPath == ':memory:' || db.setting('office_sync_on') != '1' || server != null) return;
@@ -118,6 +131,7 @@ class AppState extends ChangeNotifier {
     final core = ZdmCore.open(ZdmDatabase.open(path), clock: clock, licensePublicKey: licensePublicKey);
     final s = AppState(core, dataDir: dataDir, dbPath: path);
     Z.apply(core.db.setting('ui_palette'));
+    await s.renumberOnce();
     await s.refreshLicense();
     unawaited(s.resumeOfficeServer());
     return s;
@@ -569,6 +583,7 @@ class AppState extends ChangeNotifier {
     core = ZdmCore.open(ZdmDatabase.open(dbPath), licensePublicKey: licensePublicKey);
     actor = null;
     Z.apply(core.db.setting('ui_palette'));
+    await renumberOnce();
     await refreshLicense();
   }
 

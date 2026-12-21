@@ -31,6 +31,32 @@ class _ProductsScreenState extends State<ProductsScreen> {
     }
   }
 
+  /// Stock and old sales that had no purchase rate get today's purchase
+  /// rate as their cost, after the owner sees what changes. Backup first.
+  Future<void> _fixCost(BuildContext context) async {
+    final app = AppScope.read(context);
+    final chk = app.core.stock.zeroCostCheck();
+    if (chk['products'] == 0) {
+      toast(context, 'Nothing to fix: no stock or sale is missing its cost (or no purchase rates entered yet).');
+      return;
+    }
+    final ok = await confirm(
+        context,
+        'Purchase rates now on file will be used for:\n'
+        '- ${chk['lines']} old sale line(s): cost ${rs(chk['sales_cost'])} added, so old profit becomes correct\n'
+        '- stock with no cost: value ${rs(chk['stock_value'])} added\n'
+        'Products: ${chk['products']}. A backup is saved first. Go ahead?');
+    if (!ok || !context.mounted) return;
+    final done = await guardedAsync(context, () async {
+      await app.core.backups.create(Actor.system(), await app.backupDir(), kind: 'auto');
+      return app.core.stock.fixZeroCost(app.actor!);
+    });
+    if (done != null && context.mounted) {
+      toast(context, 'Done. Old profit and stock value now use the purchase rates.');
+      setState(() {});
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
@@ -59,6 +85,14 @@ class _ProductsScreenState extends State<ProductsScreen> {
           icon: const Icon(Icons.campaign_rounded),
           onPressed: () => sendToShops(context, title: 'Rate list on WhatsApp', text: (_) => rateListText(app)),
         ),
+        // 1.4.11: purchase rates entered later -> fix old stock value and old profit.
+        if (app.can(Perm.setup) && !app.isFieldDevice)
+          IconButton(
+            key: const Key('fix_zero_cost'),
+            tooltip: 'Fix cost of old stock and sales',
+            icon: const Icon(Icons.price_check_rounded),
+            onPressed: () => _fixCost(context),
+          ),
         if (canEdit && wide)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 10),

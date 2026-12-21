@@ -31,6 +31,6 @@ void main() {
     w.opening(p2, 10);
     final inv = c.sales.createInvoice(w.owner, customerId: shop, kind: 'counter', locationId: w.warehouse,
         lines: [SaleLineInput(productId: p2, unitId: w.baseUnit(p2), qty: 1)], payments: []);
-    expect(c.db.one('SELECT invoice_no FROM invoices WHERE id = ?', [inv])!['invoice_no'], endsWith('000001'));
+    expect(c.db.one('SELECT invoice_no FROM invoices WHERE id = ?', [inv])!['invoice_no'], endsWith('-001'));
   });
 }

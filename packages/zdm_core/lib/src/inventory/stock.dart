@@ -26,6 +26,67 @@ class StockService {
   StockService(this.ctx, this.ledger);
   ZdmDatabase get db => ctx.db;
 
+  /// 1.4.11: stock and sales that went in with no purchase rate (cost 0)
+  /// get the product's purchase rate now on file. What it would change:
+  /// products, stock value added, sold lines and cost added to old sales.
+  Map<String, int> zeroCostCheck() {
+    var products = 0, stockValue = 0, lines = 0, salesCost = 0;
+    for (final p in db.query('SELECT id, purchase_price FROM products WHERE purchase_price > 0')) {
+      final rate = p['purchase_price'] as int;
+      final pool = db.one('SELECT qty, value FROM product_costs WHERE product_id = ?', [p['id']]);
+      final sv = pool != null && (pool['qty'] as int) > 0 && (pool['value'] as int) == 0 ? (pool['qty'] as int) * rate : 0;
+      final sold = db.one("SELECT COUNT(*) n, COALESCE(SUM(l.base_qty),0) q FROM invoice_lines l JOIN invoices i ON i.id = l.invoice_id "
+          "WHERE l.product_id = ? AND l.cogs = 0 AND l.base_qty > 0 AND i.status = 'posted'", [p['id']])!;
+      if (sv > 0 || (sold['n'] as int) > 0) products++;
+      stockValue += sv;
+      lines += sold['n'] as int;
+      salesCost += (sold['q'] as int) * rate;
+    }
+    return {'products': products, 'stock_value': stockValue, 'lines': lines, 'sales_cost': salesCost};
+  }
+
+  /// Applies [zeroCostCheck]: remaining stock with no cost gets the purchase
+  /// rate (stock value goes up), and old sold lines with no cost get it as
+  /// their cost (their profit goes down to the true figure, in the month of
+  /// the sale). The other side is "opening balance", as that stock came in
+  /// without a cost. Owner/Admin only; take a backup first. Safe to run again:
+  /// only lines and stock still at cost 0 are touched.
+  Map<String, int> fixZeroCost(Actor actor) {
+    actor.require(Perm.setup);
+    ctx.guardWrite();
+    final r = zeroCostCheck();
+    db.tx(() {
+      final now = ctx.now();
+      var stockTotal = 0;
+      final byDate = <String, int>{};
+      for (final p in db.query('SELECT id, purchase_price FROM products WHERE purchase_price > 0')) {
+        final rate = p['purchase_price'] as int;
+        final pool = db.one('SELECT qty, value FROM product_costs WHERE product_id = ?', [p['id']]);
+        if (pool != null && (pool['qty'] as int) > 0 && (pool['value'] as int) == 0) {
+          final v = (pool['qty'] as int) * rate;
+          db.exec('UPDATE product_costs SET value = ? WHERE product_id = ?', [v, p['id']]);
+          stockTotal += v;
+        }
+        for (final l in db.query("SELECT l.id, l.base_qty, i.date FROM invoice_lines l JOIN invoices i ON i.id = l.invoice_id "
+            "WHERE l.product_id = ? AND l.cogs = 0 AND l.base_qty > 0 AND i.status = 'posted'", [p['id']])) {
+          final c = (l['base_qty'] as int) * rate;
+          db.exec('UPDATE invoice_lines SET cogs = ? WHERE id = ?', [c, l['id']]);
+          byDate[l['date'] as String] = (byDate[l['date']] ?? 0) + c;
+        }
+      }
+      if (stockTotal > 0) {
+        ledger.post(date: ctx.today(), sourceType: 'cost_fix', sourceKey: 'cost_fix_stock:$now', memo: 'Stock cost from purchase rates',
+            createdBy: actor.userId, lines: [JLine.dr(Acc.inventory, stockTotal), JLine.cr(Acc.openingEquity, stockTotal)]);
+      }
+      for (final e in byDate.entries) {
+        ledger.post(date: e.key, sourceType: 'cost_fix', sourceKey: 'cost_fix_sales:${e.key}:$now', memo: 'Cost of old sales from purchase rates',
+            createdBy: actor.userId, lines: [JLine.dr(Acc.cogs, e.value), JLine.cr(Acc.openingEquity, e.value)]);
+      }
+      ctx.audit(actor, 'cost.fix', details: r);
+    });
+    return r;
+  }
+
   /// Set by the core: mirrors stock movements of container-linked products
   /// (e.g. filled 19L bottles) into the container ledger as `full`
   /// containers. Arguments: txnId, txnType, containerTypeId, fromLocation,

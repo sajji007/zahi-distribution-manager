@@ -1,5 +1,14 @@
 # Release notes
 
+## 1.4.11 (21 December 2026, numbers from 001, new look for Products and Stock, unverified on devices)
+- Numbers from 001: bills INV-001, customers CUS-001, purchases P-001. On first start the office PC saves a backup, then numbers its own old bills, customers and purchases again from 001 in date order (links and balances stay; ledger notes get the new bill number). Phone-made numbers keep the phone's start (e.g. D1-INV-...).
+- Products: small tiles, about 6 a row, with stock on each tile and Low stock / Out of stock filters. Stock summary in the same look with small boxes on top.
+- Printer settings in tabs (Design, What prints, Payment QR, Printer, Texts) with a bill preview beside them and "Print a test bill". Default printer per computer (prints at once) or ask every time.
+- Products: owner button "Fix cost of old stock and sales": stock and old sales that had no purchase rate get today's purchase rate as cost (backup first; shows what changes before it runs).
+- Dashboard (Owner/Admin, PC and owner phone Office): alerts for low stock and shops above credit limit; salesman monthly targets with progress.
+- Two businesses: Owner/Admin same username and password in both (login still asked on switch). Users: owner tick "Also works in" lets one salesman login work in the other business (off by default).
+- Suppliers: edit and delete (one with purchases or payments is hidden, its record stays); "New supplier" button when choosing a supplier in Add purchase.
+
 ## 1.4.10 (21 December 2026, fixes, unverified on devices)
 - Owner phone Office screens no longer show "Free trial: 14 days left"; they show the phone's real license (the office PC's license).
 - Phone sync (PC): delete a paired phone from the list (for a phone added twice or no longer used). It cannot sync again; what it already sent stays.

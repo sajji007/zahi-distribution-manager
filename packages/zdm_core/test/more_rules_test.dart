@@ -246,4 +246,50 @@ void main() {
     expect(c.suppliers.all().map((s) => s['id']), isNot(contains(b)));
     expect(c.suppliers.balance(b), isNot(0));
   });
+
+  test('numbers from 001: old office bills, customers and purchases renumbered once, links kept', () {
+    final w = World();
+    final c = w.core;
+    final p = w.product('Pepsi');
+    w.opening(p, 50);
+    final a = w.customer('Ali');
+    final b = w.customer('Babar');
+    // Old style numbers, as before 1.4.11.
+    c.db.exec("UPDATE customers SET code = 'C-0000' || substr(code, -2)");
+    final i1 = c.sales.createInvoice(w.owner, customerId: a, kind: 'counter', locationId: w.warehouse,
+        lines: [SaleLineInput(productId: p, unitId: w.baseUnit(p), qty: 2)], payments: []);
+    final i2 = c.sales.createInvoice(w.owner, customerId: b, kind: 'counter', locationId: w.warehouse,
+        lines: [SaleLineInput(productId: p, unitId: w.baseUnit(p), qty: 1)], payments: []);
+    c.db.exec("UPDATE invoices SET invoice_no = 'INV-00000' || substr(invoice_no, -1)");
+    final bal = c.customers.balance(a);
+    expect(c.setup.renumberDocsOnce(), isTrue);
+    expect(c.db.one('SELECT invoice_no FROM invoices WHERE id = ?', [i1])!['invoice_no'], 'INV-001');
+    expect(c.db.one('SELECT invoice_no FROM invoices WHERE id = ?', [i2])!['invoice_no'], 'INV-002');
+    expect(c.db.one('SELECT code FROM customers WHERE id = ?', [a])!['code'], 'CUS-001');
+    expect(c.customers.balance(a), bal);
+    expect(c.setup.renumberDocsOnce(), isFalse);
+    final i3 = c.sales.createInvoice(w.owner, customerId: a, kind: 'counter', locationId: w.warehouse,
+        lines: [SaleLineInput(productId: p, unitId: w.baseUnit(p), qty: 1)], payments: []);
+    expect(c.db.one('SELECT invoice_no FROM invoices WHERE id = ?', [i3])!['invoice_no'], 'INV-003');
+    expect(c.db.one('SELECT code FROM customers WHERE id = ?', [w.customer('Chand')])!['code'], 'CUS-003');
+  });
+
+  test('purchase rate entered later: fix cost of old stock and old sales', () {
+    final w = World();
+    final c = w.core;
+    final p = w.product('Pepsi', costRs: 0, priceRs: 150);
+    w.opening(p, 10, costRs: 0);
+    final a = w.customer('Ali');
+    c.sales.createInvoice(w.owner, customerId: a, kind: 'counter', locationId: w.warehouse,
+        lines: [SaleLineInput(productId: p, unitId: w.baseUnit(p), qty: 4)], payments: []);
+    c.db.exec('UPDATE products SET purchase_price = ? WHERE id = ?', [w.rs(100), p]);
+    final chk = c.stock.zeroCostCheck();
+    expect(chk['lines'], 1);
+    expect(chk['sales_cost'], w.rs(400));
+    expect(chk['stock_value'], w.rs(600));
+    c.stock.fixZeroCost(w.owner);
+    expect(c.db.intOf('SELECT SUM(cogs) FROM invoice_lines'), w.rs(400));
+    expect(c.db.intOf('SELECT value FROM product_costs WHERE product_id = ?', [p]), w.rs(600));
+    expect(c.stock.zeroCostCheck()['lines'], 0);
+  });
 }

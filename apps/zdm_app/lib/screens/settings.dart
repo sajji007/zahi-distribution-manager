@@ -6,7 +6,7 @@ import '../i18n.dart';
 import '../state.dart';
 import 'cloud.dart';
 import '../ui/zui.dart';
-import '../ui/documents.dart' show pickFile, pickDefaultPrinter;
+import '../ui/documents.dart' show pickFile, pickDefaultPrinter, showDocument, BillPreview;
 import '../ui/widgets.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -258,137 +258,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               },
             ),
           _section(context, 'Printer'),
-          ListTile(
-            key: const Key('default_printer'),
-            leading: const Icon(Icons.print_rounded),
-            title: const Text('Default printer'),
-            subtitle: Text((core.db.setting('local_printer_name') ?? '').isEmpty
-                ? 'Ask every time (print window opens)'
-                : '${core.db.setting('local_printer_name')}: bills print at once'),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () async {
-              await pickDefaultPrinter(context);
-              setState(() {});
-            },
-          ),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            child: Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-              const Text('Bill text size'),
-              for (final f in const [('Small', '0.9'), ('Normal', '1.0'), ('Large', '1.15'), ('Extra large', '1.3')])
-                ChoiceChip(
-                  key: Key('print_font_${f.$2}'),
-                  label: Text(f.$1),
-                  selected: (core.db.setting('print_font_scale') ?? '1.0') == f.$2,
-                  onSelected: (_) {
-                    guarded(context, () {
-                      core.setup.setSetting(app.actor!, 'print_font_scale', f.$2);
-                      return true;
-                    });
-                    setState(() {});
-                  },
-                ),
-            ]),
-          ),
-          // 1.4.9: bill design, font and what prints.
-          for (final g in const [
-            ('print_style_a4', 'A4 bill design', 'classic', [('Classic', 'classic'), ('Modern', 'modern'), ('Simple', 'simple')]),
-            ('print_style_roll', 'Thermal bill design (80mm, 58mm)', 'modern', [('Classic', 'classic'), ('Bold total', 'modern'), ('Less paper', 'simple')]),
-            ('print_font', 'Bill font', 'poppins', [('Poppins (bold totals)', 'poppins'), ('Noto Sans (thin)', 'noto')]),
-            ('print_copies', 'Bill copies', '1', [('1 copy (shop)', '1'), ('2 copies (shop + office)', '2')]),
-          ])
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-              child: Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-                Text(g.$2),
-                for (final o in g.$4)
-                  ChoiceChip(
-                    key: Key('${g.$1}_${o.$2}'),
-                    label: Text(o.$1),
-                    selected: (core.db.setting(g.$1) ?? g.$3) == o.$2,
-                    onSelected: (_) {
-                      guarded(context, () {
-                        core.setup.setSetting(app.actor!, g.$1, o.$2);
-                        return true;
-                      });
-                      setState(() {});
-                    },
-                  ),
-              ]),
-            ),
-          const Padding(padding: EdgeInsets.fromLTRB(16, 8, 16, 0), child: Text('Print on the bill', style: TextStyle(fontWeight: FontWeight.w700))),
-          for (final o in const [
-            ('logo', 'Company logo', true), ('address', 'Address', true), ('phone', 'Phone number', true),
-            ('customer_code', 'Customer code (C-000001)', true), ('customer_mobile', 'Customer mobile', false),
-            ('salesman', 'Salesman name', true), ('previous', 'Previous balance and total due', true),
-            ('paid', 'Paid and remaining balance', true), ('containers', 'Bottles/crates with the customer', true),
-            ('thanks', 'Thank-you line', true), ('qr', 'Payment QR picture', true),
-            ('deposit_slips', 'Deposit slips: bank deposit, salesman cash, day recovery summary', false),
-          ])
-            CheckboxListTile(
-              key: Key('print_show_${o.$1}'),
-              dense: true,
-              title: Text(o.$2),
-              value: o.$3 ? core.db.setting('print_show_${o.$1}') != '0' : core.db.setting('print_show_${o.$1}') == '1',
-              onChanged: (v) {
-                guarded(context, () {
-                  core.setup.setSetting(app.actor!, 'print_show_${o.$1}', v == true ? '1' : '0');
-                  return true;
-                });
-                setState(() {});
-              },
-            ),
-          // 1.4.9: payment QR picture (JazzCash / Easypaisa / bank) for bills.
-          Builder(builder: (context) {
-            final qr = printQr(core.db);
-            return ListTile(
-              key: const Key('print_qr_tile'),
-              leading: qr == null
-                  ? const Icon(Icons.qr_code_2_rounded)
-                  : Image.memory(qr, width: 44, height: 44, fit: BoxFit.contain),
-              title: const Text('Payment QR on bills'),
-              subtitle: Text(qr == null ? 'Upload your JazzCash, Easypaisa or bank QR picture' : 'Prints near the total when "Payment QR picture" is ticked'),
-              trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                IconButton(
-                  key: const Key('print_qr_upload'),
-                  tooltip: 'Upload QR picture',
-                  icon: const Icon(Icons.upload_rounded),
-                  onPressed: () async {
-                    final f = await pickFile(context, extensions: ['png', 'jpg', 'jpeg']);
-                    if (f == null || !context.mounted) return;
-                    guarded(context, () => core.setup.setPrintQr(app.actor!, f.bytes), success: 'QR saved');
-                    setState(() {});
-                  },
-                ),
-                if (qr != null)
-                  IconButton(
-                    tooltip: 'Remove QR',
-                    icon: const Icon(Icons.delete_outline),
-                    onPressed: () {
-                      guarded(context, () => core.setup.setPrintQr(app.actor!, null));
-                      setState(() {});
-                    },
-                  ),
-              ]),
-            );
-          }),
-          for (final k in const [('print_qr_label', 'Words under the QR (empty = "Scan to pay / For online payment")'), ('print_header', 'Extra line under business name'), ('print_thanks', 'Thank-you line (empty = default)')])
-            ListTile(
-              dense: true,
-              title: Text(k.$2),
-              subtitle: Text(core.db.setting(k.$1) ?? '-'),
-              trailing: const Icon(Icons.edit, size: 18),
-              onTap: () async {
-                final v = await _ask(context, k.$2, core.db.setting(k.$1) ?? '');
-                if (v == null || !context.mounted) return;
-                guarded(context, () {
-                  core.setup.setSetting(app.actor!, k.$1, v);
-                  return true;
-                });
-                setState(() {});
-              },
-            ),
-          const ListTile(dense: true, leading: Icon(Icons.verified_outlined), title: Text('Every bill ends with: Software by Zahi Tech: 03018820444')),
+          _printerPanel(context),
           SwitchListTile(
             key: const Key('sale_tiles_switch'),
             title: const Text('Product pictures in New Sale (small boxes)'),
@@ -494,7 +364,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _section(context, 'About'),
         const ListTile(
           leading: Icon(Icons.info_outline),
-          title: Text('Zahi Distribution Manager 1.4.10'),
+          title: Text('Zahi Distribution Manager 1.4.11'),
           subtitle: Text('Zahi Tech • Stock • Sales • Delivery • Recovery'),
         ),
       ]),
@@ -545,7 +415,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             label: Text(context.tr('settings')),
           ),
         ),
-        Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 760), child: card(open))),
+        Center(child: ConstrainedBox(constraints: BoxConstraints(maxWidth: open.$1 == 'Printer' ? 1240 : 760), child: card(open))),
       ]);
     }
     return LayoutBuilder(builder: (context, c) {
@@ -585,6 +455,202 @@ class _SettingsScreenState extends State<SettingsScreen> {
           OutlinedButton(onPressed: () => Navigator.pop(c), child: Text(context.tr('cancel'))),
           FilledButton(onPressed: () => Navigator.pop(c, t.text.trim()), child: Text(context.tr('save'))),
         ],
+      ),
+    );
+  }
+
+
+  /// 1.4.11 Printer settings (his pick): tabs, with the bill preview beside
+  /// them that changes as settings change.
+  Widget _printerPanel(BuildContext context) {
+    final app = AppScope.of(context);
+    final core = app.core;
+    Widget tab(List<Widget> children) => ListView(padding: const EdgeInsets.only(top: 8, bottom: 8), children: children);
+    final look = core.db.query("SELECT key, value FROM settings WHERE key LIKE 'print%' OR key IN ('default_paper', 'company_logo') ORDER BY key")
+        .map((r) => '${r['key']}=${(r['value'] as String? ?? '').length}${r['value'].hashCode}')
+        .join('|');
+    final tabs = DefaultTabController(
+      length: 5,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const TabBar(
+          isScrollable: true,
+          tabAlignment: TabAlignment.start,
+          tabs: [Tab(text: 'Design'), Tab(text: 'What prints'), Tab(text: 'Payment QR'), Tab(text: 'Printer'), Tab(text: 'Texts')],
+        ),
+        SizedBox(
+          height: 470,
+          child: TabBarView(children: [
+            tab([
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+            child: Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+              const Text('Bill text size'),
+              for (final f in const [('Small', '0.9'), ('Normal', '1.0'), ('Large', '1.15'), ('Extra large', '1.3')])
+                ChoiceChip(
+                  key: Key('print_font_${f.$2}'),
+                  label: Text(f.$1),
+                  selected: (core.db.setting('print_font_scale') ?? '1.0') == f.$2,
+                  onSelected: (_) {
+                    guarded(context, () {
+                      core.setup.setSetting(app.actor!, 'print_font_scale', f.$2);
+                      return true;
+                    });
+                    setState(() {});
+                  },
+                ),
+            ]),
+          ),
+          // 1.4.9: bill design, font and what prints.
+          for (final g in const [
+            ('print_style_a4', 'A4 bill design', 'classic', [('Classic', 'classic'), ('Modern', 'modern'), ('Simple', 'simple')]),
+            ('print_style_roll', 'Thermal bill design (80mm, 58mm)', 'modern', [('Classic', 'classic'), ('Bold total', 'modern'), ('Less paper', 'simple')]),
+            ('print_font', 'Bill font', 'poppins', [('Poppins (bold totals)', 'poppins'), ('Noto Sans (thin)', 'noto')]),
+            ('print_copies', 'Bill copies', '1', [('1 copy (shop)', '1'), ('2 copies (shop + office)', '2')]),
+          ])
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              child: Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                Text(g.$2),
+                for (final o in g.$4)
+                  ChoiceChip(
+                    key: Key('${g.$1}_${o.$2}'),
+                    label: Text(o.$1),
+                    selected: (core.db.setting(g.$1) ?? g.$3) == o.$2,
+                    onSelected: (_) {
+                      guarded(context, () {
+                        core.setup.setSetting(app.actor!, g.$1, o.$2);
+                        return true;
+                      });
+                      setState(() {});
+                    },
+                  ),
+              ]),
+            ),
+            ]),
+            tab([
+          for (final o in const [
+            ('logo', 'Company logo', true), ('address', 'Address', true), ('phone', 'Phone number', true),
+            ('customer_code', 'Customer code (C-000001)', true), ('customer_mobile', 'Customer mobile', false),
+            ('salesman', 'Salesman name', true), ('previous', 'Previous balance and total due', true),
+            ('paid', 'Paid and remaining balance', true), ('containers', 'Bottles/crates with the customer', true),
+            ('thanks', 'Thank-you line', true), ('qr', 'Payment QR picture', true),
+            ('deposit_slips', 'Deposit slips: bank deposit, salesman cash, day recovery summary', false),
+          ])
+            CheckboxListTile(
+              key: Key('print_show_${o.$1}'),
+              dense: true,
+              title: Text(o.$2),
+              value: o.$3 ? core.db.setting('print_show_${o.$1}') != '0' : core.db.setting('print_show_${o.$1}') == '1',
+              onChanged: (v) {
+                guarded(context, () {
+                  core.setup.setSetting(app.actor!, 'print_show_${o.$1}', v == true ? '1' : '0');
+                  return true;
+                });
+                setState(() {});
+              },
+            ),
+            ]),
+            tab([
+          // 1.4.9: payment QR picture (JazzCash / Easypaisa / bank) for bills.
+          Builder(builder: (context) {
+            final qr = printQr(core.db);
+            return ListTile(
+              key: const Key('print_qr_tile'),
+              leading: qr == null
+                  ? const Icon(Icons.qr_code_2_rounded)
+                  : Image.memory(qr, width: 44, height: 44, fit: BoxFit.contain),
+              title: const Text('Payment QR on bills'),
+              subtitle: Text(qr == null ? 'Upload your JazzCash, Easypaisa or bank QR picture' : 'Prints near the total when "Payment QR picture" is ticked'),
+              trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                IconButton(
+                  key: const Key('print_qr_upload'),
+                  tooltip: 'Upload QR picture',
+                  icon: const Icon(Icons.upload_rounded),
+                  onPressed: () async {
+                    final f = await pickFile(context, extensions: ['png', 'jpg', 'jpeg']);
+                    if (f == null || !context.mounted) return;
+                    guarded(context, () => core.setup.setPrintQr(app.actor!, f.bytes), success: 'QR saved');
+                    setState(() {});
+                  },
+                ),
+                if (qr != null)
+                  IconButton(
+                    tooltip: 'Remove QR',
+                    icon: const Icon(Icons.delete_outline),
+                    onPressed: () {
+                      guarded(context, () => core.setup.setPrintQr(app.actor!, null));
+                      setState(() {});
+                    },
+                  ),
+              ]),
+            );
+          }),
+              const Padding(
+                padding: EdgeInsets.all(16),
+                child: Text('Tick "Payment QR picture" in What prints to print it. The words under it are in Texts.'),
+              ),
+            ]),
+            tab([
+          ListTile(
+            key: const Key('default_printer'),
+            leading: const Icon(Icons.print_rounded),
+            title: const Text('Default printer'),
+            subtitle: Text((core.db.setting('local_printer_name') ?? '').isEmpty
+                ? 'Ask every time (print window opens)'
+                : '${core.db.setting('local_printer_name')}: bills print at once'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () async {
+              await pickDefaultPrinter(context);
+              setState(() {});
+            },
+          ),
+              Padding(
+                padding: const EdgeInsets.all(16),
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: FilledButton.icon(
+                    key: const Key('print_test_bill'),
+                    icon: const Icon(Icons.receipt_long_rounded),
+                    label: const Text('Print a test bill'),
+                    onPressed: () => showDocument(context, (l) => core.printing.sampleBill(app.actor!, lang: l), fileName: 'Test bill'),
+                  ),
+                ),
+              ),
+            ]),
+            tab([
+          for (final k in const [('print_qr_label', 'Words under the QR (empty = "Scan to pay / For online payment")'), ('print_header', 'Extra line under business name'), ('print_thanks', 'Thank-you line (empty = default)')])
+            ListTile(
+              dense: true,
+              title: Text(k.$2),
+              subtitle: Text(core.db.setting(k.$1) ?? '-'),
+              trailing: const Icon(Icons.edit, size: 18),
+              onTap: () async {
+                final v = await _ask(context, k.$2, core.db.setting(k.$1) ?? '');
+                if (v == null || !context.mounted) return;
+                guarded(context, () {
+                  core.setup.setSetting(app.actor!, k.$1, v);
+                  return true;
+                });
+                setState(() {});
+              },
+            ),
+          const ListTile(dense: true, leading: Icon(Icons.verified_outlined), title: Text('Every bill ends with: Software by Zahi Tech: 03018820444')),
+            ]),
+          ]),
+        ),
+      ]),
+    );
+    final preview = BillPreview(key: ValueKey(look));
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8),
+      child: LayoutBuilder(
+        builder: (context, c) => c.maxWidth >= 860
+            ? Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Expanded(child: tabs),
+                const SizedBox(width: 16),
+                SizedBox(width: 340, child: preview),
+              ])
+            : Column(children: [tabs, const SizedBox(height: 8), preview]),
       ),
     );
   }

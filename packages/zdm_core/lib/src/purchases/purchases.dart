@@ -161,7 +161,7 @@ class PurchaseService {
       require(paid <= total, 'overpaid', 'Paid amount more than invoice total');
       var invValue = 0;
       db.insert('purchases', {
-        'id': pid, 'purchase_no': ctx.docNo('purchase', 'PUR-'), 'supplier_id': supplierId,
+        'id': pid, 'purchase_no': ctx.docNo('purchase', 'P-'), 'supplier_id': supplierId,
         'supplier_invoice_no': supplierInvoiceNo.trim(), 'date': d, 'warehouse_id': warehouseId, 'po_id': poId,
         'subtotal': subtotal, 'discount': invoiceDiscount, 'transport': transport, 'other_costs': otherCosts,
         'tax': tax, 'total': total, 'paid': paid, 'notes': notes, 'created_by': actor.userId, 'created_at': ctx.now(),

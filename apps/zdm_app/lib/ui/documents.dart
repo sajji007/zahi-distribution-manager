@@ -254,3 +254,76 @@ Future<void> pickDefaultPrinter(BuildContext context) async {
   app.db.setSetting('local_printer_url', pick);
   app.db.setSetting('local_printer_name', pick.isEmpty ? '' : list.firstWhere((p) => p.url == pick).name);
 }
+
+
+/// Live picture of a bill with the current Printer settings (Settings >
+/// Printer). Built again whenever a printer setting changes.
+class BillPreview extends StatefulWidget {
+  const BillPreview({super.key});
+  @override
+  State<BillPreview> createState() => _BillPreviewState();
+}
+
+class _BillPreviewState extends State<BillPreview> {
+  Paper? paper;
+  Future<Uint8List?>? _png;
+
+  Future<Uint8List?> _render(AppState app, Paper p) async {
+    try {
+      if (!(await Printing.info()).canRaster) return null;
+      final doc = app.core.printing.sampleBill(app.actor!, lang: app.lang == 'ur' ? 'ur' : 'en');
+      final bytes = await PdfRenderer.render(doc, p, await loadFonts(app), scale: printScale(app), style: printStyle(app, p));
+      await for (final page in Printing.raster(bytes, pages: [0], dpi: p == Paper.a4 ? 60 : 110)) {
+        return await page.toPng();
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final app = AppScope.of(context);
+    final p = paper ?? paperFromSetting(app.db.setting('default_paper'));
+    _png ??= _render(app, p);
+    return ZCard(
+      padding: const EdgeInsets.all(12),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          const Expanded(child: Text('Bill preview', style: TextStyle(fontWeight: FontWeight.w700))),
+          SegmentedButton<Paper>(
+            showSelectedIcon: false,
+            style: const ButtonStyle(visualDensity: VisualDensity.compact),
+            segments: const [
+              ButtonSegment(value: Paper.a4, label: Text('A4')),
+              ButtonSegment(value: Paper.roll80, label: Text('80')),
+              ButtonSegment(value: Paper.roll58, label: Text('58')),
+            ],
+            selected: {p},
+            onSelectionChanged: (v) => setState(() {
+              paper = v.first;
+              _png = null;
+            }),
+          ),
+        ]),
+        const SizedBox(height: 8),
+        FutureBuilder<Uint8List?>(
+          future: _png,
+          builder: (c, snap) {
+            if (snap.connectionState != ConnectionState.done) {
+              return const SizedBox(height: 200, child: Center(child: CircularProgressIndicator()));
+            }
+            final img = snap.data;
+            if (img == null) {
+              return const Padding(padding: EdgeInsets.all(12), child: Text('Preview not available on this device. Use "Print a test bill".'));
+            }
+            return ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 520),
+              child: SingleChildScrollView(child: Center(child: Image.memory(img, fit: BoxFit.contain))),
+            );
+          },
+        ),
+        Text('Changes as you change the settings.', style: TextStyle(color: Z.sub(context), fontSize: 12)),
+      ]),
+    );
+  }
+}

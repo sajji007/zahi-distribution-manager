@@ -67,5 +67,9 @@ class Ctx {
     }
   }
 
-  String docNo(String seq, String prefix) => db.nextNo(seq, '$numberPrefix$prefix');
+  String docNo(String seq, String prefix) => db.nextNo(seq, '$numberPrefix$prefix', width: shortNumbers.contains(seq) ? 3 : 6);
+
+  /// 1.4.11 (his ask): bills, customers and purchases numbered from 001
+  /// (INV-001, CUS-001, P-001); more digits come by themselves after 999.
+  static const shortNumbers = {'invoice', 'customer', 'purchase'};
 }

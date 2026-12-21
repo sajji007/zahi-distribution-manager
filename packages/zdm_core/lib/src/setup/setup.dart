@@ -102,6 +102,43 @@ class SetupService {
     'cloud_log', 'outbox', 'inbox', 'imported_packages', 'sync_conflicts',
   };
 
+  /// 1.4.11 (his ask): the office's own bills, customers and purchases are
+  /// numbered again from 001 in date order (INV-001, CUS-001, P-001), and
+  /// new ones carry on from there. Links stay as they are (by id); the
+  /// matching ledger lines get the new bill number in their note. Numbers
+  /// made on phones (with the phone's own start, e.g. D1-INV-...) stay.
+  /// Runs once; returns false when already done. Take a backup first.
+  bool renumberDocsOnce() {
+    if (db.setting('numbering_1411') != null || (db.setting('number_prefix') ?? '').isNotEmpty) return false;
+    db.tx(() {
+      void redo(String table, String col, String like, String newPrefix, String seq,
+          {String order = 'created_at, id', void Function(String id, String oldNo, String newNo)? also}) {
+        final rows = db.query('SELECT id, $col FROM $table WHERE $col LIKE ? ORDER BY $order', [like]);
+        for (final r in rows) {
+          db.exec('UPDATE $table SET $col = ? WHERE id = ?', ['tmp-${r['id']}', r['id']]);
+        }
+        var n = 0;
+        for (final r in rows) {
+          n++;
+          final no = '$newPrefix${n.toString().padLeft(3, '0')}';
+          db.exec('UPDATE $table SET $col = ? WHERE id = ?', [no, r['id']]);
+          also?.call(r['id'] as String, r[col] as String, no);
+        }
+        final used = db.intOf('SELECT COUNT(*) FROM $table WHERE $col LIKE ?', ['$newPrefix%']);
+        db.exec('INSERT INTO sequences(name, next) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET next = excluded.next', [seq, used + 1]);
+      }
+
+      redo('invoices', 'invoice_no', 'INV-%', 'INV-', 'invoice', order: 'date, invoice_no', also: (id, oldNo, no) {
+        db.exec('UPDATE journal_entries SET memo = replace(memo, ?, ?) WHERE source_id = ? AND memo LIKE ?', [oldNo, no, id, '%$oldNo%']);
+      });
+      redo('customers', 'code', 'C-%', 'CUS-', 'customer', order: 'code');
+      db.exec('UPDATE customers SET rev = rev + 1');
+      redo('purchases', 'purchase_no', 'PUR-%', 'P-', 'purchase', order: 'date, purchase_no');
+      db.setSetting('numbering_1411', ctx.now());
+    });
+    return true;
+  }
+
   Map<String, int> freshStartKeepCustomers(Actor actor) {
     actor.require(Perm.setup);
     ctx.guardWrite();

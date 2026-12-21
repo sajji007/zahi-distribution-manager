@@ -272,6 +272,40 @@ class PrintService {
     );
   }
 
+  /// A sample bill for the Printer settings preview and "Print a test bill":
+  /// the newest real bill when there is one, otherwise made-up lines; both
+  /// follow every Printer setting.
+  PrintDoc sampleBill(Actor actor, {String lang = 'en'}) {
+    final last = db.one("SELECT id FROM invoices WHERE status = 'posted' ORDER BY created_at DESC LIMIT 1");
+    if (last != null) return invoice(actor, last['id'] as String, lang: lang);
+    final (bn, bl) = _business();
+    final qrLabel = (db.setting('print_qr_label') ?? '').isNotEmpty ? db.setting('print_qr_label') : _l('scan_to_pay', lang);
+    return PrintDoc(
+      lang: lang, businessName: bn, businessLines: bl,
+      logo: show('logo') ? companyLogo(db) : null,
+      qr: show('qr') ? printQr(db) : null, qrLabel: qrLabel,
+      title: _l('invoice', lang), bill: true,
+      meta: [
+        PrintKV(_l('no', lang), 'INV-000001'),
+        PrintKV(_l('date', lang), ctx.today()),
+        PrintKV(_l('customer', lang), show('customer_code') ? 'Sample Store (C-000001)' : 'Sample Store'),
+        if (show('customer_mobile')) PrintKV(_l('mobile', lang), '0300-0000000'),
+        if (show('salesman')) PrintKV(_l('salesman', lang), 'Salesman'),
+      ],
+      columns: [_l('item', lang), _l('qty', lang), _l('rate', lang), _l('amount', lang)],
+      lines: const [PrintLine('Item one', '2', '500', '1,000'), PrintLine('Item two', '1', '750', '750')],
+      totals: [
+        PrintKV(_l('subtotal', lang), _m(175000)),
+        PrintKV(_l('total', lang), _m(175000), strong: true),
+        if (show('previous')) PrintKV(_l('previous', lang), _m(50000)),
+        if (show('previous')) PrintKV(_l('total_due', lang), _m(225000), strong: true),
+        if (show('paid')) PrintKV(_l('paid', lang), _m(100000)),
+        if (show('paid') && show('previous')) PrintKV(_l('balance', lang), _m(125000), strong: true),
+      ],
+      footer: _footer('invoice_footer', lang),
+    );
+  }
+
   /// Bills of one day (optionally one route), in the route's shop order,
   /// for printing all at once.
   List<String> dayInvoiceIds(String date, {String? routeId}) => [

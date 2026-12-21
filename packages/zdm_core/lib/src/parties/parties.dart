@@ -102,7 +102,7 @@ class CustomerService {
     final cid = id ?? Ids.newId();
     return db.tx(() {
       db.insert('customers', {
-        'id': cid, 'code': ctx.docNo('customer', 'C-'), ..._row(c), 'created_at': ctx.now(),
+        'id': cid, 'code': ctx.docNo('customer', 'CUS-'), ..._row(c), 'created_at': ctx.now(),
       });
       if (openingBalance != 0) postOpening(actor, cid, openingBalance);
       ctx.audit(actor, 'customer.create', entity: 'customer', entityId: cid);
