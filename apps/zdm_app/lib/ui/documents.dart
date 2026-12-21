@@ -196,7 +196,11 @@ Future<({String name, Uint8List bytes, String? path})?> pickFile(BuildContext co
 }
 
 /// Print text size from Settings > Printer (1.0 = normal).
-double printScale(AppState app) => double.tryParse(app.db.setting('print_font_scale') ?? '') ?? 1.0;
+double printScale(AppState app) {
+  // Every print path reads the scale, so the 80mm printable width is set here too.
+  PdfRenderer.roll80Width = double.tryParse(app.db.setting('local_roll80_width') ?? '') ?? 72;
+  return double.tryParse(app.db.setting('print_font_scale') ?? '') ?? 1.0;
+}
 
 /// Bill designer: order and text size of each part (Settings > Printer > Layout).
 PrintLayout printLayout(AppState app) => PrintLayout.parse(app.db.setting('print_layout'));

@@ -87,11 +87,15 @@ final _arabic = RegExp(r'[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]'
 pw.TextDirection _dirOf(String s) => _arabic.hasMatch(s) ? pw.TextDirection.rtl : pw.TextDirection.ltr;
 
 class PdfRenderer {
+  /// Printable width of the 80mm roll printer in mm (Printer settings; 72 by default).
+  static double roll80Width = 72;
   static PdfPageFormat format(Paper p) => switch (p) {
         Paper.a4 => PdfPageFormat.a4.copyWith(
             marginLeft: 15 * PdfPageFormat.mm, marginRight: 15 * PdfPageFormat.mm,
             marginTop: 12 * PdfPageFormat.mm, marginBottom: 12 * PdfPageFormat.mm),
-        Paper.roll80 => const PdfPageFormat(80 * PdfPageFormat.mm, double.infinity, marginAll: 4 * PdfPageFormat.mm),
+        // Most 80mm printers print only 72mm wide (1.4.12): the bill is laid
+        // out on the printable width so the right side is not cut.
+        Paper.roll80 => PdfPageFormat(roll80Width * PdfPageFormat.mm, double.infinity, marginAll: (roll80Width >= 78 ? 4 : 2) * PdfPageFormat.mm),
         Paper.roll58 => const PdfPageFormat(58 * PdfPageFormat.mm, double.infinity, marginAll: 2.5 * PdfPageFormat.mm),
       };
 

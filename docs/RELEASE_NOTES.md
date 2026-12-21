@@ -3,6 +3,7 @@
 ## 1.4.12 (21 December 2026, edit and delete money entries, bill designer, faster sync, unverified on devices)
 - Edit and Delete (Owner/Admin only, reason needed; the old entry stays as cancelled): Expenses (tap a row), Purchases > Supplier payments (new tab), recoveries in a customer's statement, Field team > Cash received from staff, Cash to bank (Manage > Accounts). Activity also lists supplier payments and cash to bank.
 - Printer settings: new Business tab (logo, business name, phone, address, footers) and Layout tab (bill designer): each part of the bill can be made bigger or smaller, moved up or down, and its words changed; the preview shows it. Printer tab: bill paper A4 / 80mm / 58mm chosen in advance, and a note that a thermal printer shows once its Windows driver is installed.
+- 80mm bills fit the printer: laid out 72mm wide by default (most 80mm printers print 72mm), so the right side is not cut. Printer tab: 80mm printer prints 72 / 76 / 80mm wide (per computer).
 - "Start profit from today" moved from Reports to Settings (under Fresh start); type PROFIT to use it.
 - New Sale (PC) with product boxes on: an empty cart stays small so the boxes fill the screen; it grows once items are added. Boxes without a photo are smaller, with the name on top.
 - Phones sync every 5 seconds on the same Wi-Fi (every 10 seconds when nothing new); owner/admin office copy refreshes every 30 seconds. PC Sync screen shows each phone's last sync as time and "seconds ago", refreshed every 10 seconds.

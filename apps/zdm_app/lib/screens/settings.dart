@@ -610,7 +610,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final core = app.core;
     Widget tab(List<Widget> children) => ListView(padding: const EdgeInsets.only(top: 8, bottom: 8), children: children);
     final look = core.db.query("SELECT key, value FROM settings WHERE key LIKE 'print%' OR key IN ('default_paper', 'company_logo', "
-            "'business_name', 'phone', 'whatsapp', 'address', 'city', 'invoice_footer', 'receipt_footer') ORDER BY key")
+            "'business_name', 'phone', 'whatsapp', 'address', 'city', 'invoice_footer', 'receipt_footer', 'local_roll80_width') ORDER BY key")
         .map((r) => '${r['key']}=${(r['value'] as String? ?? '').length}${r['value'].hashCode}')
         .join('|');
     final tabs = DefaultTabController(
@@ -756,6 +756,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     setState(() {});
                   },
                 ),
+            ]),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+            child: Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+              const Text('80mm printer prints'),
+              for (final w in const ['72', '76', '80'])
+                ChoiceChip(
+                  key: Key('roll80_$w'),
+                  label: Text('${w}mm wide'),
+                  selected: (core.db.setting('local_roll80_width') ?? '72') == w,
+                  onSelected: (_) {
+                    core.db.setSetting('local_roll80_width', w);
+                    setState(() {});
+                  },
+                ),
+              Text('If the right side of an 80mm bill is cut, pick 72mm.', style: TextStyle(color: Z.sub(context), fontSize: 12)),
             ]),
           ),
           ListTile(
