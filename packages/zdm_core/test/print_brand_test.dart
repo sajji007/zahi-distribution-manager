@@ -61,4 +61,23 @@ void main() {
     expect(c.printing.invoice(w.owner, inv).qr, isNull);
     expect(() => c.setup.setPrintQr(w.owner, [1, 2, 3]), throwsA(anything));
   });
+
+  test('bill copies: 1 = shop copy only, 2 = shop copy + office copy', () {
+    final w = World();
+    final c = w.core;
+    final p = w.product('Pepsi 1.5L');
+    w.opening(p, 20);
+    final shop = w.customer('Ali Store');
+    final inv = c.sales.createInvoice(w.owner, customerId: shop, kind: 'counter', locationId: w.warehouse,
+        lines: [SaleLineInput(productId: p, unitId: w.baseUnit(p), qty: 2)], payments: []);
+    final d = c.printing.invoice(w.owner, inv);
+    expect(d.bill, isTrue);
+    expect(PrintDoc.withCopies([d], 1), [d]);
+    c.setup.setSetting(w.owner, 'print_copies', '2');
+    final two = PrintDoc.withCopies([d], 2);
+    expect(two.length, 2);
+    expect(two[0].meta.first.value, 'Shop copy');
+    expect(two[1].meta.first.value, 'Office copy');
+    expect(two[1].totals.last.value, d.totals.last.value);
+  });
 }

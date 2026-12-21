@@ -80,7 +80,10 @@ Future<void> showDocuments(BuildContext context, List<PrintDoc> Function(String 
   if (action == null || !context.mounted) return;
   app.db.setSetting('default_paper', paper.name);
   await guardedAsync(context, () async {
-    final bytes = await PdfRenderer.renderAll(build(lang), paper, await loadFonts(app), scale: printScale(app), style: printStyle(app, paper));
+    // Printer settings "Bill copies": 2 = shop copy + office copy on paper.
+    // Sharing (WhatsApp / PDF) always sends one copy.
+    final copies = action == 'print' && app.db.setting('print_copies') == '2' ? 2 : 1;
+    final bytes = await PdfRenderer.renderAll(PrintDoc.withCopies(build(lang), copies), paper, await loadFonts(app), scale: printScale(app), style: printStyle(app, paper));
     if (action == 'print') {
       await Printing.layoutPdf(onLayout: (_) async => bytes, name: fileName, format: PdfRenderer.format(paper));
     } else {

@@ -282,6 +282,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ('print_style_a4', 'A4 bill design', 'classic', [('Classic', 'classic'), ('Modern', 'modern'), ('Simple', 'simple')]),
             ('print_style_roll', 'Thermal bill design (80mm, 58mm)', 'modern', [('Classic', 'classic'), ('Bold total', 'modern'), ('Less paper', 'simple')]),
             ('print_font', 'Bill font', 'poppins', [('Poppins (bold totals)', 'poppins'), ('Noto Sans (thin)', 'noto')]),
+            ('print_copies', 'Bill copies', '1', [('1 copy (shop)', '1'), ('2 copies (shop + office)', '2')]),
           ])
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),

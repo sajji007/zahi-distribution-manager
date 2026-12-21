@@ -65,10 +65,25 @@ class PrintDoc {
   /// totals, with a short line under it (1.4.9, Printer settings).
   final Uint8List? qr;
   final String? qrLabel;
+  /// A sale bill (invoice or cash memo): printed twice when Printer settings
+  /// say 2 copies (shop copy + office copy).
+  final bool bill;
   const PrintDoc({required this.lang, required this.businessName, required this.businessLines, required this.title,
       required this.meta, this.columns = const [], this.lines = const [], this.totals = const [], this.footer = const [],
-      this.logo, this.qr, this.qrLabel});
+      this.logo, this.qr, this.qrLabel, this.bill = false});
   bool get rtl => lang == 'ur';
+
+  /// Same document with a "Copy: Shop copy / Office copy" line on top.
+  PrintDoc withCopy(String key) => PrintDoc(
+      lang: lang, businessName: businessName, businessLines: businessLines, title: title,
+      meta: [PrintKV(PrintLabels.of('copy', lang), PrintLabels.of(key, lang)), ...meta],
+      columns: columns, lines: lines, totals: totals, footer: footer, logo: logo, qr: qr, qrLabel: qrLabel, bill: bill);
+
+  /// Printer settings "Bill copies": 1 = shop copy only, 2 = shop copy +
+  /// office copy. Other documents (load sheet, khata ...) print once.
+  static List<PrintDoc> withCopies(List<PrintDoc> docs, int copies) => copies < 2
+      ? docs
+      : [for (final d in docs) ...(d.bill ? [d.withCopy('shop_copy'), d.withCopy('office_copy')] : [d])];
 }
 
 /// Labels for printed documents, English and Urdu.
@@ -117,6 +132,9 @@ class PrintLabels {
     'signature': ['Signature', 'دستخط'],
     'salesman': ['Salesman', 'سیلز مین'],
     'mobile': ['Mobile', 'موبائل'],
+    'copy': ['Copy', 'کاپی'],
+    'shop_copy': ['Shop copy', 'دکاندار کاپی'],
+    'office_copy': ['Office copy', 'دفتری کاپی'],
     'scan_to_pay': ['Scan to pay\nFor online payment', 'اسکین کریں\nآن لائن ادائیگی کے لیے'],
     'cash': ['Cash', 'نقد'],
     'bank': ['Bank', 'بینک'],
@@ -207,6 +225,7 @@ class PrintService {
       qr: show('qr') ? printQr(db) : null,
       qrLabel: (db.setting('print_qr_label') ?? '').isNotEmpty ? db.setting('print_qr_label') : _l('scan_to_pay', lang),
       title: _l(cash ? 'cash_memo' : 'invoice', lang),
+      bill: true,
       meta: [
         PrintKV(_l('no', lang), inv['invoice_no'] as String),
         PrintKV(_l('date', lang), inv['date'] as String),

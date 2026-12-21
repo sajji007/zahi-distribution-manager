@@ -263,7 +263,7 @@ class SetupService {
       'print_size', 'backup_folder', 'backup_daily', 'theme', 'business2_name',
     };
     // 1.4.9: bill design, font and what prints (print_show_*).
-    const printKeys = {'print_style_a4', 'print_style_roll', 'print_font', 'print_qr_label'};
+    const printKeys = {'print_style_a4', 'print_style_roll', 'print_font', 'print_qr_label', 'print_copies'};
     require(editable.contains(key) || printKeys.contains(key) || RegExp(r'^print_show_[a-z_]+$').hasMatch(key),
         'not_editable', 'This setting cannot be changed here');
     final old = db.setting(key);
