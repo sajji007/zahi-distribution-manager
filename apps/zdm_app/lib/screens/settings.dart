@@ -357,7 +357,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ]),
             );
           }),
-          for (final k in const [('print_qr_label', 'Line under the QR (empty = "Scan to pay")'), ('print_header', 'Extra line under business name'), ('print_thanks', 'Thank-you line (empty = default)')])
+          for (final k in const [('print_qr_label', 'Words under the QR (empty = "Scan to pay / For online payment")'), ('print_header', 'Extra line under business name'), ('print_thanks', 'Thank-you line (empty = default)')])
             ListTile(
               dense: true,
               title: Text(k.$2),

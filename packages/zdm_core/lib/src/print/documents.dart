@@ -117,7 +117,7 @@ class PrintLabels {
     'signature': ['Signature', 'دستخط'],
     'salesman': ['Salesman', 'سیلز مین'],
     'mobile': ['Mobile', 'موبائل'],
-    'scan_to_pay': ['Scan to pay', 'ادائیگی کے لیے اسکین کریں'],
+    'scan_to_pay': ['Scan to pay\nFor online payment', 'اسکین کریں\nآن لائن ادائیگی کے لیے'],
     'cash': ['Cash', 'نقد'],
     'bank': ['Bank', 'بینک'],
     'jazzcash': ['JazzCash', 'جاز کیش'],
