@@ -206,7 +206,10 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  LicenseState get license => core.license.state;
+  /// The office copy on the owner phone works under the phone's own license
+  /// (the office PC's license, sent at every sync), not a fresh trial.
+  AppState? licenseFrom;
+  LicenseState get license => licenseFrom?.license ?? core.license.state;
 
   Future<void> refreshLicense() async {
     await core.refreshLicense();
@@ -307,6 +310,7 @@ class AppState extends ChangeNotifier {
     final s = AppState(c, dataDir: dir.path, dbPath: copy)
       ..viewOnly = !edit
       ..officeView = true
+      ..licenseFrom = this
       ..actor = c.users.actorFor(actor!.userId);
     if (!edit) {
       c.ctx.writeBlockReason = () => 'View only: this is a copy of the office data. Make changes on the office PC.';
