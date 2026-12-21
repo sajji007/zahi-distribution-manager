@@ -310,13 +310,13 @@ class ReportService {
     actor.require(Perm.customersView);
     final mine = {for (final c in customers.listFor(actor)) c['id']};
     return [
-      for (final c in db.query('SELECT id, name, mobile, visit_seq FROM customers WHERE route_id = ? AND archived = 0 ORDER BY visit_seq, name', [routeId]))
+      for (final c in db.query('SELECT id, name, mobile, address, visit_seq FROM customers WHERE route_id = ? AND archived = 0 ORDER BY visit_seq, name', [routeId]))
         if (mine.contains(c['id']))
           () {
             final last = db.one(
                 "SELECT date, total FROM invoices WHERE customer_id = ? AND status = 'posted' ORDER BY date DESC, created_at DESC LIMIT 1", [c['id']]);
             return <String, Object?>{
-              'seq': c['visit_seq'], 'shop': c['name'], 'mobile': c['mobile'], 'balance': customers.balance(c['id'] as String),
+              'seq': c['visit_seq'], 'shop': c['name'], 'mobile': c['mobile'], 'address': c['address'], 'balance': customers.balance(c['id'] as String),
               'last_bill': last?['date'], 'last_amount': last?['total'],
             };
           }()

@@ -24,6 +24,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
   String q = '';
   String filter = 'all'; // all | due | over | clear
   int? biz; // null = both businesses
+  String? route; // null = all routes, '' = General (no route), else route id
 
   @override
   Widget build(BuildContext context) {
@@ -41,6 +42,17 @@ class _CustomersScreenState extends State<CustomersScreen> {
         _ => true,
       };
     }).toList();
+    // Routes these shops are on (route 1, 2, 3 ...), for the route filter.
+    final routeIds = {for (final r in all) r['route_id']};
+    final routeNames = {
+      for (final r in app.db.query('SELECT id, name FROM routes ORDER BY name'))
+        if (routeIds.contains(r['id'])) r['id'] as String: '${r['name']}',
+    };
+    if (route != null) {
+      rows.removeWhere((r) => route!.isEmpty ? r['route_id'] != null : r['route_id'] != route);
+      rows.sort((a, b) => ((a['visit_seq'] as int?) ?? 0).compareTo((b['visit_seq'] as int?) ?? 0));
+    }
+    final routeName = route == null ? null : route!.isEmpty ? 'General (no route)' : 'Route ${routeNames[route] ?? ''}';
     // Recovery first: the biggest udhaar on top.
     if (filter == 'due' || filter == 'over') rows.sort((a, b) => bals[b['id']]!.compareTo(bals[a['id']]!));
     final b2 = app.db.setting('business2_name') ?? '';
@@ -54,6 +66,17 @@ class _CustomersScreenState extends State<CustomersScreen> {
     return PageFrame(
       title: context.tr('customers'),
       actions: [
+        // One route picked: print that route's whole customer list.
+        if (routeName != null && rows.isNotEmpty)
+          IconButton(
+            key: const Key('print_route_list'),
+            tooltip: 'Print $routeName list',
+            icon: const Icon(Icons.print_rounded),
+            onPressed: () => showDocument(
+                context,
+                (l) => app.core.printing.routeCustomerList(app.actor!, routeName, [for (final r in rows) {...r, 'balance': bals[r['id']]}], lang: l),
+                fileName: '$routeName customers'),
+          ),
         if (canAdd && wide)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 10),
@@ -92,6 +115,37 @@ class _CustomersScreenState extends State<CustomersScreen> {
             ZPill(b2, selected: biz == 2, onTap: () => setState(() => biz = biz == 2 ? null : 2)),
           ],
         ]),
+        if (routeNames.isNotEmpty || routeIds.contains(null)) ...[
+          const SizedBox(height: 10),
+          DropdownButtonFormField<String?>(
+            key: ValueKey('cust_route_$route'),
+            initialValue: route,
+            isExpanded: true,
+            decoration: const InputDecoration(labelText: 'Route', prefixIcon: Icon(Icons.alt_route), isDense: true),
+            items: [
+              const DropdownMenuItem<String?>(value: null, child: Text('All routes')),
+              for (final e in routeNames.entries) DropdownMenuItem<String?>(value: e.key, child: Text('Route ${e.value}')),
+              if (routeIds.contains(null)) const DropdownMenuItem<String?>(value: '', child: Text('General (no route)')),
+            ],
+            onChanged: (v) => setState(() => route = v),
+          ),
+          if (routeName != null && rows.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: OutlinedButton.icon(
+                  key: const Key('print_route_list_btn'),
+                  icon: const Icon(Icons.print_rounded, size: 18),
+                  label: Text('Print ${rows.length} shops of $routeName'),
+                  onPressed: () => showDocument(
+                      context,
+                      (l) => app.core.printing.routeCustomerList(app.actor!, routeName, [for (final r in rows) {...r, 'balance': bals[r['id']]}], lang: l),
+                      fileName: '$routeName customers'),
+                ),
+              ),
+            ),
+        ],
         const SizedBox(height: 12),
         if (rows.isEmpty) EmptyState(context.tr('no_data'), icon: Icons.people_outline_rounded),
         LayoutBuilder(builder: (context, c) {

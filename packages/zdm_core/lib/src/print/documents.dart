@@ -133,6 +133,11 @@ class PrintLabels {
     'salesman': ['Salesman', 'سیلز مین'],
     'mobile': ['Mobile', 'موبائل'],
     'copy': ['Copy', 'کاپی'],
+    'route_list': ['Route customer list', 'روٹ کسٹمر لسٹ'],
+    'shops': ['Shops', 'دکانیں'],
+    'shop_balance': ['Balance', 'بقایا'],
+    'address': ['Address', 'پتہ'],
+    'total_udhaar': ['Total udhaar', 'کل ادھار'],
     'bank_deposit_slip': ['Bank deposit slip', 'بینک جمع سلپ'],
     'bank_note': ['Bank / slip no.', 'بینک / سلپ نمبر'],
     'deposited_by': ['Deposited by', 'جمع کرانے والا'],
@@ -410,6 +415,32 @@ class PrintService {
         PrintKV(_l('credit_sales', lang), _m(credit), strong: true),
       ],
       footer: _signs(['checked_by'], lang),
+    );
+  }
+
+  /// Customer list of one route in shop order, to print (Customers > route,
+  /// Routes > route sheet). Each shop's own balance; the route total only for
+  /// Owner/Admin. [rows]: name, mobile, address, visit_seq, balance.
+  PrintDoc routeCustomerList(Actor actor, String routeName, List<Map<String, Object?>> rows, {String lang = 'en'}) {
+    actor.require(Perm.customersView);
+    final (bn, bl) = _business();
+    final total = rows.fold<int>(0, (a, r) => a + ((r['balance'] as int?) ?? 0));
+    return PrintDoc(
+      lang: lang, businessName: bn, businessLines: bl, logo: companyLogo(db),
+      title: '${_l('route_list', lang)}: $routeName',
+      meta: [PrintKV(_l('date', lang), ctx.today()), PrintKV(_l('shops', lang), '${rows.length}')],
+      columns: [_l('customer', lang), _l('mobile', lang), _l('address', lang), _l('shop_balance', lang)],
+      lines: [
+        for (var i = 0; i < rows.length; i++)
+          PrintLine(
+            '${((rows[i]['visit_seq'] as int?) ?? 0) > 0 ? rows[i]['visit_seq'] : i + 1}. ${rows[i]['name']}',
+            '${rows[i]['mobile'] ?? ''}',
+            '${rows[i]['address'] ?? ''}',
+            Money.format((rows[i]['balance'] as int?) ?? 0, symbol: false),
+          ),
+      ],
+      totals: [if (actor.can(Perm.totalsView)) PrintKV(_l('total_udhaar', lang), _m(total), strong: true)],
+      footer: [_l('software', lang)],
     );
   }
 

@@ -108,4 +108,21 @@ void main() {
     expect(v['Cash deposited in bank'], Money.format(w.rs(1500)));
     expect(() => core.printing.recoverySummary(bilal, core.ctx.today()), throwsA(anything));
   });
+
+  test('route customer list prints each shop with its own balance; total only for owner/admin', () {
+    final w = World();
+    final core = w.core;
+    final rows = [
+      {'name': 'Ali Store', 'mobile': '0300', 'visit_seq': 1, 'balance': w.rs(500)},
+      {'name': 'Babar Store', 'mobile': '', 'visit_seq': 2, 'balance': 0},
+    ];
+    final d = core.printing.routeCustomerList(w.owner, 'Route 1', rows);
+    expect(d.title, contains('Route 1'));
+    expect(d.lines.length, 2);
+    expect(d.lines.first.name, '1. Ali Store');
+    expect(d.totals.single.value, Money.format(w.rs(500)));
+    final staff = core.staff.create(w.owner, name: 'Bilal', kind: 'salesman');
+    final uid = core.users.create(w.owner, username: 'bilal', displayName: 'Bilal', role: DefaultRoles.salesman, pin: '1234', staffId: staff);
+    expect(core.printing.routeCustomerList(core.users.actorFor(uid), 'Route 1', rows).totals, isEmpty);
+  });
 }

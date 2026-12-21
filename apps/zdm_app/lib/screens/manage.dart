@@ -922,6 +922,12 @@ class RouteSheetScreen extends StatelessWidget {
     return PageFrame(
       title: 'Route sheet: $name',
       actions: [
+        IconButton(key: const Key('route_sheet_print'), tooltip: 'Print customer list', icon: const Icon(Icons.print_rounded),
+            onPressed: () => showDocument(
+                context,
+                (l) => app.core.printing.routeCustomerList(app.actor!, 'Route $name',
+                    [for (final r in rows) {'name': r['shop'], 'mobile': r['mobile'], 'address': r['address'], 'visit_seq': r['seq'], 'balance': r['balance']}], lang: l),
+                fileName: 'Route $name customers')),
         IconButton(key: const Key('route_sheet_share'), tooltip: 'Send on WhatsApp', icon: const Icon(Icons.share_rounded),
             onPressed: () => openWhatsApp(context, null, text())),
       ],
