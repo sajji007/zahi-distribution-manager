@@ -435,21 +435,12 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  /// Opens another business. The Owner/Administrator stays logged in (same
-  /// login in every business); anyone else logs in again there.
+  /// Opens another business; its login always follows (Sajjad, 21 Dec:
+  /// no switch without logging in). The Owner/Administrator uses the same
+  /// username and password there.
   Future<void> switchBusiness(String id) async {
-    final String? keep = _ownerLogin ? (db.one('SELECT username FROM users WHERE id = ?', [actor!.userId])?['username'] as String?) : null;
-    if (keep != null) shareOwnerLogin();
+    shareOwnerLogin();
     await _openBusiness(id);
-    if (keep == null) return;
-    final u = db.one(
-        "SELECT u.id FROM users u JOIN roles r ON r.id = u.role_id WHERE u.username = ? AND u.active = 1 AND r.name IN (?, ?)",
-        [keep, DefaultRoles.owner, DefaultRoles.admin]);
-    if (u != null) {
-      actor = core.users.actorFor(u['id'] as String, deviceId: core.ctx.deviceId);
-      _lastActivity = DateTime.now();
-      notifyListeners();
-    }
   }
 
   Future<void> _openBusiness(String id) async {

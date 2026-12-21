@@ -28,7 +28,7 @@ void main() {
     dir.deleteSync(recursive: true);
   });
 
-  test('owner has one login for both businesses; staff stay separate', () async {
+  test('owner has the same login in both businesses, asked again on switch; staff stay separate', () async {
     final dir = Directory.systemTemp.createTempSync('zdm-biz2');
     final app = await AppState.open(dir.path);
     final sys = Actor.system();
@@ -40,10 +40,9 @@ void main() {
     app.login('sajjad', 'pass1234');
     await app.switchBusiness('b2');
     expect(app.dbPath, endsWith('zdm_company_b2.db'));
-    expect(app.actor?.displayName, 'Sajjad'); // still logged in, no second login
+    expect(app.actor, isNull); // login asked again in the other business
     expect(app.db.intOf("SELECT COUNT(*) FROM staff WHERE id = ?", [s1]), 0); // salesman not copied
-    app.logout();
-    expect(app.login('sajjad', 'pass1234').roleName, DefaultRoles.owner);
+    expect(app.login('sajjad', 'pass1234').roleName, DefaultRoles.owner); // same username and password
     app.db.raw.dispose();
     dir.deleteSync(recursive: true);
   });
