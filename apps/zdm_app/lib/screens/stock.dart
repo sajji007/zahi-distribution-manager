@@ -86,7 +86,7 @@ class _StockScreenState extends State<StockScreen> {
                       child: ListTile(
                         key: const Key('low_stock_plan'),
                         leading: Icon(Icons.warning_amber_rounded, color: Z.o2),
-                        title: Text('${core.stock.lowStock().length} item(s) low on stock'),
+                        title: Text('${core.stock.lowStock().length} item(s) low or out of stock'),
                         subtitle: const Text('See which items are low'),
                         trailing: const Icon(Icons.chevron_right_rounded),
                         onTap: () => Navigator.of(context)
@@ -95,27 +95,27 @@ class _StockScreenState extends State<StockScreen> {
                       ),
                     ),
                   ),
-                if (app.can(Perm.pricesView))
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
-                    child: HeroBanner(
-                      label: '${context.tr('stock_value')} (at cost)',
-                      value: rs(StockService.valueOf(summary).cost),
-                      minis: [
-                        ('At sale price', rs(StockService.valueOf(summary).sale)),
-                        (context.tr('products'), '${summary.length}'),
-                        (context.tr('low_stock'), '${core.stock.lowStock().length}'),
-                      ],
-                    ),
-                  ),
+                // 1.4.11: small boxes on top and small tiles (same look as Products).
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                  child: Wrap(spacing: 8, runSpacing: 8, children: [
+                    if (app.can(Perm.pricesView)) ...[
+                      _miniStat(context, 'Stock value (cost)', rs(StockService.valueOf(summary).cost)),
+                      _miniStat(context, 'Stock value (sale)', rs(StockService.valueOf(summary).sale)),
+                    ],
+                    _miniStat(context, context.tr('products'), '${summary.length}'),
+                    _miniStat(context, context.tr('low_stock'), '${summary.where((r) => (r['qty'] as int) > 0 && (r['qty'] as int) <= ((r['min_stock'] as int?) ?? 0)).length}', color: Z.o2),
+                    _miniStat(context, context.tr('out_of_stock'), '${summary.where((r) => (r['qty'] as int) <= 0).length}', color: Z.red),
+                  ]),
+                ),
                 LayoutBuilder(builder: (context, c) {
-                  final cols = c.maxWidth >= 1100 ? 3 : c.maxWidth >= 700 ? 2 : 1;
-                  final w = (c.maxWidth - 24 - (cols - 1) * 12) / cols;
+                  final cols = (c.maxWidth / 190).floor().clamp(2, 10);
+                  final w = (c.maxWidth - 24 - (cols - 1) * 8) / cols;
                   return Padding(
                     padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
-                    child: Wrap(spacing: 12, runSpacing: 12, children: [
+                    child: Wrap(spacing: 8, runSpacing: 8, children: [
                       for (final r in summary)
-                        SizedBox(width: w, child: _StockCard(r: r, qtyText: qty(r), showValue: location == null && app.can(Perm.pricesView))),
+                        SizedBox(width: w, height: 132, child: _StockCard(r: r, qtyText: qty(r), showValue: location == null && app.can(Perm.pricesView))),
                     ]),
                   );
                 }),
@@ -267,6 +267,22 @@ class _StockScreenState extends State<StockScreen> {
   }
 }
 
+Widget _miniStat(BuildContext context, String label, String value, {Color? color}) => Container(
+      width: 200,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(color: Theme.of(context).cardColor, borderRadius: BorderRadius.circular(12), border: Border.all(color: Z.lineOf(context))),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text(label, style: TextStyle(color: Z.sub(context), fontSize: 12)),
+        const SizedBox(height: 2),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: AlignmentDirectional.centerStart,
+          child: Text(value, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 17, color: color)),
+        ),
+      ]),
+    );
+
+/// One product's stock as a small tile (same look as the Products page).
 class _StockCard extends StatelessWidget {
   final DbRow r;
   final String qtyText;
@@ -276,43 +292,42 @@ class _StockCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final q = r['qty'] as int;
     final min = (r['min_stock'] as int?) ?? 0;
-    final (label, color) = q <= 0 ? (context.tr('out_of_stock'), Z.red) : q <= min ? (context.tr('low_stock'), Z.o2) : (context.tr('in_stock'), Z.g2);
+    final color = q <= 0 ? Z.red : q <= min ? Z.o2 : Z.g2;
     final fill = q <= 0 ? 0.0 : min <= 0 ? 1.0 : (q / (min * 4)).clamp(.06, 1.0);
     return ZCard(
-      padding: const EdgeInsets.all(12),
-      child: Row(children: [
-        ProductThumb(name: '${r['name']}', category: r['category'] as String?, size: 54, radius: 16),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Row(children: [
-              Expanded(child: Text('${r['name']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700))),
-              StatusBadge(label, color: color),
-            ]),
-            const SizedBox(height: 2),
-            Text('${r['sku']} • $qtyText${min > 0 ? ' • Min $min' : ''}',
-                maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Z.sub(context), fontSize: 12.5)),
-            const SizedBox(height: 8),
-            Row(children: [
-              Expanded(
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(99),
-                  child: Stack(children: [
-                    Container(height: 8, color: Z.lineOf(context)),
-                    FractionallySizedBox(
-                      widthFactor: fill,
-                      child: Container(height: 8, decoration: BoxDecoration(gradient: Z.grad(color == Z.g2 ? Z.green : color == Z.o2 ? Z.orange : [const Color(0xFFFB7185), Z.red]))),
-                    ),
-                  ]),
-                ),
-              ),
-              if (showValue) ...[
-                const SizedBox(width: 10),
-                Text(rs(r['pool_value']), style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5, color: Z.accent(context))),
-              ],
-            ]),
+      padding: const EdgeInsets.all(10),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          LetterAvatar('${r['name']}', size: 34),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              decoration: BoxDecoration(color: color.withValues(alpha: .12), borderRadius: BorderRadius.circular(10)),
+              child: Text(q <= 0 ? 'Out' : qtyText, maxLines: 1, overflow: TextOverflow.ellipsis,
+                  style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w700)),
+            ),
+          ),
+        ]),
+        const SizedBox(height: 8),
+        Text('${r['name']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
+        Text('${r['sku']}${min > 0 ? ' • alert at $min' : ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Z.sub(context), fontSize: 11.5)),
+        const Spacer(),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(99),
+          child: Stack(children: [
+            Container(height: 5, color: Z.lineOf(context)),
+            FractionallySizedBox(widthFactor: fill, child: Container(height: 5, color: color)),
           ]),
         ),
+        if (showValue) ...[
+          const SizedBox(height: 4),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.centerStart,
+            child: Text(rs(r['pool_value']), style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5, color: Z.accent(context))),
+          ),
+        ],
       ]),
     );
   }

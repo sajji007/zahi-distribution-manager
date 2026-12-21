@@ -20,6 +20,7 @@ class ProductsScreen extends StatefulWidget {
 class _ProductsScreenState extends State<ProductsScreen> {
   String q = '';
   String? cat;
+  String level = 'all'; // all | low | out (1.4.11)
   final search = TextEditingController();
   ProductPhotos? photos;
 
@@ -37,7 +38,15 @@ class _ProductsScreenState extends State<ProductsScreen> {
     photos ??= ProductPhotos(core);
     final all = q.isEmpty ? core.products.all() : core.products.search(q, activeOnly: false, limit: 500);
     final cats = {for (final p in core.products.all()) if ((p['category'] as String? ?? '').isNotEmpty) p['category'] as String}.toList()..sort();
-    final rows = cat == null ? all : all.where((p) => p['category'] == cat).toList();
+    // Stock level of each product, for the Low / Out filters and the tiles.
+    final onHand = {for (final p in all) p['id'] as String: core.stock.totalOnHand(p['id'] as String)};
+    String lvl(DbRow p) {
+      final t = onHand[p['id']]!;
+      return t <= 0 ? 'out' : t <= ((p['min_stock'] as int?) ?? 0) ? 'low' : 'ok';
+    }
+    final inCat = cat == null ? all : all.where((p) => p['category'] == cat).toList();
+    final lowN = inCat.where((p) => lvl(p) == 'low').length, outN = inCat.where((p) => lvl(p) == 'out').length;
+    final rows = level == 'all' ? inCat : inCat.where((p) => lvl(p) == level).toList();
     final canEdit = app.can(Perm.productsManage);
     final wide = MediaQuery.sizeOf(context).width >= 900;
     return PageFrame(
@@ -91,36 +100,49 @@ class _ProductsScreenState extends State<ProductsScreen> {
             onChanged: (v) => setState(() => q = v),
           ),
         ),
-        if (cats.isNotEmpty)
-          SizedBox(
-            height: 50,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: EdgeInsets.fromLTRB(wide ? 20 : 16, 4, 16, 8),
-              children: [
-                ZPill(context.tr('all'), selected: cat == null, onTap: () => setState(() => cat = null)),
-                for (final c in cats) Padding(padding: const EdgeInsetsDirectional.only(start: 8), child: ZPill(c, selected: cat == c, onTap: () => setState(() => cat = c))),
-              ],
-            ),
+        SizedBox(
+          height: 50,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: EdgeInsets.fromLTRB(wide ? 20 : 16, 4, 16, 8),
+            children: [
+              ZPill('${context.tr('all')} ${inCat.length}', selected: cat == null && level == 'all', onTap: () => setState(() {
+                    cat = null;
+                    level = 'all';
+                  })),
+              for (final c in cats)
+                Padding(padding: const EdgeInsetsDirectional.only(start: 8), child: ZPill(c, selected: cat == c, onTap: () => setState(() => cat = cat == c ? null : c))),
+              Padding(
+                padding: const EdgeInsetsDirectional.only(start: 8),
+                child: ZPill(key: const Key('filter_low'), '${context.tr('low_stock')} $lowN', selected: level == 'low', onTap: () => setState(() => level = level == 'low' ? 'all' : 'low')),
+              ),
+              Padding(
+                padding: const EdgeInsetsDirectional.only(start: 8),
+                child: ZPill(key: const Key('filter_out'), '${context.tr('out_of_stock')} $outN', selected: level == 'out', onTap: () => setState(() => level = level == 'out' ? 'all' : 'out')),
+              ),
+            ],
           ),
+        ),
         Expanded(
           child: rows.isEmpty
               ? EmptyState(context.tr('no_data'),
                   icon: Icons.inventory_2_outlined,
                   action: canEdit ? GradientButton(label: context.tr('add'), icon: Icons.add_rounded, expand: false, onPressed: () => _edit(null)) : null)
               : LayoutBuilder(builder: (context, c) {
-                  final cols = (c.maxWidth / (wide ? 230 : 180)).floor().clamp(2, 8);
+                  // 1.4.11 small tiles (his pick "B"): about 6 a row on a PC.
+                  final cols = (c.maxWidth / (wide ? 190 : 170)).floor().clamp(2, 10);
                   return GridView.builder(
                     padding: EdgeInsets.fromLTRB(wide ? 20 : 16, 6, wide ? 20 : 16, 90),
                     gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                       crossAxisCount: cols,
-                      mainAxisSpacing: 14,
-                      crossAxisSpacing: 14,
-                      mainAxisExtent: wide ? 268 : 250,
+                      mainAxisSpacing: 8,
+                      crossAxisSpacing: 8,
+                      mainAxisExtent: 132,
                     ),
                     itemCount: rows.length,
                     itemBuilder: (c, i) => _ProductCard(
                       p: rows[i],
+                      total: onHand[rows[i]['id']]!,
                       photo: photos!.of(rows[i]['id'] as String),
                       onTap: canEdit ? () => _edit(rows[i]) : null,
                     ),
@@ -134,26 +156,21 @@ class _ProductsScreenState extends State<ProductsScreen> {
 
 class _ProductCard extends StatelessWidget {
   final DbRow p;
+  final int total;
   final Uint8List? photo;
   final VoidCallback? onTap;
-  const _ProductCard({required this.p, this.photo, this.onTap});
+  const _ProductCard({required this.p, required this.total, this.photo, this.onTap});
 
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     final core = app.core;
     final id = p['id'] as String;
-    final total = core.stock.totalOnHand(id);
     final min = (p['min_stock'] as int?) ?? 0;
     final active = p['active'] == 1;
     final name = app.rtl && (p['name_ur'] as String? ?? '').isNotEmpty ? p['name_ur'] as String : p['name'] as String;
-    final (label, color) = !active
-        ? ('Inactive', Z.muted)
-        : total <= 0
-            ? (context.tr('out_of_stock'), Z.red)
-            : total <= min
-                ? (context.tr('low_stock'), Z.o2)
-                : (context.tr('in_stock'), Z.g2);
+    final color = !active ? Z.muted : total <= 0 ? Z.red : total <= min ? Z.o2 : Z.g2;
+    final stockText = !active ? 'Inactive' : total <= 0 ? 'Out' : core.products.describeQty(id, total);
     return Opacity(
       opacity: active ? 1 : .6,
       child: ZCard(
@@ -161,30 +178,29 @@ class _ProductCard extends StatelessWidget {
         padding: const EdgeInsets.all(10),
         onTap: onTap,
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Stack(children: [
-            ProductThumb(name: p['name'] as String, category: p['category'] as String?, photo: photo, size: double.infinity, height: 120, radius: 16),
-            PositionedDirectional(top: 8, start: 8, child: StatusBadge(label, color: color, solid: true)),
-          ]),
-          const SizedBox(height: 10),
-          Text(name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, height: 1.25)),
-          const SizedBox(height: 2),
-          Text('${p['sku']} • ${p['base_unit']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Z.sub(context), fontSize: 12)),
-          const Spacer(),
           Row(children: [
-            Expanded(
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: AlignmentDirectional.centerStart,
-                child: Text(rs(p['retail_price']), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: Z.accent(context))),
+            photo != null
+                ? ClipRRect(borderRadius: BorderRadius.circular(8), child: Image.memory(photo!, width: 34, height: 34, fit: BoxFit.cover))
+                : LetterAvatar(p['name'] as String, size: 34),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(color: color.withValues(alpha: .12), borderRadius: BorderRadius.circular(10)),
+                child: Text(stockText, maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w700)),
               ),
             ),
-            const SizedBox(width: 6),
-            Flexible(
-              child: Text(core.products.describeQty(id, total),
-                  maxLines: 1, overflow: TextOverflow.ellipsis, textAlign: TextAlign.end,
-                  style: TextStyle(color: Z.sub(context), fontSize: 11.5, fontWeight: FontWeight.w600)),
-            ),
           ]),
+          const SizedBox(height: 8),
+          Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
+          Text('${p['sku']} • ${p['base_unit']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Z.sub(context), fontSize: 11.5)),
+          const Spacer(),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.centerStart,
+            child: Text(rs(p['retail_price']), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: Z.accent(context))),
+          ),
         ]),
       ),
     );
