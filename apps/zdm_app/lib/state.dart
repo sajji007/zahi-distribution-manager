@@ -239,7 +239,11 @@ class AppState extends ChangeNotifier {
     }
     actor = a;
     _lastActivity = DateTime.now();
-    if (!pin) shareOwnerLogin();
+    if (!pin) {
+      try {
+        shareOwnerLogin();
+      } catch (_) {}
+    }
     unawaited(refreshLicense());
     unawaited(autoBackupIfDue());
     notifyListeners();
@@ -400,38 +404,100 @@ class AppState extends ChangeNotifier {
 
   bool get _ownerLogin => actor != null && (actor!.roleName == DefaultRoles.owner || actor!.roleName == DefaultRoles.admin);
 
-  /// One login for the Owner and Administrator across every business on
-  /// this PC (1.4.11): their username, password and PIN are copied to the
-  /// other business files, with the same role there. Staff (salesmen,
-  /// bookers, managers ...) stay separate in each business.
+  /// Same login in more than one business on this PC (1.4.11).
+  /// Owner and Administrator: their username, password and PIN go to every
+  /// business. Anyone else (e.g. a salesman) only to the businesses the
+  /// owner ticked for that user (Users > edit > "Also works in", off by
+  /// default). Routes, recovery and cash stay separate in each business.
   void shareOwnerLogin() {
-    if (isFieldDevice || dbPath == ':memory:' || !_ownerLogin) return;
+    if (isFieldDevice || dbPath == ':memory:' || actor == null) return;
     final b = businesses;
     if (b.list.length < 2) return;
-    final u = db.one('SELECT u.*, r.name role_name FROM users u JOIN roles r ON r.id = u.role_id WHERE u.id = ?', [actor!.userId]);
-    if (u == null) return;
-    for (final x in b.list) {
-      final path = '$dataDir${Platform.pathSeparator}${b.fileOf(x['id'] as String)}';
-      if (path == dbPath || !File(path).existsSync()) continue;
-      final other = ZdmDatabase.open(path);
+    final targets = _ownerLogin ? [for (final x in b.list) x['id'] as String] : sharedBusinessesOf(actor!.userId).toList();
+    for (final id in targets) {
+      if (id == b.current) continue;
       try {
-        final role = other.one('SELECT id FROM roles WHERE name = ?', [u['role_name']]);
-        if (role == null) continue; // that business is not set up yet
-        final have = other.one('SELECT id FROM users WHERE username = ?', [u['username']]);
-        if (have != null) {
-          other.exec('UPDATE users SET password_hash = ?, pin_hash = ?, display_name = ?, role_id = ?, active = 1, rev = rev + 1 WHERE id = ?',
-              [u['password_hash'], u['pin_hash'], u['display_name'], role['id'], have['id']]);
-        } else {
-          other.insert('users', {
-            'id': Ids.newId(), 'username': u['username'], 'display_name': u['display_name'], 'role_id': role['id'],
-            'password_hash': u['password_hash'], 'pin_hash': u['pin_hash'], 'created_at': u['created_at'],
-          });
-        }
+        _copyUserTo(actor!.userId, id);
       } catch (_) {
         // A business file that cannot be opened now is skipped; next login tries again.
+      }
+    }
+  }
+
+  Map<String, List<String>> _sharedMap(ZdmDatabase d) {
+    try {
+      return (jsonDecode(d.setting('shared_users') ?? '{}') as Map).map((k, v) => MapEntry(k as String, (v as List).cast<String>()));
+    } catch (_) {
+      return {};
+    }
+  }
+
+  /// Other businesses where this user also works (owner's tick).
+  Set<String> sharedBusinessesOf(String userId) => {...?_sharedMap(db)[userId]};
+
+  /// Owner/Admin ticks or unticks "Also works in [businessId]" for a user.
+  void setUserInBusiness(String userId, String businessId, bool on) {
+    if (!_ownerLogin) throw ValidationError('not_allowed', 'Only the Owner or Administrator can do this');
+    final b = businesses;
+    final m = _sharedMap(db);
+    final list = {...?m[userId]};
+    on ? list.add(businessId) : list.remove(businessId);
+    m[userId] = list.toList();
+    db.setSetting('shared_users', jsonEncode(m));
+    if (on) {
+      _copyUserTo(userId, businessId);
+    } else {
+      final other = ZdmDatabase.open('$dataDir${Platform.pathSeparator}${b.fileOf(businessId)}');
+      try {
+        other.exec('UPDATE users SET active = 0, rev = rev + 1 WHERE id = ?', [userId]);
+        final om = _sharedMap(other);
+        om[userId] = [...?om[userId]]..remove(b.current);
+        other.setSetting('shared_users', jsonEncode(om));
       } finally {
         other.raw.dispose();
       }
+    }
+  }
+
+  /// Copies one login (and its staff record) into another business file.
+  void _copyUserTo(String userId, String businessId) {
+    final b = businesses;
+    final path = '$dataDir${Platform.pathSeparator}${b.fileOf(businessId)}';
+    if (path == dbPath || !File(path).existsSync()) return;
+    final u = db.one('SELECT u.*, r.name role_name FROM users u JOIN roles r ON r.id = u.role_id WHERE u.id = ?', [userId]);
+    if (u == null) return;
+    final staff = u['staff_id'] == null ? null : db.one('SELECT * FROM staff WHERE id = ?', [u['staff_id']]);
+    final other = ZdmDatabase.open(path);
+    try {
+      final role = other.one('SELECT id FROM roles WHERE name = ?', [u['role_name']]);
+      if (role == null) return; // that business is not set up yet
+      final byName = other.one('SELECT id FROM users WHERE username = ?', [u['username']]);
+      final owner = u['role_name'] == DefaultRoles.owner || u['role_name'] == DefaultRoles.admin;
+      if (byName != null && byName['id'] != userId && !owner) {
+        throw ValidationError('username_taken', 'Username ${u['username']} is already used by someone else in ${b.nameOf(b.list.firstWhere((x) => x['id'] == businessId))}');
+      }
+      if (staff != null && other.one('SELECT id FROM staff WHERE id = ?', [staff['id']]) == null) {
+        other.insert('staff', {...staff});
+      }
+      final id = byName?['id'] ?? userId;
+      if (other.one('SELECT id FROM users WHERE id = ?', [id]) != null) {
+        other.exec('UPDATE users SET password_hash = ?, pin_hash = ?, display_name = ?, role_id = ?, active = 1, rev = rev + 1 WHERE id = ?',
+            [u['password_hash'], u['pin_hash'], u['display_name'], role['id'], id]);
+      } else {
+        other.insert('users', {
+          'id': userId, 'username': u['username'], 'display_name': u['display_name'], 'role_id': role['id'],
+          'staff_id': staff?['id'], 'password_hash': u['password_hash'], 'pin_hash': u['pin_hash'],
+          'extra_permissions': u['extra_permissions'], 'denied_permissions': u['denied_permissions'], 'created_at': u['created_at'],
+        });
+      }
+      if (!owner) {
+        // The other business knows the tick too, so a login there sends changes back.
+        final om = _sharedMap(other);
+        om[userId] = {...?om[userId], b.current}.toList();
+        other.setSetting('shared_users', jsonEncode(om));
+      }
+    } finally {
+      other.raw.dispose();
     }
   }
 

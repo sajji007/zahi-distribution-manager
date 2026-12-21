@@ -46,4 +46,33 @@ void main() {
     app.db.raw.dispose();
     dir.deleteSync(recursive: true);
   });
+
+  test('a salesman works in the other business only when the owner ticks it', () async {
+    final dir = Directory.systemTemp.createTempSync('zdm-biz3');
+    final app = await AppState.open(dir.path);
+    final sys = Actor.system();
+    app.core.users.create(sys, username: 'sajjad', displayName: 'Sajjad', role: DefaultRoles.owner, password: 'pass1234');
+    final st = app.core.staff.create(sys, name: 'Bilal', kind: 'salesman');
+    final bilal = app.core.users.create(sys, username: 'bilal', displayName: 'Bilal', role: DefaultRoles.salesman, password: 'bilal123', staffId: st);
+    await app.addBusiness('Shop Two');
+    app.core.users.create(sys, username: 'boss2', displayName: 'Boss two', role: DefaultRoles.owner, password: 'other123');
+    await app.switchBusiness('b1');
+    app.login('sajjad', 'pass1234');
+    await app.switchBusiness('b2');
+    expect(app.db.intOf("SELECT COUNT(*) FROM users WHERE username = 'bilal'"), 0); // not ticked: not there
+    await app.switchBusiness('b1');
+    app.login('sajjad', 'pass1234');
+    app.setUserInBusiness(bilal, 'b2', true);
+    await app.switchBusiness('b2');
+    expect(app.login('bilal', 'bilal123').displayName, 'Bilal');
+    expect(app.db.intOf('SELECT COUNT(*) FROM staff WHERE id = ?', [st]), 1);
+    app.logout();
+    await app.switchBusiness('b1');
+    app.login('sajjad', 'pass1234');
+    app.setUserInBusiness(bilal, 'b2', false);
+    await app.switchBusiness('b2');
+    expect(() => app.login('bilal', 'bilal123'), throwsA(anything));
+    app.db.raw.dispose();
+    dir.deleteSync(recursive: true);
+  });
 }

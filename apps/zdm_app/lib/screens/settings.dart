@@ -654,6 +654,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   decoration: InputDecoration(labelText: 'New ${context.tr('password')} (leave empty to keep)')),
               TextField(controller: pin, obscureText: true, keyboardType: TextInputType.number,
                   decoration: const InputDecoration(labelText: 'New PIN for phone (4-6 digits, leave empty to keep)')),
+              // 1.4.11: one login in more than one business (owner's tick, off by default).
+              if (!app.isFieldDevice && app.businesses.list.length > 1 && !self &&
+                  role != DefaultRoles.owner && role != DefaultRoles.admin && app.can(Perm.setup)) ...[
+                const SizedBox(height: 12),
+                const Text('Also works in', style: TextStyle(fontWeight: FontWeight.bold)),
+                const Text('Same username and password there. Routes, recovery and cash stay separate in each business; '
+                    'the business is picked at login.'),
+                for (final bz in app.businesses.list)
+                  if (bz['id'] != app.businesses.current)
+                    CheckboxListTile(
+                      key: Key('user_in_${bz['id']}'),
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(app.businesses.nameOf(bz)),
+                      value: app.sharedBusinessesOf(uid).contains(bz['id']),
+                      onChanged: (v) {
+                        guarded(c, () {
+                          app.setUserInBusiness(uid, bz['id'] as String, v == true);
+                          return true;
+                        });
+                        set(() {});
+                      },
+                    ),
+              ],
               const SizedBox(height: 12),
               const Text('Permissions', style: TextStyle(fontWeight: FontWeight.bold)),
               const Text('Ticked by the role; you can add or remove single ones for this user.'),
