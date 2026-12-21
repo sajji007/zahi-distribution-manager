@@ -110,7 +110,7 @@ class PdfRenderer {
       );
     }
 
-    final qr = _qr(d, small ? (paper == Paper.roll58 ? 70 : 84) : 80, base);
+    final qr = _qr(d, small ? (paper == Paper.roll58 ? 56 : 70) : 80, base, labelWidth: small ? (paper == Paper.roll58 ? 64 : 80) : null);
     final body = <pw.Widget>[
       if (d.logo != null) pw.Center(child: pw.Image(pw.MemoryImage(d.logo!), height: small ? 36 : 56, fit: pw.BoxFit.contain)),
       pw.Center(child: pw.Text(d.businessName, style: pw.TextStyle(fontSize: base + (small ? 3 : 7), fontWeight: pw.FontWeight.bold, color: small ? null : blue))),
@@ -128,10 +128,15 @@ class PdfRenderer {
           pw.Spacer(),
           pw.SizedBox(width: 220, child: pw.Column(children: d.totals.map(kv).toList())),
         ])
-      else ...[
+      else if (qr != null && d.totals.length > 1) ...[
+        pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+          qr,
+          pw.SizedBox(width: 6),
+          pw.Expanded(child: pw.Column(children: d.totals.sublist(0, d.totals.length - 1).map(kv).toList())),
+        ]),
+        kv(d.totals.last),
+      ] else
         ...d.totals.map(kv),
-        if (qr != null) ...[pw.SizedBox(height: 4), pw.Center(child: qr)],
-      ],
       pw.Divider(thickness: 0.5),
       for (final f in d.footer) pw.Center(child: pw.Text(f, style: pw.TextStyle(fontSize: base - 1))),
     ];
@@ -286,7 +291,17 @@ class PdfRenderer {
       }
     }
     body.add(dashed());
-    body.addAll(rest.map((k) => kv(k)));
+    // QR beside Subtotal / Total / Previous balance (saves paper), total due below.
+    final qrRoll = _qr(d, paper == Paper.roll58 ? 56 : 70, base, labelWidth: paper == Paper.roll58 ? 64 : 80);
+    if (qrRoll != null) {
+      body.add(pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+        qrRoll,
+        pw.SizedBox(width: 6),
+        pw.Expanded(child: pw.Column(children: rest.map((k) => kv(k)).toList())),
+      ]));
+    } else {
+      body.addAll(rest.map((k) => kv(k)));
+    }
     if (last != null) {
       body.add(modern
           ? pw.Container(
@@ -295,11 +310,6 @@ class PdfRenderer {
               decoration: pw.BoxDecoration(border: pw.Border.all(width: 1.2)),
               child: kv(last, style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: base + 3)))
           : kv(last, style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: base + 1)));
-    }
-    final qrRoll = _qr(d, paper == Paper.roll58 ? 70 : 84, base);
-    if (qrRoll != null) {
-      body.add(pw.SizedBox(height: 4));
-      body.add(pw.Center(child: qrRoll));
     }
     body.add(dashed());
     for (final f in d.footer) {
@@ -310,13 +320,13 @@ class PdfRenderer {
   }
 
   /// The payment QR picture with its line under it, or null.
-  static pw.Widget? _qr(PrintDoc d, double size, double base) {
+  static pw.Widget? _qr(PrintDoc d, double size, double base, {double? labelWidth}) {
     if (d.qr == null) return null;
     return pw.Column(mainAxisSize: pw.MainAxisSize.min, children: [
       pw.Image(pw.MemoryImage(d.qr!), width: size, height: size, fit: pw.BoxFit.contain),
       if ((d.qrLabel ?? '').isNotEmpty)
         pw.SizedBox(
-            width: size + 80,
+            width: labelWidth ?? size + 80,
             child: pw.Text(d.qrLabel!, textAlign: pw.TextAlign.center, style: pw.TextStyle(fontSize: base - 1.5),
                 textDirection: _dirOf(d.qrLabel!))),
     ]);
