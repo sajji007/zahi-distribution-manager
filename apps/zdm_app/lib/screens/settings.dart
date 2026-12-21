@@ -308,7 +308,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ('customer_code', 'Customer code (C-000001)', true), ('customer_mobile', 'Customer mobile', false),
             ('salesman', 'Salesman name', true), ('previous', 'Previous balance and total due', true),
             ('paid', 'Paid and remaining balance', true), ('containers', 'Bottles/crates with the customer', true),
-            ('thanks', 'Thank-you line', true),
+            ('thanks', 'Thank-you line', true), ('qr', 'Payment QR picture', true),
           ])
             CheckboxListTile(
               key: Key('print_show_${o.$1}'),
@@ -323,7 +323,41 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 setState(() {});
               },
             ),
-          for (final k in const [('print_header', 'Extra line under business name'), ('print_thanks', 'Thank-you line (empty = default)')])
+          // 1.4.9: payment QR picture (JazzCash / Easypaisa / bank) for bills.
+          Builder(builder: (context) {
+            final qr = printQr(core.db);
+            return ListTile(
+              key: const Key('print_qr_tile'),
+              leading: qr == null
+                  ? const Icon(Icons.qr_code_2_rounded)
+                  : Image.memory(qr, width: 44, height: 44, fit: BoxFit.contain),
+              title: const Text('Payment QR on bills'),
+              subtitle: Text(qr == null ? 'Upload your JazzCash, Easypaisa or bank QR picture' : 'Prints near the total when "Payment QR picture" is ticked'),
+              trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                IconButton(
+                  key: const Key('print_qr_upload'),
+                  tooltip: 'Upload QR picture',
+                  icon: const Icon(Icons.upload_rounded),
+                  onPressed: () async {
+                    final f = await pickFile(context, extensions: ['png', 'jpg', 'jpeg']);
+                    if (f == null || !context.mounted) return;
+                    guarded(context, () => core.setup.setPrintQr(app.actor!, f.bytes), success: 'QR saved');
+                    setState(() {});
+                  },
+                ),
+                if (qr != null)
+                  IconButton(
+                    tooltip: 'Remove QR',
+                    icon: const Icon(Icons.delete_outline),
+                    onPressed: () {
+                      guarded(context, () => core.setup.setPrintQr(app.actor!, null));
+                      setState(() {});
+                    },
+                  ),
+              ]),
+            );
+          }),
+          for (final k in const [('print_qr_label', 'Line under the QR (empty = "Scan to pay")'), ('print_header', 'Extra line under business name'), ('print_thanks', 'Thank-you line (empty = default)')])
             ListTile(
               dense: true,
               title: Text(k.$2),

@@ -49,5 +49,16 @@ void main() {
     expect(d.meta.firstWhere((k) => k.label == 'Customer').value, 'Ali Store');
     expect(d.meta.firstWhere((k) => k.label == 'Mobile').value, '03001112223');
     expect(() => c.setup.setSetting(w.owner, 'sync_key', 'x'), throwsA(anything));
+    // Payment QR: uploaded in Printer settings, printed when ticked.
+    expect(d.qr, isNull);
+    final png = [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0];
+    c.setup.setPrintQr(w.owner, png);
+    c.setup.setSetting(w.owner, 'print_qr_label', 'JazzCash 0300-1234567');
+    d = c.printing.invoice(w.owner, inv);
+    expect(d.qr, isNotNull);
+    expect(d.qrLabel, 'JazzCash 0300-1234567');
+    c.setup.setSetting(w.owner, 'print_show_qr', '0');
+    expect(c.printing.invoice(w.owner, inv).qr, isNull);
+    expect(() => c.setup.setPrintQr(w.owner, [1, 2, 3]), throwsA(anything));
   });
 }

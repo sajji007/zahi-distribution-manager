@@ -38,6 +38,17 @@ Uint8List? companyLogo(ZdmDatabase db) {
   }
 }
 
+/// The payment QR picture saved in Printer settings, or null.
+Uint8List? printQr(ZdmDatabase db) {
+  final b = db.setting('print_qr');
+  if (b == null || b.isEmpty) return null;
+  try {
+    return base64Decode(b);
+  } catch (_) {
+    return null;
+  }
+}
+
 class PrintDoc {
   final String lang; // en or ur
   final String businessName;
@@ -50,9 +61,13 @@ class PrintDoc {
   final List<String> footer;
   /// Company logo (PNG or JPEG) shown at the top of printed pages.
   final Uint8List? logo;
+  /// Payment QR picture (JazzCash / Easypaisa / bank) printed near the
+  /// totals, with a short line under it (1.4.9, Printer settings).
+  final Uint8List? qr;
+  final String? qrLabel;
   const PrintDoc({required this.lang, required this.businessName, required this.businessLines, required this.title,
       required this.meta, this.columns = const [], this.lines = const [], this.totals = const [], this.footer = const [],
-      this.logo});
+      this.logo, this.qr, this.qrLabel});
   bool get rtl => lang == 'ur';
 }
 
@@ -102,6 +117,7 @@ class PrintLabels {
     'signature': ['Signature', 'دستخط'],
     'salesman': ['Salesman', 'سیلز مین'],
     'mobile': ['Mobile', 'موبائل'],
+    'scan_to_pay': ['Scan to pay', 'ادائیگی کے لیے اسکین کریں'],
     'cash': ['Cash', 'نقد'],
     'bank': ['Bank', 'بینک'],
     'jazzcash': ['JazzCash', 'جاز کیش'],
@@ -188,6 +204,8 @@ class PrintService {
       businessName: bn,
       businessLines: bl,
       logo: show('logo') ? companyLogo(db) : null,
+      qr: show('qr') ? printQr(db) : null,
+      qrLabel: (db.setting('print_qr_label') ?? '').isNotEmpty ? db.setting('print_qr_label') : _l('scan_to_pay', lang),
       title: _l(cash ? 'cash_memo' : 'invoice', lang),
       meta: [
         PrintKV(_l('no', lang), inv['invoice_no'] as String),

@@ -20,6 +20,8 @@ Future<void> main(List<String> args) async {
   final logo = args.length > 1 ? File(args[1]).readAsBytesSync() : null;
   final d = PrintDoc(
     logo: logo,
+    qr: args.length > 3 ? File(args[3]).readAsBytesSync() : null,
+    qrLabel: 'JazzCash / Easypaisa: scan to pay',
     lang: 'en',
     businessName: 'Al Noor Traders',
     businessLines: const ['Main Bazar, Khairpur Tamewali', 'Ph: 0300-1234567'],

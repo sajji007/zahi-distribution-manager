@@ -263,12 +263,29 @@ class SetupService {
       'print_size', 'backup_folder', 'backup_daily', 'theme', 'business2_name',
     };
     // 1.4.9: bill design, font and what prints (print_show_*).
-    const printKeys = {'print_style_a4', 'print_style_roll', 'print_font'};
+    const printKeys = {'print_style_a4', 'print_style_roll', 'print_font', 'print_qr_label'};
     require(editable.contains(key) || printKeys.contains(key) || RegExp(r'^print_show_[a-z_]+$').hasMatch(key),
         'not_editable', 'This setting cannot be changed here');
     final old = db.setting(key);
     db.setSetting(key, value);
     ctx.audit(actor, 'settings.change', details: {'key': key, 'old': old, 'new': value});
+  }
+
+  /// Saves (or with null removes) the payment QR picture printed on bills
+  /// (Printer settings). PNG or JPEG, up to 512 KB, kept in the database.
+  void setPrintQr(Actor actor, List<int>? bytes) {
+    actor.require(Perm.settingsManage);
+    ctx.guardWrite();
+    if (bytes == null) {
+      db.setSetting('print_qr', null);
+    } else {
+      final png = bytes.length > 8 && bytes[0] == 0x89 && bytes[1] == 0x50 && bytes[2] == 0x4E && bytes[3] == 0x47;
+      final jpg = bytes.length > 3 && bytes[0] == 0xFF && bytes[1] == 0xD8;
+      require(png || jpg, 'bad_qr', 'The QR must be a PNG or JPEG picture');
+      require(bytes.length <= 512 * 1024, 'qr_too_big', 'The QR picture must be smaller than 512 KB');
+      db.setSetting('print_qr', base64Encode(bytes));
+    }
+    ctx.audit(actor, 'settings.print_qr', details: {'bytes': bytes?.length ?? 0});
   }
 
   /// Saves (or with null removes) the company logo printed on invoices and
