@@ -1,5 +1,11 @@
 # Release notes
 
+## 1.4.13 (21 December 2026, reset of stock and profit, profit check, route slips, unverified on devices)
+- Settings > Fresh start: "Set stock, profit and expenses to zero" (owner only, PC only; owner username and password, type ZERO, backup saved first). Customers and their udhaar, suppliers, cash and bank, bills and products stay. Stock, profit and expenses up to today go to zero; then add stock with Add purchase at the real rate, and profit counts from then. Replaces "Start profit from today".
+- Reports > Profit and accounts > Profit check: per product, quantity sold and free, sale, sale rate, cost used per unit, purchase rate, profit and profit per unit; flags "Cost differs" and "No purchase rate". Bills from before the reset are left out.
+- Cancelling a bill or expense made before the profit start no longer changes today's profit.
+- Route customer list print: pick shops from-to and how many on each slip (all, 10, 20, 30); each slip prints on its own so a roll printer cuts after it.
+
 ## 1.4.12 (21 December 2026, edit and delete money entries, bill designer, faster sync, unverified on devices)
 - Edit and Delete (Owner/Admin only, reason needed; the old entry stays as cancelled): Expenses (tap a row), Purchases > Supplier payments (new tab), recoveries in a customer's statement, Field team > Cash received from staff, Cash to bank (Manage > Accounts). Activity also lists supplier payments and cash to bank.
 - Printer settings: new Business tab (logo, business name, phone, address, footers) and Layout tab (bill designer): each part of the bill can be made bigger or smaller, moved up or down, and its words changed; the preview shows it. Printer tab: bill paper A4 / 80mm / 58mm chosen in advance, and a note that a thermal printer shows once its Windows driver is installed.
