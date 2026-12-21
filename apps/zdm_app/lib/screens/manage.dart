@@ -5,6 +5,7 @@ import '../i18n.dart';
 import '../state.dart';
 import '../ui/zui.dart';
 import '../ui/widgets.dart';
+import 'activity.dart';
 import '../ui/documents.dart' show openWhatsApp, showDocument;
 
 /// Office setup that changes less often: routes, staff, schemes and the
@@ -711,6 +712,15 @@ class _AccountsTabState extends State<_AccountsTab> {
           dense: true,
           title: Text('${e['entry_no']} • ${e['memo'] ?? e['source_type']}'),
           subtitle: Text('${e['date']} • ${e['source_type']}${e['reversed_by'] != null ? ' • reversed' : ''}${e['reversal_of'] != null ? ' • reversal' : ''}'),
+          // Owner/Admin: tap a "Cash to bank" entry to edit or delete it.
+          onTap: e['source_type'] == 'manual' && e['reversed_by'] == null && '${e['memo']}'.startsWith('Cash to bank') && app.can(Perm.setup)
+              ? () async {
+                  if (await editEntry(context, {
+                    'type': 'bank_transfer', 'id': e['id'], 'status': '', 'amount': e['amount'], 'no': e['entry_no'],
+                    'party': e['memo'], 'date': e['date'], 'by_name': null,
+                  })) setState(() {});
+                }
+              : null,
           trailing: Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
             Text(rs(e['amount'])),
             if (e['source_type'] == 'manual' && e['reversed_by'] == null && app.can(Perm.accountingReverse))

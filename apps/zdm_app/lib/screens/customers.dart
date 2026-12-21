@@ -7,6 +7,7 @@ import '../state.dart';
 import '../ui/zui.dart';
 import '../ui/documents.dart';
 import '../ui/widgets.dart';
+import 'activity.dart';
 import '../ui/proof.dart';
 import 'customer_prices.dart';
 import 'returns.dart';
@@ -578,10 +579,29 @@ class _CustomerDetailState extends State<CustomerDetail> {
             rows: core.customers.statement(widget.customerId).reversed.take(200).toList(),
             columns: const ['date', 'entry_no', 'memo', 'debit', 'credit', 'balance'],
             money: const {'debit', 'credit', 'balance'},
+            // Owner/Admin: tap a recovery to edit or delete it.
+            onTap: app.can(Perm.setup) ? (r) => _editRecovery(context, r) : null,
           ),
         ],
       ]),
     );
+  }
+
+  Future<void> _editRecovery(BuildContext context, DbRow line) async {
+    final app = AppScope.read(context);
+    if (line['source_type'] != 'receipt') {
+      toast(context, 'Only a recovery can be changed here. Change a sale from Activity.');
+      return;
+    }
+    final r = app.core.db.one(
+        "SELECT x.*, c.name party, u.display_name by_name FROM receipts x JOIN customers c ON c.id = x.customer_id "
+        'LEFT JOIN users u ON u.id = x.created_by WHERE x.id = ?', [line['source_id']]);
+    if (r == null) return;
+    final changed = await editEntry(context, {
+      'type': r['kind'] == 'sale_payment' ? 'payment' : 'recovery', 'id': r['id'], 'status': r['status'] == 'posted' ? '' : r['status'],
+      'amount': r['amount'], 'no': r['receipt_no'], 'party': r['party'], 'date': r['date'], 'by_name': r['by_name'],
+    });
+    if (changed && context.mounted) setState(() {});
   }
 }
 

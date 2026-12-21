@@ -361,6 +361,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
         ],
+        // 1.4.12 (his ask): moved here from Reports so it is not pressed by mistake.
+        if (app.can(Perm.setup) && !app.isFieldDevice) ...[
+          const SizedBox(height: 18),
+          Text(app.db.setting('profit_from') == null
+              ? 'Start profit from today: every sale so far shows profit 0, and profit counts only from new sales. A backup is saved first.'
+              : 'Profit is counted from ${app.db.setting('profit_from')}. Use this again only if purchase rates were wrong.'),
+          const SizedBox(height: 8),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: OutlinedButton.icon(
+              key: const Key('profit_from_today'),
+              icon: const Icon(Icons.restart_alt_rounded),
+              label: const Text('Start profit from today'),
+              onPressed: () async {
+                final typed = await _ask(context, 'Type PROFIT to set old profit to 0 and count profit from new sales only', '');
+                if (typed?.trim().toUpperCase() != 'PROFIT' || !context.mounted) return;
+                final r = await guardedAsync(context, () async {
+                  await core.backups.create(Actor.system(), await app.backupDir(), kind: 'auto');
+                  return core.stock.startProfitFromNow(app.actor!);
+                });
+                if (r != null && context.mounted) {
+                  toast(context, 'Done: ${r['lines']} old sale line(s) set to no profit. Profit now counts from new sales.');
+                  setState(() {});
+                }
+              },
+            ),
+          ),
+        ],
         _section(context, 'About'),
         const ListTile(
           leading: Icon(Icons.info_outline),

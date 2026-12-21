@@ -258,7 +258,7 @@ class TeamService {
     actor.require(Perm.reportsView);
     final u = userId == null ? '' : ' AND x.created_by = ?';
     final args = <Object?>[];
-    for (var i = 0; i < 5; i++) {
+    for (var i = 0; i < 7; i++) {
       args.addAll([from, to]);
       if (userId != null) args.add(userId);
     }
@@ -278,6 +278,14 @@ SELECT y.*, us.display_name by_name FROM (
   UNION ALL
   SELECT 'cash_handover', x.id, '', x.date, us2.display_name, x.amount, x.status, x.received_by, x.created_at
     FROM cash_handovers x LEFT JOIN users us2 ON us2.id = x.user_id WHERE x.date BETWEEN ? AND ?${userId == null ? '' : ' AND x.user_id = ?'}
+  UNION ALL
+  SELECT 'supplier_payment', x.id, x.payment_no, x.date, s.name, x.amount, CASE WHEN je.reversed_by IS NULL THEN 'posted' ELSE 'cancelled' END,
+    x.created_by, x.created_at FROM supplier_payments x JOIN suppliers s ON s.id = x.supplier_id LEFT JOIN journal_entries je ON je.id = x.journal_id
+    WHERE x.date BETWEEN ? AND ?$u
+  UNION ALL
+  SELECT 'bank_transfer', je.id, je.entry_no, je.date, je.memo, (SELECT SUM(debit) FROM journal_lines l WHERE l.entry_id = je.id),
+    CASE WHEN je.reversed_by IS NULL THEN 'posted' ELSE 'cancelled' END, je.created_by, je.created_at FROM journal_entries je
+    WHERE je.source_type = 'manual' AND je.memo LIKE 'Cash to bank%' AND je.date BETWEEN ? AND ?${u.replaceAll('x.', 'je.')}
 ) y LEFT JOIN users us ON us.id = y.created_by ORDER BY y.created_at DESC LIMIT 500''', args);
   }
 

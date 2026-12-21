@@ -6,6 +6,7 @@ import '../state.dart';
 import '../ui/zui.dart';
 import '../ui/lines.dart';
 import '../ui/widgets.dart';
+import 'activity.dart';
 
 class PurchasesScreen extends StatefulWidget {
   const PurchasesScreen({super.key});
@@ -19,7 +20,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
     final app = AppScope.of(context);
     final core = app.core;
     return DefaultTabController(
-      length: 3,
+      length: 4,
       child: PageFrame(
         title: context.tr('purchases'),
         actions: [
@@ -35,7 +36,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
                 label: Text(context.tr('add')))
             : null,
         body: Column(children: [
-          Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 8), child: TabBar(isScrollable: true, tabAlignment: TabAlignment.start, tabs: [Tab(text: context.tr('purchases')), const Tab(text: 'Purchase orders'), Tab(text: context.tr('suppliers'))])),
+          Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 8), child: TabBar(isScrollable: true, tabAlignment: TabAlignment.start, tabs: [Tab(text: context.tr('purchases')), const Tab(text: 'Purchase orders'), Tab(text: context.tr('suppliers')), const Tab(text: 'Supplier payments')])),
           Expanded(
             child: TabBarView(children: [
               ListView(children: [
@@ -96,6 +97,25 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
                       if (await _pay(context, s)) setState(() {});
                     } : null,
                   ),
+              ]),
+              ListView(children: [
+                if (app.can(Perm.setup))
+                  const Padding(padding: EdgeInsets.fromLTRB(12, 4, 12, 4), child: Text('Tap a payment to edit or delete it.')),
+                RowsTable(
+                  rows: [for (final p in core.suppliers.payments()) {...p, 'method': PrintLabels.of(p['method'] as String, app.lang)}],
+                  columns: const ['date', 'payment_no', 'supplier', 'amount', 'method', 'ref', 'status'],
+                  headers: const {'date': 'Date', 'payment_no': 'No', 'supplier': 'Supplier', 'amount': 'Amount', 'method': 'Method',
+                    'ref': 'Reference', 'status': 'Status'},
+                  money: const {'amount'},
+                  onTap: app.can(Perm.setup)
+                      ? (p) async {
+                          if (await editEntry(context, {
+                            'type': 'supplier_payment', 'id': p['id'], 'status': p['status'], 'amount': p['amount'], 'no': p['payment_no'],
+                            'party': p['supplier'], 'date': p['date'], 'by_name': p['by_name'],
+                          })) setState(() {});
+                        }
+                      : null,
+                ),
               ]),
             ]),
           ),

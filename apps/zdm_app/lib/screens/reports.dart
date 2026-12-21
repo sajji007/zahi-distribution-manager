@@ -286,14 +286,6 @@ class _ReportsScreenState extends State<ReportsScreen> {
     return PageFrame(
       title: context.tr('reports'),
       actions: [
-        // 1.4.11 (his ask): purchase rates came in late, so profit starts from today.
-        if (app.can(Perm.setup) && !app.isFieldDevice)
-          TextButton.icon(
-            key: const Key('profit_from_today'),
-            icon: const Icon(Icons.restart_alt_rounded),
-            label: Text(app.db.setting('profit_from') == null ? 'Start profit from today' : 'Profit from ${app.db.setting('profit_from')}'),
-            onPressed: () => _startProfit(context),
-          ),
         if (app.can(Perm.exportData))
           IconButton(
             tooltip: context.tr('export_csv'),
@@ -344,28 +336,6 @@ class _ReportsScreenState extends State<ReportsScreen> {
         ],
       ]),
     );
-  }
-
-  /// Old sales get profit 0 and profit counts only from new sales; stock with
-  /// no cost gets the purchase rates now on file. Backup first.
-  Future<void> _startProfit(BuildContext context) async {
-    final app = AppScope.read(context);
-    final ok = await confirm(
-        context,
-        'Profit will start from now:\n'
-        '- every sale made so far will show profit 0 (sale amounts and balances do not change)\n'
-        '- stock that came in without a purchase rate gets the purchase rate now on each product\n'
-        '- new sales from now show their real profit\n'
-        'Enter purchase rates on all products first. A backup is saved before this. Go ahead?');
-    if (!ok || !context.mounted) return;
-    final r = await guardedAsync(context, () async {
-      await app.core.backups.create(Actor.system(), await app.backupDir(), kind: 'auto');
-      return app.core.stock.startProfitFromNow(app.actor!);
-    });
-    if (r != null && context.mounted) {
-      toast(context, 'Done: ${r['lines']} old sale line(s) set to no profit. Profit now counts from new sales.');
-      setState(() {});
-    }
   }
 
   /// The period at a glance: sale, cash, credit, recovery and profit.

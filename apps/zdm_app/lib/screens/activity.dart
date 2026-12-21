@@ -22,10 +22,6 @@ class _ActivityScreenState extends State<ActivityScreen> {
   bool showLog = false;
   String q = '';
 
-  static const _labels = {
-    'invoice': 'Sale', 'payment': 'Payment with sale', 'recovery': 'Recovery', 'expense': 'Expense',
-    'order': 'Order', 'cash_handover': 'Cash to office',
-  };
 
   @override
   Widget build(BuildContext context) {
@@ -39,7 +35,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
     final rows = [
       for (final r in core.team.activity(app.actor!, from: f, to: t, userId: userId))
         if (!searching || '${r['no'] ?? ''} ${r['party'] ?? ''}'.toLowerCase().contains(needle))
-        {...r, 'type_label': _labels[r['type']] ?? r['type'], 'status': r['status'] == 'posted' ? '' : r['status']},
+        {...r, 'type_label': entryLabels[r['type']] ?? r['type'], 'status': r['status'] == 'posted' ? '' : r['status']},
     ];
     return PageFrame(
       title: 'Activity',
@@ -101,7 +97,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
             headers: const {'type_label': 'Type', 'no': 'No', 'date': 'Date', 'party': 'Customer / item', 'amount': 'Amount',
               'by_name': 'By', 'status': 'Status'},
             onTap: (r) async {
-              if (await _act(context, r)) setState(() {});
+              if (await editEntry(context, r)) setState(() {});
             },
           ),
         ] else
@@ -126,139 +122,163 @@ class _ActivityScreenState extends State<ActivityScreen> {
       return json;
     }
   }
+}
 
-  /// Edit or delete one activity. Returns true when something changed.
-  Future<bool> _act(BuildContext context, Map<String, Object?> r) async {
-    final app = AppScope.read(context);
-    final core = app.core;
-    final type = r['type'] as String;
-    final id = r['id'] as String;
-    // Reprint any bill or receipt, also an old or cancelled one.
-    if ((type == 'invoice' || type == 'recovery' || type == 'payment') && r['status'] != '') {
-      await showDocument(context, (l) => type == 'invoice' ? core.printing.invoice(app.actor!, id, lang: l) : core.printing.receipt(app.actor!, id, lang: l),
-          fileName: '${r['no']}');
-      return false;
-    }
-    if (r['status'] != '') {
-      toast(context, 'This entry is already ${r['status']}.');
-      return false;
-    }
-    final canDelete = switch (type) {
-      'invoice' => app.can(Perm.accountingReverse) || app.can(Perm.salesCreate),
-      'recovery' => app.can(Perm.accountingReverse),
-      'expense' => app.can(Perm.expensesApprove),
-      'order' => app.can(Perm.ordersApprove),
-      'cash_handover' => app.can(Perm.closingApprove),
-      _ => false,
-    };
-    // Amount edit: recoveries, expenses and cash handovers. A sale is deleted and made again.
-    final canEdit = canDelete && (type == 'recovery' || type == 'expense' || type == 'cash_handover');
-    final canPrint = type == 'invoice' || type == 'recovery' || type == 'payment';
-    if (!canDelete && !canPrint) {
-      toast(context, 'You cannot change this entry.');
-      return false;
-    }
-    final amount = TextEditingController(text: Money.format(r['amount'] as int, symbol: false));
-    final reason = TextEditingController();
-    final choice = await showDialog<String>(
-      context: context,
-      builder: (c) => ZDialog(
-        title: Text('${_labels[type]} ${r['no'] ?? ''}'),
-        content: SizedBox(
-          width: 420,
-          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('${r['party']} • ${rs(r['amount'])} • ${r['date']} • by ${r['by_name'] ?? '-'}'),
-            if (type == 'invoice')
-              const Padding(
-                padding: EdgeInsets.only(top: 8),
-                child: Text('To change a sale, delete it here and make it again. Stock and the customer balance go back.'),
-              ),
-            if (canEdit) TextField(key: const Key('act_amount'), controller: amount, keyboardType: TextInputType.number,
-                decoration: const InputDecoration(labelText: 'New amount (for edit)')),
-            TextField(key: const Key('act_reason'), controller: reason, decoration: InputDecoration(labelText: context.tr('reason'))),
-          ]),
-        ),
-        actions: [
-          OutlinedButton(onPressed: () => Navigator.pop(c), child: Text(context.tr('cancel'))),
-          if (canPrint)
-            OutlinedButton.icon(key: const Key('act_whatsapp'), icon: const Icon(Icons.chat), onPressed: () => Navigator.pop(c, 'wa'),
-                label: const Text('WhatsApp')),
-          if (canPrint)
-            OutlinedButton.icon(key: const Key('act_print'), icon: const Icon(Icons.print), onPressed: () => Navigator.pop(c, 'print'),
-                label: Text(context.tr('print'))),
-          if (canDelete)
-          OutlinedButton(
-            key: const Key('act_delete'),
-            style: OutlinedButton.styleFrom(foregroundColor: Colors.red),
-            onPressed: () => Navigator.pop(c, 'delete'),
-            child: const Text('Delete'),
-          ),
-          if (canEdit) FilledButton(key: const Key('act_edit'), onPressed: () => Navigator.pop(c, 'edit'), child: const Text('Save edit')),
-        ],
-      ),
-    );
-    if (choice == null || !context.mounted) return false;
-    if (choice == 'wa') {
-      final cust = core.db.one(
-          'SELECT c.whatsapp, c.mobile FROM customers c JOIN ${type == 'invoice' ? 'invoices' : 'receipts'} x ON x.customer_id = c.id WHERE x.id = ?', [id]);
-      await sendDocOnWhatsApp(context,
-          phone: cust?['whatsapp'] as String? ?? cust?['mobile'] as String?,
-          build: (l) => type == 'invoice' ? core.printing.invoice(app.actor!, id, lang: l) : core.printing.receipt(app.actor!, id, lang: l),
-          fileName: '${r['no']}',
-          caption: '${r['no']}: ${rs(r['amount'])}. ${core.db.setting('business_name') ?? ''}');
-      return false;
-    }
-    if (choice == 'print') {
-      await showDocument(context, (l) => type == 'invoice' ? core.printing.invoice(app.actor!, id, lang: l) : core.printing.receipt(app.actor!, id, lang: l),
-          fileName: '${r['no']}');
-      return false;
-    }
-    final why = reason.text.trim();
-    final newAmount = paisa(amount);
-    // A bill is deleted only by the owner/manager, or with their approval.
-    Actor? approver;
-    if (type == 'invoice' && !app.can(Perm.accountingReverse)) {
-      approver = await askApproval(context, perm: Perm.accountingReverse, what: 'Delete bill ${r['no'] ?? ''}');
-      if (approver == null || !context.mounted) return false;
-    }
-    final ok = guarded(context, () => core.db.tx(() {
-          if (choice == 'edit') {
-            if (newAmount <= 0) throw ValidationError('amount_positive', 'Amount must be more than zero');
-            if (why.length < 3) throw ValidationError('reason_required', 'Write a reason (3+ letters)');
-          }
-          switch (type) {
-            case 'invoice':
-              core.sales.cancelInvoice(app.actor!, id, why, approver: approver);
-            case 'recovery':
-              final rc = core.db.one('SELECT * FROM receipts WHERE id = ?', [id])!;
-              core.sales.cancelReceipt(app.actor!, id, why);
-              if (choice == 'edit') {
-                core.sales.recordReceipt(app.actor!, customerId: rc['customer_id'] as String, amount: newAmount,
-                    method: rc['method'] as String, vehicleId: rc['vehicle_id'] as String?, ref: rc['ref'] as String?,
-                    date: rc['date'] as String);
-              }
-            case 'expense':
-              final e = core.db.one('SELECT * FROM expenses WHERE id = ?', [id])!;
-              core.expenses.cancel(app.actor!, id, why);
-              if (choice == 'edit') {
-                core.expenses.create(app.actor!, categoryId: e['category_id'] as String, amount: newAmount,
-                    method: e['method'] as String, vehicleId: e['vehicle_id'] as String?, routeId: e['route_id'] as String?,
-                    warehouseId: e['warehouse_id'] as String?, staffId: e['staff_id'] as String?,
-                    description: e['description'] as String?, date: e['date'] as String);
-              }
-            case 'order':
-              core.orders.cancel(app.actor!, id, why);
-            case 'cash_handover':
-              final h = core.db.one('SELECT * FROM cash_handovers WHERE id = ?', [id])!;
-              core.team.cancelHandover(app.actor!, id, why);
-              if (choice == 'edit') {
-                core.team.receiveCash(app.actor!, userId: h['user_id'] as String, amount: newAmount,
-                    note: h['note'] as String?, date: h['date'] as String);
-              }
-          }
-          return true;
-        }));
-    if (ok == true && context.mounted) toast(context, choice == 'edit' ? 'Saved. The old entry is kept as cancelled.' : 'Deleted.');
-    return ok == true;
+const entryLabels = {
+  'invoice': 'Sale', 'payment': 'Payment with sale', 'recovery': 'Recovery', 'expense': 'Expense',
+  'order': 'Order', 'cash_handover': 'Cash to office', 'supplier_payment': 'Supplier payment', 'bank_transfer': 'Cash to bank',
+};
+
+/// Edit or delete one entry (Activity, Expenses, Recovery and other screens).
+/// `r` needs type, id, status ('' when active), amount, no, party, date, by_name. Returns true when something changed.
+Future<bool> editEntry(BuildContext context, Map<String, Object?> r) async {
+  final app = AppScope.read(context);
+  final core = app.core;
+  final type = r['type'] as String;
+  final id = r['id'] as String;
+  // Reprint any bill or receipt, also an old or cancelled one.
+  if ((type == 'invoice' || type == 'recovery' || type == 'payment') && r['status'] != '') {
+    await showDocument(context, (l) => type == 'invoice' ? core.printing.invoice(app.actor!, id, lang: l) : core.printing.receipt(app.actor!, id, lang: l),
+        fileName: '${r['no']}');
+    return false;
   }
+  if (r['status'] != '') {
+    toast(context, 'This entry is already ${r['status']}.');
+    return false;
+  }
+  // Money entries are changed only by the Owner/Admin (his rule).
+  final owner = app.can(Perm.setup);
+  final canDelete = switch (type) {
+    'invoice' => app.can(Perm.accountingReverse) || app.can(Perm.salesCreate),
+    'order' => app.can(Perm.ordersApprove),
+    'recovery' || 'expense' || 'cash_handover' || 'supplier_payment' || 'bank_transfer' => owner,
+    _ => false,
+  };
+  // Amount edit for money entries. A sale is deleted and made again.
+  final canEdit = canDelete && type != 'invoice' && type != 'order';
+  final canPrint = type == 'invoice' || type == 'recovery' || type == 'payment';
+  if (!canDelete && !canPrint) {
+    toast(context, 'You cannot change this entry.');
+    return false;
+  }
+  final amount = TextEditingController(text: Money.format(r['amount'] as int, symbol: false));
+  final reason = TextEditingController();
+  final choice = await showDialog<String>(
+    context: context,
+    builder: (c) => ZDialog(
+      title: Text('${entryLabels[type]} ${r['no'] ?? ''}'),
+      content: SizedBox(
+        width: 420,
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('${r['party']} • ${rs(r['amount'])} • ${r['date']} • by ${r['by_name'] ?? '-'}'),
+          if (type == 'invoice')
+            const Padding(
+              padding: EdgeInsets.only(top: 8),
+              child: Text('To change a sale, delete it here and make it again. Stock and the customer balance go back.'),
+            ),
+          if (canEdit) TextField(key: const Key('act_amount'), controller: amount, keyboardType: TextInputType.number,
+              decoration: const InputDecoration(labelText: 'New amount (for edit)')),
+          TextField(key: const Key('act_reason'), controller: reason, decoration: InputDecoration(labelText: context.tr('reason'))),
+        ]),
+      ),
+      actions: [
+        OutlinedButton(onPressed: () => Navigator.pop(c), child: Text(context.tr('cancel'))),
+        if (canPrint)
+          OutlinedButton.icon(key: const Key('act_whatsapp'), icon: const Icon(Icons.chat), onPressed: () => Navigator.pop(c, 'wa'),
+              label: const Text('WhatsApp')),
+        if (canPrint)
+          OutlinedButton.icon(key: const Key('act_print'), icon: const Icon(Icons.print), onPressed: () => Navigator.pop(c, 'print'),
+              label: Text(context.tr('print'))),
+        if (canDelete)
+        OutlinedButton(
+          key: const Key('act_delete'),
+          style: OutlinedButton.styleFrom(foregroundColor: Colors.red),
+          onPressed: () => Navigator.pop(c, 'delete'),
+          child: const Text('Delete'),
+        ),
+        if (canEdit) FilledButton(key: const Key('act_edit'), onPressed: () => Navigator.pop(c, 'edit'), child: const Text('Save edit')),
+      ],
+    ),
+  );
+  if (choice == null || !context.mounted) return false;
+  if (choice == 'wa') {
+    final cust = core.db.one(
+        'SELECT c.whatsapp, c.mobile FROM customers c JOIN ${type == 'invoice' ? 'invoices' : 'receipts'} x ON x.customer_id = c.id WHERE x.id = ?', [id]);
+    await sendDocOnWhatsApp(context,
+        phone: cust?['whatsapp'] as String? ?? cust?['mobile'] as String?,
+        build: (l) => type == 'invoice' ? core.printing.invoice(app.actor!, id, lang: l) : core.printing.receipt(app.actor!, id, lang: l),
+        fileName: '${r['no']}',
+        caption: '${r['no']}: ${rs(r['amount'])}. ${core.db.setting('business_name') ?? ''}');
+    return false;
+  }
+  if (choice == 'print') {
+    await showDocument(context, (l) => type == 'invoice' ? core.printing.invoice(app.actor!, id, lang: l) : core.printing.receipt(app.actor!, id, lang: l),
+        fileName: '${r['no']}');
+    return false;
+  }
+  final why = reason.text.trim();
+  final newAmount = paisa(amount);
+  // A bill is deleted only by the owner/manager, or with their approval.
+  Actor? approver;
+  if (type == 'invoice' && !app.can(Perm.accountingReverse)) {
+    approver = await askApproval(context, perm: Perm.accountingReverse, what: 'Delete bill ${r['no'] ?? ''}');
+    if (approver == null || !context.mounted) return false;
+  }
+  final ok = guarded(context, () => core.db.tx(() {
+        if (choice == 'edit') {
+          if (newAmount <= 0) throw ValidationError('amount_positive', 'Amount must be more than zero');
+          if (why.length < 3) throw ValidationError('reason_required', 'Write a reason (3+ letters)');
+        }
+        switch (type) {
+          case 'invoice':
+            core.sales.cancelInvoice(app.actor!, id, why, approver: approver);
+          case 'recovery':
+            final rc = core.db.one('SELECT * FROM receipts WHERE id = ?', [id])!;
+            core.sales.cancelReceipt(app.actor!, id, why);
+            if (choice == 'edit') {
+              core.sales.recordReceipt(app.actor!, customerId: rc['customer_id'] as String, amount: newAmount,
+                  method: rc['method'] as String, vehicleId: rc['vehicle_id'] as String?, ref: rc['ref'] as String?,
+                  date: rc['date'] as String);
+            }
+          case 'expense':
+            final e = core.db.one('SELECT * FROM expenses WHERE id = ?', [id])!;
+            core.expenses.cancel(app.actor!, id, why);
+            if (choice == 'edit') {
+              core.expenses.create(app.actor!, categoryId: e['category_id'] as String, amount: newAmount,
+                  method: e['method'] as String, vehicleId: e['vehicle_id'] as String?, routeId: e['route_id'] as String?,
+                  warehouseId: e['warehouse_id'] as String?, staffId: e['staff_id'] as String?,
+                  description: e['description'] as String?, date: e['date'] as String);
+            }
+          case 'order':
+            core.orders.cancel(app.actor!, id, why);
+          case 'supplier_payment':
+            final p = core.db.one('SELECT * FROM supplier_payments WHERE id = ?', [id])!;
+            core.suppliers.cancelPayment(app.actor!, id, why);
+            if (choice == 'edit') {
+              core.suppliers.pay(app.actor!, supplierId: p['supplier_id'] as String, amount: newAmount,
+                  method: p['method'] as String, accountId: p['account_id'] as String?, ref: p['ref'] as String?, date: p['date'] as String);
+            }
+          case 'bank_transfer':
+            final e = core.db.one('SELECT * FROM journal_entries WHERE id = ?', [id])!;
+            final lines = core.db.query('SELECT * FROM journal_lines WHERE entry_id = ?', [id]);
+            core.ledger.reverseManual(app.actor!, id, why);
+            if (choice == 'edit') {
+              core.ledger.manualJournal(app.actor!, date: e['date'] as String, memo: e['memo'] as String, lines: [
+                for (final l in lines)
+                  JLine(l['account_id'] as String,
+                      debit: (l['debit'] as int) > 0 ? newAmount : 0, credit: (l['credit'] as int) > 0 ? newAmount : 0),
+              ]);
+            }
+          case 'cash_handover':
+            final h = core.db.one('SELECT * FROM cash_handovers WHERE id = ?', [id])!;
+            core.team.cancelHandover(app.actor!, id, why);
+            if (choice == 'edit') {
+              core.team.receiveCash(app.actor!, userId: h['user_id'] as String, amount: newAmount,
+                  note: h['note'] as String?, date: h['date'] as String);
+            }
+        }
+        return true;
+      }));
+  if (ok == true && context.mounted) toast(context, choice == 'edit' ? 'Saved. The old entry is kept as cancelled.' : 'Deleted.');
+  return ok == true;
 }

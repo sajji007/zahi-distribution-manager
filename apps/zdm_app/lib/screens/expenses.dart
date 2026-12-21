@@ -5,6 +5,7 @@ import '../i18n.dart';
 import '../state.dart';
 import '../ui/zui.dart';
 import '../ui/widgets.dart';
+import 'activity.dart';
 
 class ExpensesScreen extends StatefulWidget {
   const ExpensesScreen({super.key});
@@ -34,7 +35,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
           child: Wrap(spacing: 6, runSpacing: 6, children: [
-            for (final s in [null, 'pending', 'posted', 'rejected'])
+            for (final s in [null, 'pending', 'posted', 'rejected', 'cancelled'])
               ChoiceChip(label: Text(s == null ? 'All' : s == 'posted' ? 'Approved' : s[0].toUpperCase() + s.substring(1)), selected: status == s, onSelected: (_) => setState(() => status = s)),
           ]),
         ),
@@ -70,6 +71,15 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                                     setState(() {});
                                   }),
                             ])
+                          : null,
+                      // Owner/Admin: tap to edit or delete (kept as cancelled with the reason).
+                      onTap: app.can(Perm.setup) && (e['status'] == 'posted' || e['status'] == 'pending')
+                          ? () async {
+                              if (await editEntry(context, {
+                                'type': 'expense', 'id': e['id'], 'status': '', 'amount': e['amount'], 'no': e['expense_no'],
+                                'party': e['category'], 'date': e['date'], 'by_name': null,
+                              })) setState(() {});
+                            }
                           : null,
                     )),
                 ]),

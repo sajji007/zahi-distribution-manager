@@ -406,6 +406,29 @@ class SupplierService {
       return id;
     });
   }
+
+  /// Supplier payments, newest first. status is '' while active, 'cancelled' once reversed.
+  List<Row> payments({String? supplierId, int limit = 300}) => db.query(
+      "SELECT p.*, s.name supplier, CASE WHEN e.reversed_by IS NULL THEN '' ELSE 'cancelled' END status, u.display_name by_name "
+      'FROM supplier_payments p JOIN suppliers s ON s.id = p.supplier_id LEFT JOIN journal_entries e ON e.id = p.journal_id '
+      'LEFT JOIN users u ON u.id = p.created_by '
+      "${supplierId == null ? '' : 'WHERE p.supplier_id = ? '}ORDER BY p.date DESC, p.created_at DESC LIMIT ?",
+      [?supplierId, limit]);
+
+  /// Cancels a supplier payment by a reversal entry; the record stays as cancelled.
+  void cancelPayment(Actor actor, String paymentId, String reason) {
+    actor.require(Perm.accountingReverse);
+    ctx.guardWrite();
+    require(reason.trim().length >= 3, 'reason_required', 'Reason required');
+    final p = db.one('SELECT * FROM supplier_payments WHERE id = ?', [paymentId]);
+    require(p != null && p['journal_id'] != null, 'not_found', 'Payment not found');
+    require(p!['purchase_id'] == null, 'with_purchase', 'This was paid with a purchase bill, so it cannot be changed here.');
+    db.tx(() {
+      ledger.reverse(p['journal_id'] as String, date: ctx.today(), reason: reason, createdBy: actor.userId);
+      ctx.audit(actor, 'supplier.pay_cancel', entity: 'supplier', entityId: p['supplier_id'] as String,
+          details: {'payment': p['payment_no'], 'amount': p['amount'], 'reason': reason});
+    });
+  }
 }
 
 const staffKinds = ['salesman', 'driver', 'warehouse', 'accountant', 'cashier', 'manager', 'helper', 'other'];

@@ -7,6 +7,7 @@ import '../state.dart';
 import '../ui/documents.dart';
 import '../ui/proof.dart';
 import '../ui/widgets.dart';
+import 'activity.dart';
 import '../ui/zui.dart';
 import 'sale.dart';
 
@@ -821,7 +822,7 @@ class _TeamTodayScreenState extends State<TeamTodayScreen> {
   /// Who holds how much cash, and the office receiving it.
   Widget _staffCash(BuildContext context, AppState app) {
     final cash = app.core.team.staffCash(app.actor!);
-    if (cash.isEmpty) return const SizedBox.shrink();
+    if (cash.isEmpty && !app.can(Perm.setup)) return const SizedBox.shrink();
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       SectionTitle(context.tr('staff_cash')),
       for (final c in cash)
@@ -906,6 +907,25 @@ class _TeamTodayScreenState extends State<TeamTodayScreen> {
               ),
           ]),
         ),
+      // Owner/Admin: cash taken from staff, tap to edit or delete.
+      if (app.can(Perm.setup)) ...[
+        SectionTitle('Cash received from staff (last 30 days)'),
+        RowsTable(
+          rows: app.core.db.query(
+              "SELECT h.id, h.date, u.display_name staff, h.amount, CASE h.status WHEN 'posted' THEN '' ELSE h.status END status, "
+              'r.display_name by_name FROM cash_handovers h LEFT JOIN users u ON u.id = h.user_id LEFT JOIN users r ON r.id = h.received_by '
+              "WHERE h.date >= date('now','-30 day') ORDER BY h.created_at DESC LIMIT 100"),
+          columns: const ['date', 'staff', 'amount', 'by_name', 'status'],
+          headers: const {'date': 'Date', 'staff': 'Staff', 'amount': 'Amount', 'by_name': 'Received by', 'status': 'Status'},
+          money: const {'amount'},
+          onTap: (h) async {
+            if (await editEntry(context, {
+              'type': 'cash_handover', 'id': h['id'], 'status': h['status'], 'amount': h['amount'], 'no': '',
+              'party': h['staff'], 'date': h['date'], 'by_name': h['by_name'],
+            })) setState(() {});
+          },
+        ),
+      ],
     ]);
   }
 

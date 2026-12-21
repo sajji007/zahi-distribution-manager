@@ -312,4 +312,21 @@ void main() {
         lines: [SaleLineInput(productId: p, unitId: w.baseUnit(p), qty: 2)], payments: []);
     expect(c.reports.profitLoss(w.owner, from: d, to: d)['grossProfit'], w.rs(100));
   });
+
+  test('1.4.12: supplier payment and cash to bank: cancel and edit keep a record and fix balances', () {
+    final sup = c.suppliers.create(w.owner, name: 'KB', openingBalance: w.rs(1000));
+    final pay = c.suppliers.pay(w.owner, supplierId: sup, amount: w.rs(400), method: 'cash');
+    expect(c.suppliers.balance(sup), w.rs(600));
+    c.suppliers.cancelPayment(w.owner, pay, 'typed wrong');
+    expect(c.suppliers.balance(sup), w.rs(1000));
+    expect(c.suppliers.payments().single['status'], 'cancelled');
+    expect(() => c.suppliers.cancelPayment(w.owner, pay, 'again'), throwsA(anything));
+    final d = c.ctx.today();
+    final act = c.team.activity(w.owner, from: d, to: d);
+    expect(act.where((r) => r['type'] == 'supplier_payment').single['status'], 'cancelled');
+    final jid = c.ledger.manualJournal(w.owner, date: d, memo: 'Cash to bank', lines: [JLine.dr(Acc.bank, w.rs(300)), JLine.cr(Acc.cash, w.rs(300))]);
+    expect(c.team.activity(w.owner, from: d, to: d).where((r) => r['type'] == 'bank_transfer').single['id'], jid);
+    c.ledger.reverseManual(w.owner, jid, 'wrong');
+    expect(c.ledger.balance(Acc.bank), 0);
+  });
 }
