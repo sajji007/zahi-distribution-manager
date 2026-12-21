@@ -91,7 +91,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final dues = app.can(Perm.purchasesManage) && app.featureOn('supplier_dues')
         ? app.core.purchases.supplierDues(app.actor!).where((r) => (r['days_left'] as int) <= 3).toList()
         : const <Map<String, Object?>>[];
+    // 1.4.11: owner/admin alerts (also on the owner phone's Office screen).
+    final owner = app.can(Perm.totalsView);
+    final targets = owner ? app.core.reports.salesmanTargets(app.actor!) : const <Map<String, Object?>>[];
     final alerts = <Widget>[
+      if (owner && n('low_stock_items') > 0)
+        _alert(context, Icons.inventory_2_outlined, '${n('low_stock_items')} item(s) low in stock: add a purchase', () => go('stock')),
+      if (owner && n('over_limit_shops') > 0)
+        _alert(context, Icons.credit_card_off_outlined, '${n('over_limit_shops')} shop(s) above their credit limit', () => go('customers')),
       if (n('below_cost_today') > 0 && app.can(Perm.pricesView))
         _alert(context, Icons.warning_amber_rounded, '${n('below_cost_today')} item(s) sold below cost today', () => go('reports')),
       if (n('orders_late') > 0)
@@ -195,6 +202,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
               else
                 hero,
               quick,
+              if (targets.isNotEmpty) ...[
+                const SectionTitle('Salesman targets (this month)'),
+                for (final t in targets) _target(context, t),
+                const SizedBox(height: 8),
+              ],
               SectionTitle(context.tr('todays_summary')),
               statGrid,
               const SizedBox(height: 16),
@@ -203,6 +215,43 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ),
         ),
       ),
+    );
+  }
+
+  /// One salesman: sales and recovery so far this month against the target.
+  Widget _target(BuildContext context, Map<String, Object?> t) {
+    Widget bar(String label, int done, int target) {
+      if (target <= 0) return const SizedBox.shrink();
+      final pct = done / target;
+      return Padding(
+        padding: const EdgeInsets.only(top: 4),
+        child: Row(children: [
+          SizedBox(width: 64, child: Text(label, style: TextStyle(color: Z.sub(context), fontSize: 12))),
+          Expanded(
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: LinearProgressIndicator(
+                value: pct.clamp(0, 1).toDouble(),
+                minHeight: 8,
+                color: pct >= 1 ? Colors.green : pct >= .5 ? Colors.orange : Colors.red,
+                backgroundColor: Z.sub(context).withValues(alpha: .15),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Text('${rs(done)} / ${rs(target)} (${(pct * 100).round()}%)', style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+        ]),
+      );
+    }
+
+    return ZCard(
+      margin: const EdgeInsets.only(bottom: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Text('${t['salesman']}', style: const TextStyle(fontWeight: FontWeight.w700)),
+        bar('Sales', t['sales'] as int, t['sales_target'] as int),
+        bar('Recovery', t['recovery'] as int, t['recovery_target'] as int),
+      ]),
     );
   }
 

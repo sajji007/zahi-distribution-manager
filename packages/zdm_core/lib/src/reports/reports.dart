@@ -45,6 +45,11 @@ class ReportService {
       'closings_pending': q("SELECT COUNT(*) FROM vehicle_closings WHERE status = 'submitted'"),
       'expenses_pending': q("SELECT COUNT(*) FROM expenses WHERE status = 'pending'"),
       'low_stock_items': stock.lowStock().length,
+      // 1.4.11: shops whose udhaar is above their credit limit.
+      'over_limit_shops': db
+          .query('SELECT id, credit_limit FROM customers WHERE archived = 0 AND credit_limit > 0')
+          .where((c) => customers.balance(c['id'] as String) > (c['credit_limit'] as int))
+          .length,
       'expiring_items': stock.expiring().length,
       'sync_conflicts': q("SELECT COUNT(*) FROM sync_conflicts WHERE status = 'open'"),
       'below_cost_today': q("SELECT COUNT(*) FROM invoice_lines l JOIN invoices i ON i.id = l.invoice_id "
@@ -388,6 +393,24 @@ class ReportService {
     }
     rows.sort((a, b) => (b['date'] as String).compareTo(a['date'] as String));
     return rows;
+  }
+
+  /// This month so far for each salesman who has a monthly target
+  /// (Staff > target): sales and recovery against the target. Dashboard.
+  List<Row> salesmanTargets(Actor actor, {String? date}) {
+    actor.require(Perm.reportsView);
+    final d = date ?? ctx.today();
+    final from = '${d.substring(0, 7)}-01';
+    return [
+      for (final st in db.query("SELECT id, name FROM staff WHERE kind = 'salesman' AND active = 1 ORDER BY name"))
+        () {
+          final c = commissions.compute(st['id'] as String, from: from, to: d);
+          return <String, Object?>{
+            'salesman': st['name'], 'sales': c['net_sales'], 'sales_target': c['monthly_sales_target'],
+            'recovery': c['recovery'], 'recovery_target': c['monthly_recovery_target'],
+          };
+        }(),
+    ].where((r) => (r['sales_target'] as int) > 0 || (r['recovery_target'] as int) > 0).toList();
   }
 
   /// Each salesman: sales, recovery, monthly targets, how much of the

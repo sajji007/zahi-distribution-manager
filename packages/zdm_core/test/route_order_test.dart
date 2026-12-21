@@ -48,4 +48,20 @@ void main() {
     final later = DateTime.parse(c.ctx.today()).add(const Duration(days: 3)).toIso8601String().substring(0, 10);
     expect(c.reports.dashboard(w.owner, date: later)['orders_late'], 1);
   });
+
+  test('owner alerts: shops above credit limit; salesman targets this month', () {
+    final w = World();
+    final c = w.core;
+    w.customer('Over Shop', openingRs: 6000, creditLimitRs: 5000);
+    w.customer('Fine Shop', openingRs: 1000, creditLimitRs: 5000);
+    w.customer('No Limit', openingRs: 9000);
+    expect(c.reports.dashboard(w.owner)['over_limit_shops'], 1);
+    final s1 = c.staff.create(w.owner, name: 'Asif', kind: 'salesman', monthlySalesTarget: w.rs(100000), monthlyRecoveryTarget: w.rs(50000));
+    c.staff.create(w.owner, name: 'No Target', kind: 'salesman');
+    final t = c.reports.salesmanTargets(w.owner);
+    expect(t.length, 1);
+    expect(t.single['salesman'], 'Asif');
+    expect(t.single['sales_target'], w.rs(100000));
+    expect(s1, isNotEmpty);
+  });
 }
