@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -40,13 +41,38 @@ class _OfficeSyncView extends StatefulWidget {
 
 class _OfficeSyncViewState extends State<_OfficeSyncView> {
   List<String> addresses = const [];
+  Timer? _refresh;
 
   @override
   void initState() {
     super.initState();
+    // Keeps each phone's "last sync" fresh while this screen is open.
+    _refresh = Timer.periodic(const Duration(seconds: 10), (_) {
+      if (mounted) setState(() {});
+    });
     SyncServer.localAddresses().then((a) {
       if (mounted) setState(() => addresses = a);
     });
+  }
+
+  @override
+  void dispose() {
+    _refresh?.cancel();
+    super.dispose();
+  }
+
+  /// "10:42 AM (12 sec ago)" in this PC's time.
+  static String lastSync(Object? iso) {
+    final t = iso == null ? null : DateTime.tryParse('$iso');
+    if (t == null) return 'never';
+    final l = t.toLocal();
+    final d = DateTime.now().difference(l);
+    final ago = d.inSeconds < 60 ? '${d.inSeconds.clamp(0, 59)} sec ago' : d.inMinutes < 60 ? '${d.inMinutes} min ago'
+        : d.inHours < 24 ? '${d.inHours} hr ago' : '${d.inDays} day(s) ago';
+    final h = l.hour % 12 == 0 ? 12 : l.hour % 12;
+    final today = DateTime.now();
+    final day = l.year == today.year && l.month == today.month && l.day == today.day ? '' : '${l.day}/${l.month} ';
+    return '$day$h:${l.minute.toString().padLeft(2, '0')} ${l.hour < 12 ? 'AM' : 'PM'} ($ago)';
   }
 
   @override
@@ -94,7 +120,7 @@ class _OfficeSyncViewState extends State<_OfficeSyncView> {
           ListTile(
             leading: Icon(Icons.phone_android, color: d['status'] == 'active' ? null : Colors.grey),
             title: Text('${d['name']} (${d['number_prefix']})'),
-            subtitle: Text('Last sync: ${d['last_seen'] ?? 'never'} • ${d['status']}'),
+            subtitle: Text('Last sync: ${lastSync(d['last_seen'])} • ${d['status']}'),
             trailing: d['status'] != 'active'
                 ? (app.can(Perm.syncManage) ? _deleteDevice(context, app, d) : null)
                 : Wrap(children: [

@@ -211,52 +211,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         if (manage) ...[
           _section(context, context.tr('company')),
-          Builder(builder: (context) {
-            final logo = companyLogo(app.db);
-            return ListTile(
-              key: const Key('company_logo'),
-              leading: logo == null ? const Icon(Icons.image_outlined) : Image.memory(logo, width: 48, height: 48, fit: BoxFit.contain),
-              title: const Text('Company logo'),
-              subtitle: Text(logo == null ? 'Printed at the top of invoices and receipts (PNG or JPEG, under 512 KB)' : 'Printed on invoices and receipts'),
-              trailing: Wrap(children: [
-                IconButton(
-                  tooltip: 'Choose logo',
-                  icon: const Icon(Icons.upload_file),
-                  onPressed: () async {
-                    final f = await pickFile(context, extensions: ['png', 'jpg', 'jpeg']);
-                    if (f == null || !context.mounted) return;
-                    guarded(context, () => core.setup.setLogo(app.actor!, f.bytes), success: 'Logo saved');
-                    setState(() {});
-                  },
-                ),
-                if (logo != null)
-                  IconButton(
-                    tooltip: 'Remove logo',
-                    icon: const Icon(Icons.delete_outline),
-                    onPressed: () {
-                      guarded(context, () => core.setup.setLogo(app.actor!, null));
-                      setState(() {});
-                    },
-                  ),
-              ]),
-            );
-          }),
-          for (final k in ['business_name', 'owner_name', 'phone', 'whatsapp', 'address', 'city', 'ntn', 'strn', 'invoice_footer', 'receipt_footer'])
-            ListTile(
-              dense: true,
-              title: Text(k == 'business2_name' ? 'Second business name (empty = one business)' : k.replaceAll('_', ' ')),
-              subtitle: Text((k == 'business2_name' ? core.db.setting(k) : company[k]) ?? '-'),
-              trailing: const Icon(Icons.edit, size: 18),
-              onTap: () async {
-                final v = await _ask(context, k.replaceAll('_', ' '), (k == 'business2_name' ? core.db.setting(k) : company[k]) ?? '');
-                if (v == null || !context.mounted) return;
-                guarded(context, () {
-                  core.setup.setSetting(app.actor!, k, v);
-                  return true;
-                });
-                setState(() {});
-              },
-            ),
+          _logoTile(context),
+          ..._companyTiles(context, const ['business_name', 'owner_name', 'phone', 'whatsapp', 'address', 'city', 'ntn', 'strn', 'invoice_footer', 'receipt_footer']),
           _section(context, 'Printer'),
           _printerPanel(context),
           SwitchListTile(
@@ -401,6 +357,67 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Widget _section(BuildContext context, String t) => _Sec(t);
 
+  /// Company logo: upload / remove (Settings > Company and Printer > Business).
+  Widget _logoTile(BuildContext context) {
+    final app = AppScope.read(context);
+    final core = app.core;
+    return Builder(builder: (context) {
+            final logo = companyLogo(app.db);
+            return ListTile(
+              key: const Key('company_logo'),
+              leading: logo == null ? const Icon(Icons.image_outlined) : Image.memory(logo, width: 48, height: 48, fit: BoxFit.contain),
+              title: const Text('Company logo'),
+              subtitle: Text(logo == null ? 'Printed at the top of invoices and receipts (PNG or JPEG, under 512 KB)' : 'Printed on invoices and receipts'),
+              trailing: Wrap(children: [
+                IconButton(
+                  tooltip: 'Choose logo',
+                  icon: const Icon(Icons.upload_file),
+                  onPressed: () async {
+                    final f = await pickFile(context, extensions: ['png', 'jpg', 'jpeg']);
+                    if (f == null || !context.mounted) return;
+                    guarded(context, () => core.setup.setLogo(app.actor!, f.bytes), success: 'Logo saved');
+                    setState(() {});
+                  },
+                ),
+                if (logo != null)
+                  IconButton(
+                    tooltip: 'Remove logo',
+                    icon: const Icon(Icons.delete_outline),
+                    onPressed: () {
+                      guarded(context, () => core.setup.setLogo(app.actor!, null));
+                      setState(() {});
+                    },
+                  ),
+              ]),
+            );
+          });
+  }
+
+  /// Business name, phone, address and other profile lines.
+  List<Widget> _companyTiles(BuildContext context, List<String> keys) {
+    final app = AppScope.read(context);
+    final core = app.core;
+    final company = core.setup.company();
+    return [
+          for (final k in keys)
+            ListTile(
+              dense: true,
+              title: Text(k == 'business2_name' ? 'Second business name (empty = one business)' : k.replaceAll('_', ' ')),
+              subtitle: Text((k == 'business2_name' ? core.db.setting(k) : company[k]) ?? '-'),
+              trailing: const Icon(Icons.edit, size: 18),
+              onTap: () async {
+                final v = await _ask(context, k.replaceAll('_', ' '), (k == 'business2_name' ? core.db.setting(k) : company[k]) ?? '');
+                if (v == null || !context.mounted) return;
+                guarded(context, () {
+                  core.setup.setSetting(app.actor!, k, v);
+                  return true;
+                });
+                setState(() {});
+              },
+            ),
+    ];
+  }
+
   Widget _sub(BuildContext context, String t) =>
       Padding(padding: const EdgeInsets.only(top: 10, bottom: 4), child: Text(t, style: Theme.of(context).textTheme.labelLarge));
 
@@ -498,16 +515,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
         .map((r) => '${r['key']}=${(r['value'] as String? ?? '').length}${r['value'].hashCode}')
         .join('|');
     final tabs = DefaultTabController(
-      length: 5,
+      length: 6,
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const TabBar(
           isScrollable: true,
           tabAlignment: TabAlignment.start,
-          tabs: [Tab(text: 'Design'), Tab(text: 'What prints'), Tab(text: 'Payment QR'), Tab(text: 'Printer'), Tab(text: 'Texts')],
+          tabs: [Tab(text: 'Business'), Tab(text: 'Design'), Tab(text: 'What prints'), Tab(text: 'Payment QR'), Tab(text: 'Printer'), Tab(text: 'Texts')],
         ),
         SizedBox(
           height: 470,
           child: TabBarView(children: [
+            // 1.4.12 (his ask): logo and business profile here too, for the bill top.
+            tab([
+              _logoTile(context),
+              ..._companyTiles(context, const ['business_name', 'phone', 'whatsapp', 'address', 'city', 'invoice_footer', 'receipt_footer']),
+            ]),
             tab([
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
@@ -619,6 +641,22 @@ class _SettingsScreenState extends State<SettingsScreen> {
               ),
             ]),
             tab([
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+            child: Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+              const Text('Bill paper'),
+              for (final p in const [('A4', 'a4'), ('80mm thermal', 'roll80'), ('58mm thermal', 'roll58')])
+                ChoiceChip(
+                  key: Key('paper_${p.$2}'),
+                  label: Text(p.$1),
+                  selected: (core.db.setting('default_paper') ?? 'a4') == p.$2,
+                  onSelected: (_) {
+                    core.db.setSetting('default_paper', p.$2);
+                    setState(() {});
+                  },
+                ),
+            ]),
+          ),
           ListTile(
             key: const Key('default_printer'),
             leading: const Icon(Icons.print_rounded),
@@ -631,6 +669,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
               await pickDefaultPrinter(context);
               setState(() {});
             },
+          ),
+          const Padding(
+            padding: EdgeInsets.fromLTRB(16, 0, 16, 4),
+            child: Text('A thermal printer shows in this list once its Windows driver is installed (driver CD or the maker\'s website, then plug in USB).',
+                style: TextStyle(fontSize: 12.5)),
           ),
               Padding(
                 padding: const EdgeInsets.all(16),

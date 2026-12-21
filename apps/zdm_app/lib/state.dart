@@ -41,7 +41,7 @@ class AppState extends ChangeNotifier {
   AppState(this.core, {required this.dataDir, required this.dbPath}) {
     _timer = Timer.periodic(const Duration(minutes: 1), (_) => _tick());
     _cloudTimer = Timer.periodic(const Duration(seconds: 30), (_) => unawaited(cloudTick()));
-    _lanTimer = Timer.periodic(const Duration(seconds: 10), (_) => unawaited(lanTick()));
+    _lanTimer = Timer.periodic(const Duration(seconds: 5), (_) => unawaited(lanTick()));
   }
 
   /// Live Wi-Fi/LAN sync for a paired phone. Every 10 seconds it sends any
@@ -81,7 +81,8 @@ class AppState extends ChangeNotifier {
     if (host == null || host.isEmpty || db.setting('lan_auto_sync') == 'off') return;
     _lanTicks++;
     final hasWork = db.intOf("SELECT COUNT(*) FROM outbox WHERE status IN ('pending','sent')") > 0;
-    if (!force && !hasWork && _lanTicks % 3 != 0) return;
+    // 1.4.12: every 5 seconds (his ask); with nothing to send, every 10 seconds.
+    if (!force && !hasWork && _lanTicks % 2 != 0) return;
     _lanBusy = true;
     try {
       final port = int.tryParse(db.setting('sync_office_port') ?? '') ?? 47321;
@@ -285,13 +286,13 @@ class AppState extends ChangeNotifier {
   DateTime? _officeViewTried;
 
   /// Owner/admin phone: brings a fresh copy of the office data over Wi-Fi
-  /// (at most every 5 minutes unless [force]). Staff phones never get it.
+  /// (at most every 30 seconds unless [force]). Staff phones never get it.
   Future<bool> refreshOfficeView({bool force = false}) async {
     if (!isFieldDevice || !can(Perm.totalsView) || dbPath == ':memory:') return false;
     final host = db.setting('sync_office_host');
     if (host == null || host.isEmpty) return false;
     final now = DateTime.now();
-    if (!force && _officeViewTried != null && now.difference(_officeViewTried!).inMinutes < 5) return false;
+    if (!force && _officeViewTried != null && now.difference(_officeViewTried!).inSeconds < 30) return false;
     _officeViewTried = now;
     final port = int.tryParse(db.setting('sync_office_port') ?? '') ?? 47321;
     final bytes = await device.fetchMirror(SyncClient(host, port, timeout: const Duration(seconds: 60)));
