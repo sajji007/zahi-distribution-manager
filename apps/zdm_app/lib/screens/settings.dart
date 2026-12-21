@@ -481,7 +481,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _section(context, 'About'),
         const ListTile(
           leading: Icon(Icons.info_outline),
-          title: Text('Zahi Distribution Manager 1.4.8'),
+          title: Text('Zahi Distribution Manager 1.4.9'),
           subtitle: Text('Zahi Tech • Stock • Sales • Delivery • Recovery'),
         ),
       ]),

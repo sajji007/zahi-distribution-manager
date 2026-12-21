@@ -90,6 +90,9 @@ jobs:
           PUB: ${{ secrets.ZDM_LICENSE_PUBLIC_KEY }}
         run: |
           flutter pub get
+          # Smaller APK for ordinary phones (64-bit ARM only), same version code and key.
+          flutter build apk --release --target-platform android-arm64 --dart-define=ZDM_LICENSE_PUBLIC_KEY="$PUB"
+          mkdir -p build/phone && cp build/app/outputs/flutter-apk/app-release.apk build/phone/app-arm64-release.apk
           flutter build apk --release --dart-define=ZDM_LICENSE_PUBLIC_KEY="$PUB"
           flutter build appbundle --release --dart-define=ZDM_LICENSE_PUBLIC_KEY="$PUB"
       - uses: actions/upload-artifact@v4
@@ -109,6 +112,8 @@ jobs:
           cp apps/zdm_app/build/app/outputs/flutter-apk/app-release.apk "ZDM-$ver.apk"
           gh release create "v$ver" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "ZDM $ver" --notes "See docs/RELEASE_NOTES.md" || true
           gh release upload "v$ver" "ZDM-$ver.apk" --repo "$GITHUB_REPOSITORY" --clobber
+          cp apps/zdm_app/build/phone/app-arm64-release.apk "ZDM-$ver-phone.apk"
+          gh release upload "v$ver" "ZDM-$ver-phone.apk" --repo "$GITHUB_REPOSITORY" --clobber
 
   windows:
     needs: test

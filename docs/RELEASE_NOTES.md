@@ -1,5 +1,14 @@
 # Release notes
 
+## 1.4.9 (21 December 2026, bill printing and route lists, unverified on devices and printers)
+- Printer settings: A4 bill design (Classic, Modern, Simple), thermal 80mm/58mm design (Classic, Bold total, Less paper), bill font (Poppins with real bold totals, or Noto Sans). Defaults: A4 Classic, thermal Bold total.
+- Printer settings "Print on the bill" ticks: logo, address, phone, customer code, customer mobile (off by default), salesman name, previous balance and total due, paid and remaining, bottles/crates, thank-you line, payment QR.
+- Payment QR picture: upload in Printer settings; prints beside Subtotal/Total/Previous balance (Total due below) on thermal, left of the totals on A4. Words under it default "Scan to pay / For online payment", editable.
+- Bill copies: 1 copy (shop) or 2 copies (shop copy + office copy, each labelled). Sharing on WhatsApp/PDF stays one copy.
+- Deposit slips (Printer settings tick, off by default): bank deposit slip after "Cash to bank", salesman cash slip after "Receive cash", and a day recovery and deposit summary on the Recovery list (Owner/Admin only).
+- Customers: pick a route to see its shops in order and print the route's customer list (each shop's own balance; route total only for Owner/Admin). Route sheet also prints.
+- Android: a smaller phone-only APK (ZDM-<version>-phone.apk, 64-bit phones) beside the full APK; both update in place.
+
 ## 1.4.8 (20 December 2026, owner phone does office work, unverified on devices)
 - Owner/admin phone: the Office screens now save changes (add, edit, delete, rates, purchases, stock, bill cancel, users, settings) straight to the office PC over Wi-Fi. If the PC data changed meanwhile, nothing is saved and the phone asks to sync and do it again. Backup, license, pairing and cloud stay on the PC. Manager phones see no Office (it shows company totals). Needs PC and phone both on 1.4.8.
 - Sync now button at the top of every phone page and inside Office.
