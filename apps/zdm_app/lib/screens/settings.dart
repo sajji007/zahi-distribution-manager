@@ -6,7 +6,7 @@ import '../i18n.dart';
 import '../state.dart';
 import 'cloud.dart';
 import '../ui/zui.dart';
-import '../ui/documents.dart' show pickFile;
+import '../ui/documents.dart' show pickFile, pickDefaultPrinter;
 import '../ui/widgets.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -258,6 +258,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
               },
             ),
           _section(context, 'Printer'),
+          ListTile(
+            key: const Key('default_printer'),
+            leading: const Icon(Icons.print_rounded),
+            title: const Text('Default printer'),
+            subtitle: Text((core.db.setting('local_printer_name') ?? '').isEmpty
+                ? 'Ask every time (print window opens)'
+                : '${core.db.setting('local_printer_name')}: bills print at once'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () async {
+              await pickDefaultPrinter(context);
+              setState(() {});
+            },
+          ),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
             child: Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [

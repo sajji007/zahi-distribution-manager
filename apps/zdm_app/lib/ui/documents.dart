@@ -85,6 +85,12 @@ Future<void> showDocuments(BuildContext context, List<PrintDoc> Function(String 
     final copies = action == 'print' && app.db.setting('print_copies') == '2' ? 2 : 1;
     final bytes = await PdfRenderer.renderAll(PrintDoc.withCopies(build(lang), copies), paper, await loadFonts(app), scale: printScale(app), style: printStyle(app, paper));
     if (action == 'print') {
+      // Printer settings: default printer prints at once, without asking.
+      final def = await defaultPrinter(app);
+      if (def != null) {
+        await Printing.directPrintPdf(printer: def, onLayout: (_) async => bytes, name: fileName, format: PdfRenderer.format(paper));
+        return;
+      }
       await Printing.layoutPdf(onLayout: (_) async => bytes, name: fileName, format: PdfRenderer.format(paper));
     } else {
       await Printing.sharePdf(bytes: bytes, filename: '$fileName.pdf');
@@ -191,3 +197,60 @@ Future<({String name, Uint8List bytes, String? path})?> pickFile(BuildContext co
 
 /// Print text size from Settings > Printer (1.0 = normal).
 double printScale(AppState app) => double.tryParse(app.db.setting('print_font_scale') ?? '') ?? 1.0;
+
+
+/// The printer chosen in Printer settings on this computer, if it is still
+/// connected; null means "ask every time" (the print window opens).
+Future<Printer?> defaultPrinter(AppState app) async {
+  final url = app.db.setting('local_printer_url') ?? '';
+  if (url.isEmpty) return null;
+  try {
+    if (!(await Printing.info()).canListPrinters) return null;
+    for (final p in await Printing.listPrinters()) {
+      if (p.url == url) return p;
+    }
+  } catch (_) {}
+  return null;
+}
+
+/// Lets the user pick this computer's default printer (or "ask every time").
+Future<void> pickDefaultPrinter(BuildContext context) async {
+  final app = AppScope.read(context);
+  List<Printer> list = const [];
+  await guardedAsync(context, () async {
+    if (!(await Printing.info()).canListPrinters) {
+      throw ZdmException('printers', 'This device cannot list printers. The print window will open each time.');
+    }
+    list = await Printing.listPrinters();
+  });
+  if (!context.mounted) return;
+  final cur = app.db.setting('local_printer_url') ?? '';
+  final pick = await showDialog<String>(
+    context: context,
+    builder: (c) => ZDialog(
+      title: const Text('Default printer'),
+      content: SizedBox(
+        width: 420,
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          ListTile(
+            key: const Key('printer_ask'),
+            leading: Icon(cur.isEmpty ? Icons.radio_button_checked : Icons.radio_button_off),
+            title: const Text('Ask every time (print window)'),
+            onTap: () => Navigator.pop(c, ''),
+          ),
+          for (final p in list)
+            ListTile(
+              leading: Icon(cur == p.url ? Icons.radio_button_checked : Icons.radio_button_off),
+              title: Text(p.name),
+              subtitle: p.isDefault ? const Text('Windows default') : null,
+              onTap: () => Navigator.pop(c, p.url),
+            ),
+          if (list.isEmpty) const Padding(padding: EdgeInsets.all(8), child: Text('No printer found. Connect the printer and try again.')),
+        ]),
+      ),
+    ),
+  );
+  if (pick == null) return;
+  app.db.setSetting('local_printer_url', pick);
+  app.db.setSetting('local_printer_name', pick.isEmpty ? '' : list.firstWhere((p) => p.url == pick).name);
+}

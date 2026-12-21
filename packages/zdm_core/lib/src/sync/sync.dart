@@ -633,7 +633,7 @@ bool officeOnlySetting(String key) {
       k.contains('token') || k.contains('secret') || k.contains('recovery') || k.contains('password') ||
       k == 'office_sync_on' || k.startsWith('backup') || k.startsWith('license') || k.startsWith('office_') ||
       k.startsWith('ui_') || k.startsWith('theme') || k.startsWith('lan_') || k.startsWith('last_') ||
-      k == 'text_scale' || k == 'lang' || k == 'auto_lock_minutes';
+      k.startsWith('local_') || k == 'text_scale' || k == 'lang' || k == 'auto_lock_minutes';
 }
 
 /// What an owner phone may change in the office data.
