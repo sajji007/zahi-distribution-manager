@@ -239,6 +239,7 @@ class AppState extends ChangeNotifier {
     }
     actor = a;
     _lastActivity = DateTime.now();
+    if (!pin) shareOwnerLogin();
     unawaited(refreshLicense());
     unawaited(autoBackupIfDue());
     notifyListeners();
@@ -397,8 +398,61 @@ class AppState extends ChangeNotifier {
   /// own customers, products, stock, accounts and users.
   Businesses get businesses => Businesses(dataDir);
 
-  /// Opens another business. Its own login follows.
+  bool get _ownerLogin => actor != null && (actor!.roleName == DefaultRoles.owner || actor!.roleName == DefaultRoles.admin);
+
+  /// One login for the Owner and Administrator across every business on
+  /// this PC (1.4.11): their username, password and PIN are copied to the
+  /// other business files, with the same role there. Staff (salesmen,
+  /// bookers, managers ...) stay separate in each business.
+  void shareOwnerLogin() {
+    if (isFieldDevice || dbPath == ':memory:' || !_ownerLogin) return;
+    final b = businesses;
+    if (b.list.length < 2) return;
+    final u = db.one('SELECT u.*, r.name role_name FROM users u JOIN roles r ON r.id = u.role_id WHERE u.id = ?', [actor!.userId]);
+    if (u == null) return;
+    for (final x in b.list) {
+      final path = '$dataDir${Platform.pathSeparator}${b.fileOf(x['id'] as String)}';
+      if (path == dbPath || !File(path).existsSync()) continue;
+      final other = ZdmDatabase.open(path);
+      try {
+        final role = other.one('SELECT id FROM roles WHERE name = ?', [u['role_name']]);
+        if (role == null) continue; // that business is not set up yet
+        final have = other.one('SELECT id FROM users WHERE username = ?', [u['username']]);
+        if (have != null) {
+          other.exec('UPDATE users SET password_hash = ?, pin_hash = ?, display_name = ?, role_id = ?, active = 1, rev = rev + 1 WHERE id = ?',
+              [u['password_hash'], u['pin_hash'], u['display_name'], role['id'], have['id']]);
+        } else {
+          other.insert('users', {
+            'id': Ids.newId(), 'username': u['username'], 'display_name': u['display_name'], 'role_id': role['id'],
+            'password_hash': u['password_hash'], 'pin_hash': u['pin_hash'], 'created_at': u['created_at'],
+          });
+        }
+      } catch (_) {
+        // A business file that cannot be opened now is skipped; next login tries again.
+      } finally {
+        other.raw.dispose();
+      }
+    }
+  }
+
+  /// Opens another business. The Owner/Administrator stays logged in (same
+  /// login in every business); anyone else logs in again there.
   Future<void> switchBusiness(String id) async {
+    final String? keep = _ownerLogin ? (db.one('SELECT username FROM users WHERE id = ?', [actor!.userId])?['username'] as String?) : null;
+    if (keep != null) shareOwnerLogin();
+    await _openBusiness(id);
+    if (keep == null) return;
+    final u = db.one(
+        "SELECT u.id FROM users u JOIN roles r ON r.id = u.role_id WHERE u.username = ? AND u.active = 1 AND r.name IN (?, ?)",
+        [keep, DefaultRoles.owner, DefaultRoles.admin]);
+    if (u != null) {
+      actor = core.users.actorFor(u['id'] as String, deviceId: core.ctx.deviceId);
+      _lastActivity = DateTime.now();
+      notifyListeners();
+    }
+  }
+
+  Future<void> _openBusiness(String id) async {
     final b = businesses;
     final file = b.fileOf(id);
     final name = db.setting('business_name');

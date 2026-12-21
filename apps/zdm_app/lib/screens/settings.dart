@@ -594,6 +594,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             onPressed: () {
               final r = guarded(c, () {
                 app.core.users.changePassword(app.actor!, app.actor!.userId, newPassword: nw.text, oldPassword: old.text);
+                app.shareOwnerLogin();
                 return true;
               }, success: 'Password changed');
               if (r != null) Navigator.pop(c);

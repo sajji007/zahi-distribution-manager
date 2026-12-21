@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zdm_app/state.dart';
+import 'package:zdm_core/zdm_core.dart';
 
 void main() {
   test('a second business is its own company file, licensed by the same PC, and switching keeps both apart', () async {
@@ -23,6 +24,26 @@ void main() {
     final again = await AppState.open(dir.path);
     expect(again.dbPath, endsWith('zdm_company_b2.db'));
     again.db.raw.dispose();
+    app.db.raw.dispose();
+    dir.deleteSync(recursive: true);
+  });
+
+  test('owner has one login for both businesses; staff stay separate', () async {
+    final dir = Directory.systemTemp.createTempSync('zdm-biz2');
+    final app = await AppState.open(dir.path);
+    final sys = Actor.system();
+    app.core.users.create(sys, username: 'sajjad', displayName: 'Sajjad', role: DefaultRoles.owner, password: 'pass1234');
+    final s1 = app.core.staff.create(sys, name: 'Bilal', kind: 'salesman');
+    await app.addBusiness('Shop Two');
+    app.core.users.create(sys, username: 'boss2', displayName: 'Boss two', role: DefaultRoles.owner, password: 'other123');
+    await app.switchBusiness('b1');
+    app.login('sajjad', 'pass1234');
+    await app.switchBusiness('b2');
+    expect(app.dbPath, endsWith('zdm_company_b2.db'));
+    expect(app.actor?.displayName, 'Sajjad'); // still logged in, no second login
+    expect(app.db.intOf("SELECT COUNT(*) FROM staff WHERE id = ?", [s1]), 0); // salesman not copied
+    app.logout();
+    expect(app.login('sajjad', 'pass1234').roleName, DefaultRoles.owner);
     app.db.raw.dispose();
     dir.deleteSync(recursive: true);
   });
