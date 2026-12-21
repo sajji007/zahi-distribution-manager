@@ -115,7 +115,7 @@ class IntField extends StatelessWidget {
 /// With [scan], a barcode typed by a USB scanner (it types and presses
 /// Enter) or read with the phone camera picks the matching row at once.
 Future<DbRow?> pickRow(BuildContext context, String title, List<DbRow> rows, String Function(DbRow) label,
-    {String Function(DbRow)? subtitle, DbRow? Function(String code)? scan}) {
+    {String Function(DbRow)? subtitle, DbRow? Function(String code)? scan, String? addLabel, Future<DbRow?> Function()? onAdd}) {
   return showDialog<DbRow>(
     context: context,
     builder: (c) {
@@ -182,7 +182,19 @@ Future<DbRow?> pickRow(BuildContext context, String title, List<DbRow> rows, Str
               ),
             ]),
           ),
-          actions: [OutlinedButton(onPressed: () => Navigator.pop(c), child: Text(context.tr('cancel')))],
+          actions: [
+            if (onAdd != null)
+              TextButton.icon(
+                key: const Key('pick_add'),
+                icon: const Icon(Icons.add),
+                label: Text(addLabel ?? context.tr('add')),
+                onPressed: () async {
+                  final r = await onAdd();
+                  if (r != null && c.mounted) Navigator.pop(c, r);
+                },
+              ),
+            OutlinedButton(onPressed: () => Navigator.pop(c), child: Text(context.tr('cancel'))),
+          ],
         );
       });
     },

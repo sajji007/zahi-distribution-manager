@@ -232,4 +232,18 @@ void main() {
     expect(core.customers.delete(w.owner, empty), isTrue);
     expect(core.printing.recoveryVoucher(w.owner, w.owner.userId, core.ctx.today()).title, 'Recovery voucher');
   });
+
+  test('supplier edit and delete: unused one is deleted, one with a balance is only hidden', () {
+    final w = World();
+    final c = w.core;
+    final a = c.suppliers.create(w.owner, name: 'KB');
+    final b = c.suppliers.create(w.owner, name: 'Gudam', openingBalance: w.rs(500));
+    c.suppliers.update(w.owner, a, {'name': 'KB Dairy and Feeds', 'phone': '0300'});
+    expect(c.suppliers.get(a)['name'], 'KB Dairy and Feeds');
+    expect(c.suppliers.delete(w.owner, a), isTrue);
+    expect(c.db.intOf('SELECT COUNT(*) FROM suppliers WHERE id = ?', [a]), 0);
+    expect(c.suppliers.delete(w.owner, b), isFalse);
+    expect(c.suppliers.all().map((s) => s['id']), isNot(contains(b)));
+    expect(c.suppliers.balance(b), isNot(0));
+  });
 }

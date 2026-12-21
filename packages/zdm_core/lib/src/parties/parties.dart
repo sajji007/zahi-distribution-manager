@@ -331,6 +331,33 @@ class SupplierService {
     ctx.audit(actor, 'supplier.update', entity: 'supplier', entityId: id);
   }
 
+  /// Deletes a supplier. One with purchases, returns, payments, orders or a
+  /// balance is only hidden (archived), so its history stays; returns false
+  /// then. Products linked to it keep working, without a supplier.
+  bool delete(Actor actor, String id) {
+    actor.require(Perm.suppliersManage);
+    ctx.guardWrite();
+    get(id);
+    final used = db.one(
+        'SELECT 1 FROM purchases WHERE supplier_id = ?1 UNION ALL SELECT 1 FROM purchase_returns WHERE supplier_id = ?1 '
+        'UNION ALL SELECT 1 FROM supplier_payments WHERE supplier_id = ?1 UNION ALL SELECT 1 FROM purchase_orders WHERE supplier_id = ?1 '
+        "UNION ALL SELECT 1 FROM journal_lines WHERE party_type = 'supplier' AND party_id = ?1 LIMIT 1",
+        [id]);
+    if (used != null) {
+      update(actor, id, {'archived': 1});
+      ctx.audit(actor, 'supplier.archive', entity: 'supplier', entityId: id);
+      return false;
+    }
+    db.tx(() {
+      db.exec('UPDATE products SET supplier_id = NULL, rev = rev + 1 WHERE supplier_id = ?', [id]);
+      db.exec('DELETE FROM supplier_prices WHERE supplier_id = ?', [id]);
+      db.exec('UPDATE schemes SET supplier_id = NULL WHERE supplier_id = ?', [id]);
+      db.exec('DELETE FROM suppliers WHERE id = ?', [id]);
+    });
+    ctx.audit(actor, 'supplier.delete', entity: 'supplier', entityId: id);
+    return true;
+  }
+
   Row get(String id) {
     final r = db.one('SELECT * FROM suppliers WHERE id = ?', [id]);
     if (r == null) throw ValidationError('supplier_missing', 'Supplier not found');

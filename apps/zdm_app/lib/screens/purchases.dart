@@ -66,7 +66,32 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
                     leading: const Icon(Icons.factory),
                     title: Text(s['name'] as String),
                     subtitle: Text([s['code'], s['phone']].where((e) => e != null).join(' • ')),
-                    trailing: Text('${context.tr('payables')}: ${rs(core.suppliers.balance(s['id'] as String))}'),
+                    trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                      Text('${context.tr('payables')}: ${rs(core.suppliers.balance(s['id'] as String))}'),
+                      if (app.can(Perm.suppliersManage)) ...[
+                        IconButton(
+                          key: Key('edit_supplier_${s['code']}'),
+                          tooltip: 'Edit',
+                          icon: const Icon(Icons.edit),
+                          onPressed: () async {
+                            if (await addSupplier(context, existing: s) != null) setState(() {});
+                          },
+                        ),
+                        IconButton(
+                          key: Key('delete_supplier_${s['code']}'),
+                          tooltip: 'Delete',
+                          icon: const Icon(Icons.delete_outline, color: Colors.red),
+                          onPressed: () async {
+                            if (!await confirm(context, 'Delete ${s['name']}? A supplier with purchases or payments is only hidden, so its record stays.') ||
+                                !context.mounted) return;
+                            final r = guarded(context, () => core.suppliers.delete(app.actor!, s['id'] as String));
+                            if (r == null || !context.mounted) return;
+                            toast(context, r ? 'Deleted.' : 'Hidden: this supplier has purchases or payments on record.');
+                            setState(() {});
+                          },
+                        ),
+                      ],
+                    ]),
                     onTap: app.can(Perm.supplierPay) ? () async {
                       if (await _pay(context, s)) setState(() {});
                     } : null,
@@ -122,32 +147,47 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
   }
 }
 
-Future<String?> addSupplier(BuildContext context) async {
+/// Add a supplier, or edit one ([existing]); returns its id.
+Future<String?> addSupplier(BuildContext context, {DbRow? existing}) async {
   final app = AppScope.read(context);
-  final name = TextEditingController();
-  final phone = TextEditingController();
-  final address = TextEditingController();
+  final e = existing;
+  final name = TextEditingController(text: e?['name'] as String? ?? '');
+  final phone = TextEditingController(text: e?['phone'] as String? ?? '');
+  final address = TextEditingController(text: e?['address'] as String? ?? '');
+  final terms = TextEditingController(text: '${e?['payment_terms_days'] ?? ''}');
   final opening = TextEditingController();
   return showDialog<String>(
     context: context,
     builder: (c) => ZDialog(
-      title: Text('${context.tr('add')} supplier'),
+      title: Text(e == null ? '${context.tr('add')} supplier' : 'Edit supplier'),
       content: SizedBox(
         width: 420,
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          TextField(controller: name, decoration: InputDecoration(labelText: context.tr('name'))),
+          TextField(key: const Key('supplier_name'), controller: name, decoration: InputDecoration(labelText: context.tr('name'))),
           TextField(controller: phone, decoration: InputDecoration(labelText: context.tr('phone')), keyboardType: TextInputType.phone),
           TextField(controller: address, decoration: InputDecoration(labelText: context.tr('address'))),
-          MoneyField(controller: opening, label: '${context.tr('opening_balance')} (we owe)'),
+          if (e != null)
+            TextField(controller: terms, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Payment due after (days)')),
+          if (e == null) MoneyField(controller: opening, label: '${context.tr('opening_balance')} (we owe)'),
         ]),
       ),
       actions: [
         OutlinedButton(onPressed: () => Navigator.pop(c), child: Text(context.tr('cancel'))),
         FilledButton(
+          key: const Key('supplier_save'),
           onPressed: () {
-            final id = guarded(c, () => app.core.suppliers.create(app.actor!, name: name.text.trim(),
-                phone: phone.text.trim().isEmpty ? null : phone.text.trim(),
-                address: address.text.trim().isEmpty ? null : address.text.trim(), openingBalance: paisa(opening)));
+            String? opt(TextEditingController t) => t.text.trim().isEmpty ? null : t.text.trim();
+            final id = e != null
+                ? guarded(c, () {
+                    if (name.text.trim().isEmpty) throw ValidationError('name_required', 'Supplier name required');
+                    app.core.suppliers.update(app.actor!, e['id'] as String, {
+                      'name': name.text.trim(), 'phone': opt(phone), 'address': opt(address),
+                      'payment_terms_days': int.tryParse(terms.text.trim()) ?? 0,
+                    });
+                    return e['id'] as String;
+                  })
+                : guarded(c, () => app.core.suppliers.create(app.actor!, name: name.text.trim(),
+                    phone: opt(phone), address: opt(address), openingBalance: paisa(opening)));
             if (id != null) Navigator.pop(c, id);
           },
           child: Text(context.tr('save')),
@@ -228,7 +268,14 @@ class _PurchaseFormState extends State<PurchaseForm> {
             subtitle: const Text('Tap to choose'),
             onTap: () async {
               final list = app.core.suppliers.all();
-              final r = await pickRow(context, 'Supplier', list, (r) => r['name'] as String);
+              final r = await pickRow(context, 'Supplier', list, (r) => r['name'] as String,
+                  addLabel: 'New supplier',
+                  onAdd: app.can(Perm.suppliersManage)
+                      ? () async {
+                          final id = await addSupplier(context);
+                          return id == null ? null : app.core.suppliers.get(id);
+                        }
+                      : null);
               if (r != null) setState(() => supplier = r);
             },
             trailing: IconButton(
