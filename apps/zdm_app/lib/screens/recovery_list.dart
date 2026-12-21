@@ -28,6 +28,18 @@ class _RecoveryListScreenState extends State<RecoveryListScreen> {
     final business = app.db.setting('business_name') ?? '';
     return PageFrame(
       title: context.tr('recovery_list'),
+      actions: [
+        // Printer settings "Deposit slips" on: day recovery and deposit
+        // summary (company totals, Owner/Admin only).
+        if (app.core.printing.depositSlips && app.can(Perm.totalsView))
+          IconButton(
+            key: const Key('recovery_summary'),
+            tooltip: 'Recovery and deposit summary',
+            icon: const Icon(Icons.receipt_long),
+            onPressed: () => showDocument(context, (l) => app.core.printing.recoverySummary(app.actor!, today, lang: l),
+                fileName: 'Recovery summary $today'),
+          ),
+      ],
       body: ListView(padding: EdgeInsets.all(Z.compact ? 10 : 20), children: [
         if (men.isNotEmpty)
           DropdownButtonFormField<String?>(

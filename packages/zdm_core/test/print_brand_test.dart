@@ -80,4 +80,32 @@ void main() {
     expect(two[1].meta.first.value, 'Office copy');
     expect(two[1].totals.last.value, d.totals.last.value);
   });
+
+  test('deposit slips: bank deposit, salesman cash slip, day recovery summary (tick off by default)', () {
+    final w = World();
+    final core = w.core;
+    expect(core.printing.depositSlips, isFalse);
+    core.setup.setSetting(w.owner, 'print_show_deposit_slips', '1');
+    expect(core.printing.depositSlips, isTrue);
+    final staff = core.staff.create(w.owner, name: 'Bilal', kind: 'salesman');
+    final uid = core.users.create(w.owner, username: 'bilal', displayName: 'Bilal', role: DefaultRoles.manager, pin: '1234', staffId: staff);
+    final bilal = core.users.actorFor(uid);
+    final cust = w.customer('Shop A', openingRs: 5000);
+    core.sales.recordReceipt(bilal, customerId: cust, amount: w.rs(3000), method: 'cash');
+    final h = core.team.receiveCash(w.owner, userId: uid, amount: w.rs(2000));
+    final slip = core.printing.cashHandoverSlip(w.owner, h);
+    expect(slip.meta.map((m) => m.value), containsAll(['Bilal']));
+    expect(slip.totals.last.value, Money.format(w.rs(2000)));
+    final e = core.ledger.manualJournal(w.owner, date: core.ctx.today(), memo: 'Cash to bank: HBL 1234',
+        lines: [JLine.dr(Acc.bank, w.rs(1500)), JLine.cr(Acc.cash, w.rs(1500))]);
+    final bank = core.printing.bankDepositSlip(w.owner, e);
+    expect(bank.meta.map((m) => m.value), contains('HBL 1234'));
+    expect(bank.totals.single.value, Money.format(w.rs(1500)));
+    final sum = core.printing.recoverySummary(w.owner, core.ctx.today());
+    final v = {for (final t in sum.totals) t.label: t.value};
+    expect(v['Total recovery'], Money.format(w.rs(3000)));
+    expect(v['Cash from salesmen'], Money.format(w.rs(2000)));
+    expect(v['Cash deposited in bank'], Money.format(w.rs(1500)));
+    expect(() => core.printing.recoverySummary(bilal, core.ctx.today()), throwsA(anything));
+  });
 }

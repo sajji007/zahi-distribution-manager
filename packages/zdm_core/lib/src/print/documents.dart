@@ -133,6 +133,22 @@ class PrintLabels {
     'salesman': ['Salesman', 'سیلز مین'],
     'mobile': ['Mobile', 'موبائل'],
     'copy': ['Copy', 'کاپی'],
+    'bank_deposit_slip': ['Bank deposit slip', 'بینک جمع سلپ'],
+    'bank_note': ['Bank / slip no.', 'بینک / سلپ نمبر'],
+    'deposited_by': ['Deposited by', 'جمع کرانے والا'],
+    'bank_stamp': ['Bank stamp', 'بینک مہر'],
+    'cash_deposited': ['Cash deposited in bank', 'بینک میں جمع نقد'],
+    'cash_slip': ['Salesman cash slip', 'سیلزمین کیش سلپ'],
+    'received_by': ['Received by', 'وصول کرنے والا'],
+    'note': ['Note', 'نوٹ'],
+    'cancelled': ['Cancelled', 'منسوخ'],
+    'cash_recovery_today': ['Cash recovery that day', 'اس دن نقد وصولی'],
+    'cash_received': ['Cash received', 'وصول نقد'],
+    'recovery_summary': ['Recovery and deposit summary', 'وصولی اور جمع خلاصہ'],
+    'bank_other': ['Bank / other', 'بینک / دیگر'],
+    'total_recovery': ['Total recovery', 'کل وصولی'],
+    'cash_from_staff': ['Cash from salesmen', 'سیلزمین سے نقد'],
+    'checked_by': ['Checked by', 'چیک کرنے والا'],
     'shop_copy': ['Shop copy', 'دکاندار کاپی'],
     'office_copy': ['Office copy', 'دفتری کاپی'],
     'scan_to_pay': ['Scan to pay\nFor online payment', 'اسکین کریں\nآن لائن ادائیگی کے لیے'],
@@ -299,6 +315,101 @@ class PrintService {
         PrintKV(lang == 'ur' ? 'دفتر کو دیا' : 'Given to office', _m(handed)),
       ],
       footer: [_l('software', lang)],
+    );
+  }
+
+  /// Printer settings "Deposit slips" tick (off until switched on): shows
+  /// the bank deposit slip, salesman cash slip and day recovery summary.
+  bool get depositSlips => db.setting('print_show_deposit_slips') == '1';
+
+  List<String> _signs(List<String> who, String lang) => [
+        for (final w in who) '${PrintLabels.of(w, lang)}: ____________________',
+        _l('software', lang),
+      ];
+
+  /// Bank deposit slip for one "Cash to bank" entry (Cash and bank screen).
+  PrintDoc bankDepositSlip(Actor actor, String entryId, {String lang = 'en'}) {
+    actor.require(Perm.accountingPost);
+    final e = db.one(
+        "SELECT e.entry_no, e.date, e.memo, u.display_name FROM journal_entries e LEFT JOIN users u ON u.id = e.created_by WHERE e.id = ?",
+        [entryId]);
+    if (e == null) throw ZdmException('not_found', 'Entry not found');
+    final amount = db.intOf(
+        "SELECT COALESCE(SUM(l.debit),0) FROM journal_lines l JOIN accounts a ON a.id = l.account_id WHERE l.entry_id = ? AND a.code = '1100'",
+        [entryId]);
+    final memo = '${e['memo'] ?? ''}';
+    final note = memo.contains(':') ? memo.substring(memo.indexOf(':') + 1).trim() : '';
+    final (bn, bl) = _business();
+    return PrintDoc(
+      lang: lang, businessName: bn, businessLines: bl, logo: companyLogo(db),
+      title: _l('bank_deposit_slip', lang),
+      meta: [
+        PrintKV(_l('no', lang), '${e['entry_no']}'),
+        PrintKV(_l('date', lang), '${e['date']}'),
+        if (note.isNotEmpty) PrintKV(_l('bank_note', lang), note),
+        PrintKV(_l('deposited_by', lang), '${e['display_name'] ?? '-'}'),
+      ],
+      totals: [PrintKV(_l('cash_deposited', lang), _m(amount), strong: true)],
+      footer: _signs(['deposited_by', 'bank_stamp'], lang),
+    );
+  }
+
+  /// Slip for cash a salesman hands to the office (Field team > Receive cash).
+  PrintDoc cashHandoverSlip(Actor actor, String handoverId, {String lang = 'en'}) {
+    actor.require(Perm.teamView);
+    final h = db.one(
+        "SELECT h.*, su.display_name staff, ru.display_name receiver FROM cash_handovers h "
+        "LEFT JOIN users su ON su.id = h.user_id LEFT JOIN users ru ON ru.id = h.received_by WHERE h.id = ?",
+        [handoverId]);
+    if (h == null) throw ZdmException('not_found', 'Cash handover not found');
+    final collected = db.intOf(
+        "SELECT COALESCE(SUM(amount),0) FROM receipts WHERE created_by = ? AND date = ? AND method = 'cash' AND status = 'posted'",
+        [h['user_id'], h['date']]);
+    final (bn, bl) = _business();
+    return PrintDoc(
+      lang: lang, businessName: bn, businessLines: bl, logo: companyLogo(db),
+      title: _l('cash_slip', lang),
+      meta: [
+        PrintKV(_l('date', lang), '${h['date']}'),
+        PrintKV(_l('salesman', lang), '${h['staff'] ?? '-'}'),
+        PrintKV(_l('received_by', lang), '${h['receiver'] ?? '-'}'),
+        if ((h['note'] as String? ?? '').isNotEmpty) PrintKV(_l('note', lang), '${h['note']}'),
+        if (h['status'] != 'posted') PrintKV(_l('status', lang), _l('cancelled', lang)),
+      ],
+      totals: [
+        PrintKV(_l('cash_recovery_today', lang), _m(collected)),
+        PrintKV(_l('cash_received', lang), _m(h['amount'] as int), strong: true),
+      ],
+      footer: _signs(['salesman', 'received_by'], lang),
+    );
+  }
+
+  /// One day's recovery and deposit summary (Recovery list > print).
+  /// Company totals: Owner/Admin only.
+  PrintDoc recoverySummary(Actor actor, String date, {String lang = 'en'}) {
+    actor.require(Perm.totalsView);
+    int q(String sql) => db.intOf(sql, [date]);
+    final cash = q("SELECT COALESCE(SUM(amount),0) FROM receipts WHERE date = ? AND kind = 'recovery' AND method = 'cash' AND status = 'posted'");
+    final all = q("SELECT COALESCE(SUM(amount),0) FROM receipts WHERE date = ? AND kind = 'recovery' AND status = 'posted'");
+    final handed = q("SELECT COALESCE(SUM(amount),0) FROM cash_handovers WHERE date = ? AND status = 'posted'");
+    final banked = q("SELECT COALESCE(SUM(l.debit),0) FROM journal_lines l JOIN journal_entries e ON e.id = l.entry_id "
+        "JOIN accounts a ON a.id = l.account_id WHERE e.date = ? AND e.source_type = 'manual' AND e.memo LIKE 'Cash to bank%' "
+        "AND e.reversed_by IS NULL AND a.code = '1100'");
+    final credit = q("SELECT COALESCE(SUM(total - paid_at_sale),0) FROM invoices WHERE date = ? AND status = 'posted'");
+    final (bn, bl) = _business();
+    return PrintDoc(
+      lang: lang, businessName: bn, businessLines: bl, logo: companyLogo(db),
+      title: _l('recovery_summary', lang),
+      meta: [PrintKV(_l('date', lang), date)],
+      totals: [
+        PrintKV('${_l('recovery', lang)} (${_l('cash', lang)})', _m(cash)),
+        PrintKV('${_l('recovery', lang)} (${_l('bank_other', lang)})', _m(all - cash)),
+        PrintKV(_l('total_recovery', lang), _m(all), strong: true),
+        PrintKV(_l('cash_from_staff', lang), _m(handed)),
+        PrintKV(_l('cash_deposited', lang), _m(banked)),
+        PrintKV(_l('credit_sales', lang), _m(credit), strong: true),
+      ],
+      footer: _signs(['checked_by'], lang),
     );
   }
 

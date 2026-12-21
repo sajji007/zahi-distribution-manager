@@ -310,6 +310,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ('salesman', 'Salesman name', true), ('previous', 'Previous balance and total due', true),
             ('paid', 'Paid and remaining balance', true), ('containers', 'Bottles/crates with the customer', true),
             ('thanks', 'Thank-you line', true), ('qr', 'Payment QR picture', true),
+            ('deposit_slips', 'Deposit slips: bank deposit, salesman cash, day recovery summary', false),
           ])
             CheckboxListTile(
               key: Key('print_show_${o.$1}'),

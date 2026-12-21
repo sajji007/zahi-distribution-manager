@@ -860,6 +860,7 @@ class _TeamTodayScreenState extends State<TeamTodayScreen> {
                       "WHERE r.created_by = ? AND r.date = ? AND r.method = 'cash' AND r.status = 'posted' ORDER BY r.created_at",
                       [c['user_id'], today(context)]);
                   final ticked = <String>{for (final r in recs) r['id'] as String};
+                  String? handoverId;
                   final ok = await showDialog<bool>(
                     context: context,
                     builder: (d) => StatefulBuilder(builder: (d, set) => ZDialog(
@@ -884,17 +885,23 @@ class _TeamTodayScreenState extends State<TeamTodayScreen> {
                       actions: [
                         OutlinedButton(onPressed: () => Navigator.pop(d, false), child: Text(context.tr('cancel'))),
                         FilledButton(
-                          onPressed: () => Navigator.pop(d, guarded(d, () {
-                                app.core.team.receiveCash(app.actor!, userId: c['user_id'] as String, amount: paisa(amt),
-                                    note: note.text.trim().isEmpty ? null : note.text.trim());
-                                return true;
-                              }) ?? false),
+                          onPressed: () {
+                            final id = guarded(d, () => app.core.team.receiveCash(app.actor!, userId: c['user_id'] as String, amount: paisa(amt),
+                                note: note.text.trim().isEmpty ? null : note.text.trim()));
+                            if (id != null) handoverId = id;
+                            Navigator.pop(d, id != null);
+                          },
                           child: Text(context.tr('save')),
                         ),
                       ],
                     )),
                   );
                   if (ok == true) setState(() {});
+                  // Printer settings "Deposit slips" on: slip for the cash taken.
+                  if (ok == true && handoverId != null && app.core.printing.depositSlips && context.mounted) {
+                    await showDocument(context, (l) => app.core.printing.cashHandoverSlip(app.actor!, handoverId!, lang: l),
+                        fileName: 'Cash slip ${c['name']}');
+                  }
                 },
               ),
           ]),

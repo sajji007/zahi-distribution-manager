@@ -5,7 +5,7 @@ import '../i18n.dart';
 import '../state.dart';
 import '../ui/zui.dart';
 import '../ui/widgets.dart';
-import '../ui/documents.dart' show openWhatsApp;
+import '../ui/documents.dart' show openWhatsApp, showDocument;
 
 /// Office setup that changes less often: routes, staff, schemes and the
 /// chart of accounts. Every action goes through the core services, which
@@ -805,6 +805,7 @@ class _AccountsTabState extends State<_AccountsTab> {
     final amount = TextEditingController();
     final note = TextEditingController();
     var toBank = true;
+    String? entryId;
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => StatefulBuilder(
@@ -839,7 +840,10 @@ class _AccountsTabState extends State<_AccountsTab> {
                       JLine.dr(toBank ? Acc.bank : Acc.cash, amt),
                       JLine.cr(toBank ? Acc.cash : Acc.bank, amt),
                     ]));
-                if (r != null) Navigator.pop(c, true);
+                if (r != null) {
+                  entryId = toBank ? r : null;
+                  Navigator.pop(c, true);
+                }
               },
               child: Text(context.tr('save')),
             ),
@@ -847,6 +851,11 @@ class _AccountsTabState extends State<_AccountsTab> {
         ),
       ),
     );
+    // Printer settings "Deposit slips" on: print the bank deposit slip.
+    if (ok == true && entryId != null && app.core.printing.depositSlips && context.mounted) {
+      await showDocument(context, (lang) => app.core.printing.bankDepositSlip(app.actor!, entryId!, lang: lang),
+          fileName: 'Bank deposit slip');
+    }
     return ok ?? false;
   }
 
