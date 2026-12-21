@@ -44,4 +44,23 @@ void main() {
     final out = Directory('build/test-pdf')..createSync(recursive: true);
     File('${out.path}/invoice-logo.pdf').writeAsBytesSync(withLogo);
   });
+
+  test('bill designer: parts move and change size; every design and paper still renders', () async {
+    var l = PrintLayout.parse(null).moved('footer', -1).sized('name', 3).sized('items', -9);
+    expect(l.order.indexOf('footer'), PrintLayout.parts.length - 2);
+    expect(l.size['name'], 3);
+    expect(l.size['items'], PrintLayout.minSize);
+    l = PrintLayout.parse(l.toJson());
+    expect(l.size['name'], 3);
+    expect(l.isStandard, isFalse);
+    expect(PrintLayout.parse('{"order":["footer","bogus"]}').order.first, 'footer');
+    expect(PrintLayout.parse('not json').isStandard, isTrue);
+    final top = PrintLayout.standard.moved('totals', -1).moved('totals', -1).moved('totals', -1);
+    for (final style in PrintStyle.values) {
+      for (final paper in Paper.values) {
+        final bytes = await PdfRenderer.render(doc('en'), paper, fonts, style: style, layout: top.sized('footer', 4));
+        expect(String.fromCharCodes(bytes.take(5)), '%PDF-');
+      }
+    }
+  });
 }

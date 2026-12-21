@@ -83,7 +83,7 @@ Future<void> showDocuments(BuildContext context, List<PrintDoc> Function(String 
     // Printer settings "Bill copies": 2 = shop copy + office copy on paper.
     // Sharing (WhatsApp / PDF) always sends one copy.
     final copies = action == 'print' && app.db.setting('print_copies') == '2' ? 2 : 1;
-    final bytes = await PdfRenderer.renderAll(PrintDoc.withCopies(build(lang), copies), paper, await loadFonts(app), scale: printScale(app), style: printStyle(app, paper));
+    final bytes = await PdfRenderer.renderAll(PrintDoc.withCopies(build(lang), copies), paper, await loadFonts(app), scale: printScale(app), style: printStyle(app, paper), layout: printLayout(app));
     if (action == 'print') {
       // Printer settings: default printer prints at once, without asking.
       final def = await defaultPrinter(app);
@@ -130,7 +130,7 @@ Future<void> sendDocOnWhatsApp(BuildContext context, {required String? phone, re
     required String fileName, required String caption}) async {
   final app = AppScope.read(context);
   await guardedAsync(context, () async {
-    final pdf = await PdfRenderer.render(build(app.lang), Paper.roll80, await loadFonts(app), scale: printScale(app), style: printStyle(app, Paper.roll80));
+    final pdf = await PdfRenderer.render(build(app.lang), Paper.roll80, await loadFonts(app), scale: printScale(app), style: printStyle(app, Paper.roll80), layout: printLayout(app));
     final page = await Printing.raster(pdf, dpi: 200).first;
     final png = await page.toPng();
     final safe = fileName.replaceAll(RegExp(r'[^A-Za-z0-9_.-]'), '_');
@@ -197,6 +197,9 @@ Future<({String name, Uint8List bytes, String? path})?> pickFile(BuildContext co
 
 /// Print text size from Settings > Printer (1.0 = normal).
 double printScale(AppState app) => double.tryParse(app.db.setting('print_font_scale') ?? '') ?? 1.0;
+
+/// Bill designer: order and text size of each part (Settings > Printer > Layout).
+PrintLayout printLayout(AppState app) => PrintLayout.parse(app.db.setting('print_layout'));
 
 
 /// The printer chosen in Printer settings on this computer, if it is still
@@ -272,7 +275,7 @@ class _BillPreviewState extends State<BillPreview> {
     try {
       if (!(await Printing.info()).canRaster) return null;
       final doc = app.core.printing.sampleBill(app.actor!, lang: app.lang == 'ur' ? 'ur' : 'en');
-      final bytes = await PdfRenderer.render(doc, p, await loadFonts(app), scale: printScale(app), style: printStyle(app, p));
+      final bytes = await PdfRenderer.render(doc, p, await loadFonts(app), scale: printScale(app), style: printStyle(app, p), layout: printLayout(app));
       await for (final page in Printing.raster(bytes, pages: [0], dpi: p == Paper.a4 ? 60 : 110)) {
         return await page.toPng();
       }

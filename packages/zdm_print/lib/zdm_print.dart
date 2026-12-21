@@ -1,6 +1,7 @@
 /// PDF rendering of ZDM print documents (A4, 80mm and 58mm roll paper).
 library;
 
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:pdf/pdf.dart';
@@ -14,6 +15,59 @@ enum Paper { a4, roll80, roll58 }
 /// boxed total due on roll paper. simple: black and white, thin lines,
 /// smallest paper use on roll paper.
 enum PrintStyle { classic, modern, simple }
+
+/// Bill designer (1.4.12, Printer settings > Layout): the order of the
+/// bill's parts and a bigger or smaller text size for each part.
+class PrintLayout {
+  static const parts = ['logo', 'name', 'address', 'title', 'details', 'items', 'totals', 'footer'];
+  static const labels = {
+    'logo': 'Logo', 'name': 'Business name', 'address': 'Address, phone and header line', 'title': 'Bill title',
+    'details': 'Bill no., date and customer', 'items': 'Items', 'totals': 'Totals and payment QR', 'footer': 'Footer and thank-you line',
+  };
+  static const minSize = -3, maxSize = 8;
+  final List<String> order;
+  final Map<String, int> size;
+  const PrintLayout({this.order = parts, this.size = const {}});
+  static const standard = PrintLayout();
+
+  double delta(String part) => (size[part] ?? 0).toDouble();
+  bool get isStandard => size.values.every((v) => v == 0) && order.join(',') == parts.join(',');
+
+  /// Reads the saved layout; unknown parts are dropped and missing ones added at the end.
+  factory PrintLayout.parse(String? json) {
+    if (json == null || json.isEmpty) return standard;
+    try {
+      final m = jsonDecode(json) as Map<String, dynamic>;
+      final o = <String>[for (final k in (m['order'] as List? ?? const [])) if (parts.contains(k)) k as String];
+      for (final k in parts) {
+        if (!o.contains(k)) o.add(k);
+      }
+      final sz = <String, int>{
+        for (final e in (m['size'] as Map? ?? const {}).entries)
+          if (parts.contains(e.key)) e.key as String: (e.value as num).toInt().clamp(minSize, maxSize),
+      };
+      return PrintLayout(order: o.toSet().toList(), size: sz);
+    } catch (_) {
+      return standard;
+    }
+  }
+
+  String toJson() => jsonEncode({'order': order, 'size': size});
+
+  /// Moves a part one place up (-1) or down (+1).
+  PrintLayout moved(String part, int dir) {
+    final o = [...order];
+    final i = o.indexOf(part), j = i + dir;
+    if (i < 0 || j < 0 || j >= o.length) return this;
+    o[i] = o[j];
+    o[j] = part;
+    return PrintLayout(order: o, size: size);
+  }
+
+  /// Text of a part one step bigger (+1) or smaller (-1).
+  PrintLayout sized(String part, int step) =>
+      PrintLayout(order: order, size: {...size, part: ((size[part] ?? 0) + step).clamp(minSize, maxSize)});
+}
 
 /// Fonts must be passed in (the app loads them from its assets): Noto Sans
 /// for English and Noto Naskh Arabic for Urdu.
@@ -41,43 +95,56 @@ class PdfRenderer {
         Paper.roll58 => const PdfPageFormat(58 * PdfPageFormat.mm, double.infinity, marginAll: 2.5 * PdfPageFormat.mm),
       };
 
-  static Future<Uint8List> render(PrintDoc d, Paper paper, PrintFonts fonts, {double scale = 1.0, PrintStyle style = PrintStyle.classic}) =>
-      renderAll([d], paper, fonts, scale: scale, style: style);
+  static Future<Uint8List> render(PrintDoc d, Paper paper, PrintFonts fonts,
+          {double scale = 1.0, PrintStyle style = PrintStyle.classic, PrintLayout layout = PrintLayout.standard}) =>
+      renderAll([d], paper, fonts, scale: scale, style: style, layout: layout);
 
   /// Several documents (e.g. every bill of a route) in one PDF, each on its own page.
   /// [scale] makes all print text smaller or larger (printer settings).
   static Future<Uint8List> renderAll(List<PrintDoc> docs, Paper paper, PrintFonts fonts,
-      {double scale = 1.0, PrintStyle style = PrintStyle.classic}) async {
+      {double scale = 1.0, PrintStyle style = PrintStyle.classic, PrintLayout layout = PrintLayout.standard}) async {
     final doc = pw.Document(title: docs.isEmpty ? 'ZDM' : docs.first.title,
         author: docs.isEmpty ? '' : docs.first.businessName, creator: 'Zahi Distribution Manager');
     for (final d in docs) {
       if (style == PrintStyle.classic) {
-        _addPage(doc, d, paper, fonts, scale);
+        _addPage(doc, d, paper, fonts, scale, layout);
       } else {
-        _addStyled(doc, d, paper, fonts, scale, style);
+        _addStyled(doc, d, paper, fonts, scale, style, layout);
       }
     }
     return doc.save();
   }
 
-  static void _addPage(pw.Document doc, PrintDoc d, Paper paper, PrintFonts fonts, double scale) {
+  static void _addPage(pw.Document doc, PrintDoc d, Paper paper, PrintFonts fonts, double scale, PrintLayout lay) {
     final small = paper != Paper.a4;
-    final base = (paper == Paper.roll58 ? 7.0 : (paper == Paper.roll80 ? 8.5 : 10.0)) * scale.clamp(0.7, 1.6);
+    final base0 = (paper == Paper.roll58 ? 7.0 : (paper == Paper.roll80 ? 8.5 : 10.0)) * scale.clamp(0.7, 1.6);
+    var base = base0;
     // Urdu documents use the Arabic-script font first so words are joined
     // and shaped right to left; English text falls back to Noto Sans.
     final main = d.rtl ? fonts.urdu : fonts.latin;
     final fallback = d.rtl ? fonts.latin : fonts.urdu;
     final theme = pw.ThemeData.withFont(base: main, bold: d.rtl ? main : (fonts.latinBold ?? main), fontFallback: [fallback])
-        .copyWith(defaultTextStyle: pw.TextStyle(font: main, fontBold: d.rtl ? main : (fonts.latinBold ?? main), fontSize: base, fontFallback: [fallback]));
+        .copyWith(defaultTextStyle: pw.TextStyle(font: main, fontBold: d.rtl ? main : (fonts.latinBold ?? main), fontSize: base0, fontFallback: [fallback]));
     final dir = d.rtl ? pw.TextDirection.rtl : pw.TextDirection.ltr;
-    final strong = pw.TextStyle(fontSize: base + 1, fontWeight: pw.FontWeight.bold);
+    pw.TextStyle strong() => pw.TextStyle(fontSize: base + 1, fontWeight: pw.FontWeight.bold);
     final blue = PdfColor.fromHex('#1E5AA8');
+    final parts = <String, List<pw.Widget>>{};
+    // Each part gets its own text size (bill designer); [wrap] false keeps a
+    // long items table able to run onto the next A4 page.
+    void part(String k, void Function(List<pw.Widget> out) build, {bool wrap = true}) {
+      base = base0 + lay.delta(k);
+      final out = <pw.Widget>[];
+      build(out);
+      final size = base;
+      parts[k] = wrap ? [for (final w in out) pw.DefaultTextStyle.merge(style: pw.TextStyle(fontSize: size), child: w)] : out;
+      base = base0;
+    }
 
     pw.Widget kv(PrintKV k) => pw.Padding(
           padding: const pw.EdgeInsets.symmetric(vertical: 1),
           child: pw.Row(children: [
-            pw.Expanded(child: pw.Text(k.label, style: k.strong ? strong : null)),
-            pw.Text(k.value, style: k.strong ? strong : null, textDirection: _dirOf(k.value)),
+            pw.Expanded(child: pw.Text(k.label, style: k.strong ? strong() : null)),
+            pw.Text(k.value, style: k.strong ? strong() : null, textDirection: _dirOf(k.value)),
           ]),
         );
 
@@ -110,36 +177,55 @@ class PdfRenderer {
       );
     }
 
-    final qr = _qr(d, small ? (paper == Paper.roll58 ? 56 : 70) : 80, base, labelWidth: small ? (paper == Paper.roll58 ? 64 : 80) : null);
-    final body = <pw.Widget>[
-      if (d.logo != null) pw.Center(child: pw.Image(pw.MemoryImage(d.logo!), height: small ? 36 : 56, fit: pw.BoxFit.contain)),
-      pw.Center(child: pw.Text(d.businessName, style: pw.TextStyle(fontSize: base + (small ? 3 : 7), fontWeight: pw.FontWeight.bold, color: small ? null : blue))),
-      for (final l in d.businessLines) pw.Center(child: pw.Text(l)),
-      pw.SizedBox(height: 4),
-      pw.Center(child: pw.Text(d.title, style: strong)),
-      pw.Divider(thickness: 0.5),
-      ...d.meta.map(kv),
-      pw.SizedBox(height: 4),
-      table(),
-      pw.SizedBox(height: 4),
-      if (!small)
-        pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+    part('logo', (o) {
+      if (d.logo != null) o.add(pw.Center(child: pw.Image(pw.MemoryImage(d.logo!), height: (small ? 36 : 56) + lay.delta('logo') * 4, fit: pw.BoxFit.contain)));
+    });
+    part('name', (o) => o.add(pw.Center(child: pw.Text(d.businessName, textAlign: pw.TextAlign.center,
+        style: pw.TextStyle(fontSize: base + (small ? 3 : 7), fontWeight: pw.FontWeight.bold, color: small ? null : blue)))));
+    part('address', (o) {
+      for (final l in d.businessLines) {
+        o.add(pw.Center(child: pw.Text(l, textAlign: pw.TextAlign.center)));
+      }
+    });
+    part('title', (o) {
+      o.add(pw.SizedBox(height: 4));
+      o.add(pw.Center(child: pw.Text(d.title, style: strong())));
+      o.add(pw.Divider(thickness: 0.5));
+    });
+    part('details', (o) {
+      o.addAll(d.meta.map(kv));
+      o.add(pw.SizedBox(height: 4));
+    });
+    part('items', (o) {
+      o.add(table());
+      o.add(pw.SizedBox(height: 4));
+    }, wrap: small);
+    part('totals', (o) {
+      final qr = _qr(d, small ? (paper == Paper.roll58 ? 56 : 70) : 80, base, labelWidth: small ? (paper == Paper.roll58 ? 64 : 80) : null);
+      if (!small) {
+        o.add(pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
           if (qr != null) qr,
           pw.Spacer(),
-          pw.SizedBox(width: 220, child: pw.Column(children: d.totals.map(kv).toList())),
-        ])
-      else if (qr != null && d.totals.length > 1) ...[
-        pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+          pw.SizedBox(width: 220 + lay.delta('totals') * 8, child: pw.Column(children: d.totals.map(kv).toList())),
+        ]));
+      } else if (qr != null && d.totals.length > 1) {
+        o.add(pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
           qr,
           pw.SizedBox(width: 6),
           pw.Expanded(child: pw.Column(children: d.totals.sublist(0, d.totals.length - 1).map(kv).toList())),
-        ]),
-        kv(d.totals.last),
-      ] else
-        ...d.totals.map(kv),
-      pw.Divider(thickness: 0.5),
-      for (final f in d.footer) pw.Center(child: pw.Text(f, style: pw.TextStyle(fontSize: base - 1))),
-    ];
+        ]));
+        o.add(kv(d.totals.last));
+      } else {
+        o.addAll(d.totals.map(kv));
+      }
+    });
+    part('footer', (o) {
+      o.add(pw.Divider(thickness: 0.5));
+      for (final f in d.footer) {
+        o.add(pw.Center(child: pw.Text(f, textAlign: pw.TextAlign.center, style: pw.TextStyle(fontSize: base - 1))));
+      }
+    });
+    final body = [for (final k in lay.order) ...?parts[k]];
 
     if (paper == Paper.a4) {
       doc.addPage(pw.MultiPage(theme: theme, pageFormat: format(paper), textDirection: dir, build: (_) => body));
@@ -149,64 +235,81 @@ class PdfRenderer {
     }
   }
 
-  static void _addStyled(pw.Document doc, PrintDoc d, Paper paper, PrintFonts fonts, double scale, PrintStyle style) {
+  static void _addStyled(pw.Document doc, PrintDoc d, Paper paper, PrintFonts fonts, double scale, PrintStyle style, PrintLayout lay) {
     final small = paper != Paper.a4;
     final modern = style == PrintStyle.modern;
-    final base = (paper == Paper.roll58 ? 7.0 : (paper == Paper.roll80 ? 8.5 : 10.0)) * scale.clamp(0.7, 1.6) * (style == PrintStyle.simple && small ? 0.92 : 1);
+    final base0 = (paper == Paper.roll58 ? 7.0 : (paper == Paper.roll80 ? 8.5 : 10.0)) * scale.clamp(0.7, 1.6) * (style == PrintStyle.simple && small ? 0.92 : 1);
+    var base = base0;
     final main = d.rtl ? fonts.urdu : fonts.latin;
     final fallback = d.rtl ? fonts.latin : fonts.urdu;
     final theme = pw.ThemeData.withFont(base: main, bold: d.rtl ? main : (fonts.latinBold ?? main), fontFallback: [fallback])
-        .copyWith(defaultTextStyle: pw.TextStyle(font: main, fontBold: d.rtl ? main : (fonts.latinBold ?? main), fontSize: base, fontFallback: [fallback]));
+        .copyWith(defaultTextStyle: pw.TextStyle(font: main, fontBold: d.rtl ? main : (fonts.latinBold ?? main), fontSize: base0, fontFallback: [fallback]));
     final dir = d.rtl ? pw.TextDirection.rtl : pw.TextDirection.ltr;
-    final bold = pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: base);
+    pw.TextStyle bold() => pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: base);
     final accent = PdfColor.fromHex('#4F46E5');
     final soft = PdfColor.fromHex('#EEF0FF');
     final grey = PdfColors.grey600;
+    final parts = <String, List<pw.Widget>>{};
+    void part(String k, void Function(List<pw.Widget> out) build, {bool wrap = true}) {
+      base = base0 + lay.delta(k);
+      final out = <pw.Widget>[];
+      build(out);
+      final size = base;
+      parts[k] = wrap ? [for (final w in out) pw.DefaultTextStyle.merge(style: pw.TextStyle(fontSize: size), child: w)] : out;
+      base = base0;
+    }
+
     pw.Widget dashed() => pw.Padding(
         padding: const pw.EdgeInsets.symmetric(vertical: 2),
         child: pw.Container(height: 0, decoration: const pw.BoxDecoration(border: pw.Border(bottom: pw.BorderSide(width: 0.6, style: pw.BorderStyle.dashed)))));
     pw.Widget kv(PrintKV k, {pw.TextStyle? style}) => pw.Padding(
           padding: const pw.EdgeInsets.symmetric(vertical: 1),
           child: pw.Row(children: [
-            pw.Expanded(child: pw.Text(k.label, style: style ?? (k.strong ? bold : null))),
-            pw.Text(k.value, style: style ?? (k.strong ? bold : null), textDirection: _dirOf(k.value)),
+            pw.Expanded(child: pw.Text(k.label, style: style ?? (k.strong ? bold() : null))),
+            pw.Text(k.value, style: style ?? (k.strong ? bold() : null), textDirection: _dirOf(k.value)),
           ]),
         );
     final last = d.totals.isEmpty ? null : d.totals.last;
     final rest = d.totals.isEmpty ? <PrintKV>[] : d.totals.sublist(0, d.totals.length - 1);
-    final body = <pw.Widget>[];
+    double sz(String k) => base0 + lay.delta(k);
 
     if (!small) {
       // ---------- A4 ----------
-      final metaCol = pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.end, children: [
-        pw.Text(d.title.toUpperCase(), style: pw.TextStyle(fontSize: base + 8, fontWeight: pw.FontWeight.bold, color: modern ? PdfColors.white : null)),
-        for (final m in d.meta) pw.Text('${m.label}: ${m.value}', style: pw.TextStyle(color: modern ? PdfColors.white : grey)),
-      ]);
-      final bizCol = pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-        if (d.logo != null) pw.Padding(padding: const pw.EdgeInsets.only(bottom: 4), child: pw.Image(pw.MemoryImage(d.logo!), height: 44, fit: pw.BoxFit.contain)),
-        pw.Text(d.businessName, style: pw.TextStyle(fontSize: base + 7, fontWeight: pw.FontWeight.bold, color: modern ? PdfColors.white : null)),
-        for (final l in d.businessLines) pw.Text(l, style: pw.TextStyle(color: modern ? PdfColors.white : grey)),
-      ]);
-      body.add(pw.Container(
-        padding: const pw.EdgeInsets.all(14),
-        decoration: modern
-            ? pw.BoxDecoration(color: accent, borderRadius: pw.BorderRadius.circular(6))
-            : const pw.BoxDecoration(border: pw.Border(bottom: pw.BorderSide(width: 1.2))),
-        child: pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [pw.Expanded(child: bizCol), metaCol]),
-      ));
-      body.add(pw.SizedBox(height: 14));
-      if (d.lines.isNotEmpty) {
+      // The top band holds logo, name, address, title and bill details side by
+      // side, so it moves as one block (at the place of "Business name").
+      part('name', (o) {
+        final metaCol = pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.end, children: [
+          pw.Text(d.title.toUpperCase(), style: pw.TextStyle(fontSize: sz('title') + 8, fontWeight: pw.FontWeight.bold, color: modern ? PdfColors.white : null)),
+          for (final m in d.meta) pw.Text('${m.label}: ${m.value}', style: pw.TextStyle(fontSize: sz('details'), color: modern ? PdfColors.white : grey)),
+        ]);
+        final bizCol = pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+          if (d.logo != null)
+            pw.Padding(padding: const pw.EdgeInsets.only(bottom: 4), child: pw.Image(pw.MemoryImage(d.logo!), height: 44 + lay.delta('logo') * 4, fit: pw.BoxFit.contain)),
+          pw.Text(d.businessName, style: pw.TextStyle(fontSize: sz('name') + 7, fontWeight: pw.FontWeight.bold, color: modern ? PdfColors.white : null)),
+          for (final l in d.businessLines) pw.Text(l, style: pw.TextStyle(fontSize: sz('address'), color: modern ? PdfColors.white : grey)),
+        ]);
+        o.add(pw.Container(
+          padding: const pw.EdgeInsets.all(14),
+          decoration: modern
+              ? pw.BoxDecoration(color: accent, borderRadius: pw.BorderRadius.circular(6))
+              : const pw.BoxDecoration(border: pw.Border(bottom: pw.BorderSide(width: 1.2))),
+          child: pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [pw.Expanded(child: bizCol), metaCol]),
+        ));
+        o.add(pw.SizedBox(height: 14));
+      });
+      part('items', (o) {
+        if (d.lines.isEmpty) return;
         List<pw.Widget> order(List<pw.Widget> w) => d.rtl ? w.reversed.toList() : w;
         pw.Widget c(String t, {bool num = false, bool head = false}) => pw.Padding(
               padding: const pw.EdgeInsets.symmetric(vertical: 5, horizontal: 6),
               child: pw.Text(t,
-                  style: head ? pw.TextStyle(fontWeight: pw.FontWeight.bold, color: modern ? accent : null) : null,
+                  style: head ? pw.TextStyle(fontSize: base, fontWeight: pw.FontWeight.bold, color: modern ? accent : null) : pw.TextStyle(fontSize: base),
                   textAlign: num ? (d.rtl ? pw.TextAlign.left : pw.TextAlign.right) : null,
                   textDirection: num ? _dirOf(t) : null),
             );
         final widths = [const pw.FlexColumnWidth(4), const pw.FlexColumnWidth(1.4), const pw.FlexColumnWidth(1.2), const pw.FlexColumnWidth(1.5)];
         final ws = d.rtl ? widths.reversed.toList() : widths;
-        body.add(pw.Table(
+        o.add(pw.Table(
           columnWidths: {for (var i = 0; i < ws.length; i++) i: ws[i]},
           children: [
             pw.TableRow(
@@ -222,99 +325,121 @@ class PdfRenderer {
                   children: order([c(d.lines[i].name), c(d.lines[i].qty, num: true), c(d.lines[i].rate, num: true), c(d.lines[i].amount, num: true)])),
           ],
         ));
-      }
-      body.add(pw.SizedBox(height: 12));
-      final qrA4 = _qr(d, 80, base);
-      body.add(pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-        if (qrA4 != null) qrA4,
-        pw.Spacer(),
-        pw.SizedBox(
-          width: 230,
-          child: pw.Column(children: [
-            ...rest.map((k) => kv(k)),
-            if (last != null)
-              pw.Container(
-                margin: const pw.EdgeInsets.only(top: 4),
-                padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-                decoration: modern
-                    ? pw.BoxDecoration(color: accent, borderRadius: pw.BorderRadius.circular(4))
-                    : const pw.BoxDecoration(border: pw.Border(top: pw.BorderSide(width: 1.2), bottom: pw.BorderSide(width: 1.2))),
-                child: kv(last, style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: base + 3, color: modern ? PdfColors.white : null)),
-              ),
-          ]),
-        ),
-      ]));
-      body.add(pw.SizedBox(height: 24));
-      body.add(pw.Divider(thickness: 0.4, color: PdfColors.grey400));
-      for (final f in d.footer) {
-        body.add(pw.Center(child: pw.Text(f, style: pw.TextStyle(fontSize: base - 1, color: grey))));
-      }
+        o.add(pw.SizedBox(height: 12));
+      }, wrap: false);
+      part('totals', (o) {
+        final qrA4 = _qr(d, 80, base);
+        o.add(pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+          if (qrA4 != null) qrA4,
+          pw.Spacer(),
+          pw.SizedBox(
+            width: 230 + lay.delta('totals') * 8,
+            child: pw.Column(children: [
+              ...rest.map((k) => kv(k)),
+              if (last != null)
+                pw.Container(
+                  margin: const pw.EdgeInsets.only(top: 4),
+                  padding: const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                  decoration: modern
+                      ? pw.BoxDecoration(color: accent, borderRadius: pw.BorderRadius.circular(4))
+                      : const pw.BoxDecoration(border: pw.Border(top: pw.BorderSide(width: 1.2), bottom: pw.BorderSide(width: 1.2))),
+                  child: kv(last, style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: base + 3, color: modern ? PdfColors.white : null)),
+                ),
+            ]),
+          ),
+        ]));
+      });
+      part('footer', (o) {
+        o.add(pw.SizedBox(height: 24));
+        o.add(pw.Divider(thickness: 0.4, color: PdfColors.grey400));
+        for (final f in d.footer) {
+          o.add(pw.Center(child: pw.Text(f, textAlign: pw.TextAlign.center, style: pw.TextStyle(fontSize: base - 1, color: grey))));
+        }
+      });
+      final body = [for (final k in lay.order) ...?parts[k]];
       doc.addPage(pw.MultiPage(theme: theme, pageFormat: format(paper), textDirection: dir, build: (_) => body));
       return;
     }
 
     // ---------- Roll paper ----------
-    if (d.logo != null && style != PrintStyle.simple) body.add(pw.Center(child: pw.Image(pw.MemoryImage(d.logo!), height: modern ? 34 : 28)));
-    body.add(pw.Center(child: pw.Text(d.businessName, textAlign: pw.TextAlign.center,
-        style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: base + (modern ? 4 : 2)))));
-    for (final l in d.businessLines) {
-      body.add(pw.Center(child: pw.Text(l, textAlign: pw.TextAlign.center)));
-    }
-    if (modern) {
-      body.add(pw.SizedBox(height: 3));
-      body.add(pw.Container(
-          color: PdfColors.black,
-          padding: const pw.EdgeInsets.symmetric(vertical: 2),
-          child: pw.Center(child: pw.Text(d.title.toUpperCase(), style: pw.TextStyle(color: PdfColors.white, fontWeight: pw.FontWeight.bold)))));
-    } else {
-      body.add(dashed());
-    }
-    if (style == PrintStyle.simple) {
-      body.add(pw.Text(d.meta.map((m) => '${m.label}: ${m.value}').join('  ')));
-    } else {
-      body.addAll(d.meta.map((m) => kv(m)));
-    }
-    body.add(dashed());
-    for (final l in d.lines) {
+    part('logo', (o) {
+      if (d.logo != null && style != PrintStyle.simple) {
+        o.add(pw.Center(child: pw.Image(pw.MemoryImage(d.logo!), height: (modern ? 34 : 28) + lay.delta('logo') * 3)));
+      }
+    });
+    part('name', (o) => o.add(pw.Center(child: pw.Text(d.businessName, textAlign: pw.TextAlign.center,
+        style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: base + (modern ? 4 : 2))))));
+    part('address', (o) {
+      for (final l in d.businessLines) {
+        o.add(pw.Center(child: pw.Text(l, textAlign: pw.TextAlign.center)));
+      }
+    });
+    part('title', (o) {
+      if (modern) {
+        o.add(pw.SizedBox(height: 3));
+        o.add(pw.Container(
+            color: PdfColors.black,
+            padding: const pw.EdgeInsets.symmetric(vertical: 2),
+            child: pw.Center(child: pw.Text(d.title.toUpperCase(), style: pw.TextStyle(color: PdfColors.white, fontWeight: pw.FontWeight.bold, fontSize: base)))));
+      } else {
+        o.add(dashed());
+      }
+    });
+    part('details', (o) {
       if (style == PrintStyle.simple) {
-        body.add(pw.Row(children: [
-          pw.Expanded(child: pw.Text('${l.name} x${l.qty.split(' ').first}', maxLines: 1)),
-          pw.Text(l.amount, textDirection: _dirOf(l.amount)),
+        o.add(pw.Text(d.meta.map((m) => '${m.label}: ${m.value}').join('  ')));
+      } else {
+        o.addAll(d.meta.map((m) => kv(m)));
+      }
+      o.add(dashed());
+    });
+    part('items', (o) {
+      for (final l in d.lines) {
+        if (style == PrintStyle.simple) {
+          o.add(pw.Row(children: [
+            pw.Expanded(child: pw.Text('${l.name} x${l.qty.split(' ').first}', maxLines: 1)),
+            pw.Text(l.amount, textDirection: _dirOf(l.amount)),
+          ]));
+        } else {
+          o.add(pw.Text(l.name, style: bold()));
+          o.add(pw.Row(children: [
+            pw.Expanded(child: pw.Text('${l.qty} x ${l.rate}', style: pw.TextStyle(color: grey))),
+            pw.Text(l.amount, textDirection: _dirOf(l.amount)),
+          ]));
+          o.add(pw.SizedBox(height: 2));
+        }
+      }
+      o.add(dashed());
+    });
+    part('totals', (o) {
+      // QR beside Subtotal / Total / Previous balance (saves paper), total due below.
+      final qrRoll = _qr(d, paper == Paper.roll58 ? 56 : 70, base, labelWidth: paper == Paper.roll58 ? 64 : 80);
+      if (qrRoll != null) {
+        o.add(pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
+          qrRoll,
+          pw.SizedBox(width: 6),
+          pw.Expanded(child: pw.Column(children: rest.map((k) => kv(k)).toList())),
         ]));
       } else {
-        body.add(pw.Text(l.name, style: bold));
-        body.add(pw.Row(children: [
-          pw.Expanded(child: pw.Text('${l.qty} x ${l.rate}', style: pw.TextStyle(color: grey))),
-          pw.Text(l.amount, textDirection: _dirOf(l.amount)),
-        ]));
-        body.add(pw.SizedBox(height: 2));
+        o.addAll(rest.map((k) => kv(k)));
       }
-    }
-    body.add(dashed());
-    // QR beside Subtotal / Total / Previous balance (saves paper), total due below.
-    final qrRoll = _qr(d, paper == Paper.roll58 ? 56 : 70, base, labelWidth: paper == Paper.roll58 ? 64 : 80);
-    if (qrRoll != null) {
-      body.add(pw.Row(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-        qrRoll,
-        pw.SizedBox(width: 6),
-        pw.Expanded(child: pw.Column(children: rest.map((k) => kv(k)).toList())),
-      ]));
-    } else {
-      body.addAll(rest.map((k) => kv(k)));
-    }
-    if (last != null) {
-      body.add(modern
-          ? pw.Container(
-              margin: const pw.EdgeInsets.only(top: 3),
-              padding: const pw.EdgeInsets.symmetric(horizontal: 3, vertical: 3),
-              decoration: pw.BoxDecoration(border: pw.Border.all(width: 1.2)),
-              child: kv(last, style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: base + 3)))
-          : kv(last, style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: base + 1)));
-    }
-    body.add(dashed());
-    for (final f in d.footer) {
-      body.add(pw.Center(child: pw.Text(f, textAlign: pw.TextAlign.center, style: pw.TextStyle(fontSize: base - 1))));
-    }
+      if (last != null) {
+        o.add(modern
+            ? pw.Container(
+                margin: const pw.EdgeInsets.only(top: 3),
+                padding: const pw.EdgeInsets.symmetric(horizontal: 3, vertical: 3),
+                decoration: pw.BoxDecoration(border: pw.Border.all(width: 1.2)),
+                child: kv(last, style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: base + 3)))
+            : kv(last, style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: base + 1)));
+      }
+      o.add(dashed());
+    });
+    part('footer', (o) {
+      for (final f in d.footer) {
+        o.add(pw.Center(child: pw.Text(f, textAlign: pw.TextAlign.center, style: pw.TextStyle(fontSize: base - 1))));
+      }
+    });
+    final body = [for (final k in lay.order) ...?parts[k]];
     doc.addPage(pw.Page(theme: theme, pageFormat: format(paper), textDirection: dir,
         build: (_) => pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: body)));
   }

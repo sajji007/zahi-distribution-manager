@@ -1,5 +1,11 @@
 # Release notes
 
+## 1.4.12 (21 December 2026, edit and delete money entries, bill designer, faster sync, unverified on devices)
+- Edit and Delete (Owner/Admin only, reason needed; the old entry stays as cancelled): Expenses (tap a row), Purchases > Supplier payments (new tab), recoveries in a customer's statement, Field team > Cash received from staff, Cash to bank (Manage > Accounts). Activity also lists supplier payments and cash to bank.
+- Printer settings: new Business tab (logo, business name, phone, address, footers) and Layout tab (bill designer): each part of the bill can be made bigger or smaller, moved up or down, and its words changed; the preview shows it. Printer tab: bill paper A4 / 80mm / 58mm chosen in advance, and a note that a thermal printer shows once its Windows driver is installed.
+- "Start profit from today" moved from Reports to Settings (under Fresh start); type PROFIT to use it.
+- Phones sync every 5 seconds on the same Wi-Fi (every 10 seconds when nothing new); owner/admin office copy refreshes every 30 seconds. PC Sync screen shows each phone's last sync as time and "seconds ago", refreshed every 10 seconds.
+
 ## 1.4.11 (21 December 2026, numbers from 001, new look for Products and Stock, unverified on devices)
 - Numbers from 001: bills INV-001, customers CUS-001, purchases P-001. On first start the office PC saves a backup, then numbers its own old bills, customers and purchases again from 001 in date order (links and balances stay; ledger notes get the new bill number). Phone-made numbers keep the phone's start (e.g. D1-INV-...).
 - Products: small tiles, about 6 a row, with stock on each tile and Low stock / Out of stock filters. Stock summary in the same look with small boxes on top.

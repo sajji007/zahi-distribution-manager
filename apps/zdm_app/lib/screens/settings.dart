@@ -7,6 +7,7 @@ import '../state.dart';
 import 'cloud.dart';
 import '../ui/zui.dart';
 import '../ui/documents.dart' show pickFile, pickDefaultPrinter, showDocument, BillPreview;
+import 'package:zdm_print/zdm_print.dart' show PrintLayout;
 import '../ui/widgets.dart';
 
 class SettingsScreen extends StatefulWidget {
@@ -348,7 +349,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _section(context, 'About'),
         const ListTile(
           leading: Icon(Icons.info_outline),
-          title: Text('Zahi Distribution Manager 1.4.11'),
+          title: Text('Zahi Distribution Manager 1.4.12'),
           subtitle: Text('Zahi Tech • Stock • Sales • Delivery • Recovery'),
         ),
       ]),
@@ -356,6 +357,103 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Widget _section(BuildContext context, String t) => _Sec(t);
+
+  /// Bill designer rows (Printer > Layout): one row per part of the bill.
+  List<Widget> _layoutRows(BuildContext context) {
+    final app = AppScope.read(context);
+    final core = app.core;
+    final lay = PrintLayout.parse(core.db.setting('print_layout'));
+    void save(PrintLayout l) {
+      guarded(context, () {
+        core.setup.setSetting(app.actor!, 'print_layout', l.isStandard ? '' : l.toJson());
+        return true;
+      });
+      setState(() {});
+    }
+
+    // Texts that can be changed for a part (setting key, label).
+    const texts = <String, List<(String, String)>>{
+      'name': [('business_name', 'Business name')],
+      'address': [('print_header', 'Extra header line'), ('address', 'Address'), ('city', 'City'), ('phone', 'Phone'), ('whatsapp', 'WhatsApp')],
+      'totals': [('print_qr_label', 'Words under the QR')],
+      'footer': [('invoice_footer', 'Bill footer'), ('receipt_footer', 'Receipt footer'), ('print_thanks', 'Thank-you line')],
+    };
+    Future<void> editText(String part) async {
+      final list = texts[part]!;
+      final pick = list.length == 1
+          ? list.first
+          : await showDialog<(String, String)>(
+              context: context,
+              builder: (c) => ZDialog(
+                title: Text('Change text: ${PrintLayout.labels[part]}'),
+                content: Column(mainAxisSize: MainAxisSize.min, children: [
+                  for (final t in list)
+                    ListTile(
+                      dense: true,
+                      title: Text(t.$2),
+                      subtitle: Text(core.db.setting(t.$1) ?? '-'),
+                      trailing: const Icon(Icons.edit, size: 18),
+                      onTap: () => Navigator.pop(c, t),
+                    ),
+                ]),
+              ),
+            );
+      if (pick == null || !context.mounted) return;
+      final v = await _ask(context, pick.$2, core.db.setting(pick.$1) ?? '');
+      if (v == null || !context.mounted) return;
+      guarded(context, () {
+        core.setup.setSetting(app.actor!, pick.$1, v);
+        return true;
+      });
+      setState(() {});
+    }
+
+    return [
+      const Padding(
+        padding: EdgeInsets.fromLTRB(16, 0, 16, 6),
+        child: Text('Each part of the bill: make its text bigger or smaller, move it up or down, or change its words. The preview shows it.',
+            style: TextStyle(fontSize: 12.5)),
+      ),
+      for (var i = 0; i < lay.order.length; i++)
+        Builder(builder: (context) {
+          final k = lay.order[i];
+          final size = lay.size[k] ?? 0;
+          return ListTile(
+            key: Key('layout_$k'),
+            dense: true,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+            title: Text(PrintLayout.labels[k]!),
+            subtitle: Text(size == 0 ? 'Normal size' : 'Size ${size > 0 ? '+' : ''}$size'),
+            trailing: Wrap(crossAxisAlignment: WrapCrossAlignment.center, children: [
+              IconButton(key: Key('layout_${k}_smaller'), tooltip: 'Smaller', icon: const Icon(Icons.text_decrease_rounded),
+                  onPressed: size <= PrintLayout.minSize ? null : () => save(lay.sized(k, -1))),
+              IconButton(key: Key('layout_${k}_bigger'), tooltip: 'Bigger', icon: const Icon(Icons.text_increase_rounded),
+                  onPressed: size >= PrintLayout.maxSize ? null : () => save(lay.sized(k, 1))),
+              IconButton(key: Key('layout_${k}_up'), tooltip: 'Move up', icon: const Icon(Icons.arrow_upward_rounded),
+                  onPressed: i == 0 ? null : () => save(lay.moved(k, -1))),
+              IconButton(key: Key('layout_${k}_down'), tooltip: 'Move down', icon: const Icon(Icons.arrow_downward_rounded),
+                  onPressed: i == lay.order.length - 1 ? null : () => save(lay.moved(k, 1))),
+              if (texts.containsKey(k))
+                IconButton(key: Key('layout_${k}_text'), tooltip: 'Change text', icon: const Icon(Icons.edit_note_rounded), onPressed: () => editText(k))
+              else
+                const SizedBox(width: 40),
+            ]),
+          );
+        }),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+        child: Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: TextButton.icon(
+            key: const Key('layout_reset'),
+            icon: const Icon(Icons.restart_alt_rounded),
+            label: const Text('Back to normal'),
+            onPressed: lay.isStandard ? null : () => save(PrintLayout.standard),
+          ),
+        ),
+      ),
+    ];
+  }
 
   /// Company logo: upload / remove (Settings > Company and Printer > Business).
   Widget _logoTile(BuildContext context) {
@@ -511,16 +609,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final app = AppScope.of(context);
     final core = app.core;
     Widget tab(List<Widget> children) => ListView(padding: const EdgeInsets.only(top: 8, bottom: 8), children: children);
-    final look = core.db.query("SELECT key, value FROM settings WHERE key LIKE 'print%' OR key IN ('default_paper', 'company_logo') ORDER BY key")
+    final look = core.db.query("SELECT key, value FROM settings WHERE key LIKE 'print%' OR key IN ('default_paper', 'company_logo', "
+            "'business_name', 'phone', 'whatsapp', 'address', 'city', 'invoice_footer', 'receipt_footer') ORDER BY key")
         .map((r) => '${r['key']}=${(r['value'] as String? ?? '').length}${r['value'].hashCode}')
         .join('|');
     final tabs = DefaultTabController(
-      length: 6,
+      length: 7,
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const TabBar(
           isScrollable: true,
           tabAlignment: TabAlignment.start,
-          tabs: [Tab(text: 'Business'), Tab(text: 'Design'), Tab(text: 'What prints'), Tab(text: 'Payment QR'), Tab(text: 'Printer'), Tab(text: 'Texts')],
+          tabs: [Tab(text: 'Business'), Tab(text: 'Layout'), Tab(text: 'Design'), Tab(text: 'What prints'), Tab(text: 'Payment QR'), Tab(text: 'Printer'), Tab(text: 'Texts')],
         ),
         SizedBox(
           height: 470,
@@ -530,6 +629,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
               _logoTile(context),
               ..._companyTiles(context, const ['business_name', 'phone', 'whatsapp', 'address', 'city', 'invoice_footer', 'receipt_footer']),
             ]),
+            // 1.4.12 (his ask): bill designer, each part bigger/smaller, up/down, text edit.
+            tab(_layoutRows(context)),
             tab([
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
