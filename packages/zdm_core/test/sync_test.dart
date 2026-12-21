@@ -245,6 +245,17 @@ void main() {
     await expectLater(lanSync(g), throwsA(predicate((e) => e is ZdmException && e.code == 'device_revoked')));
   });
 
+  test('a phone paired twice can be deleted from the list; it cannot sync and a new phone gets a new prefix', () async {
+    final (g, actor) = await pair();
+    final id = g.sync.deviceId!;
+    final prefix = os.devices().firstWhere((d) => d['id'] == id)['number_prefix'];
+    os.removeDevice(w.owner, id);
+    expect(os.devices().where((d) => d['id'] == id), isEmpty);
+    await expectLater(lanSync(g), throwsA(predicate((e) => e is ZdmException && e.code == 'device_revoked')));
+    final (h, _) = await pair();
+    expect(os.devices().firstWhere((d) => d['id'] == h.sync.deviceId)['number_prefix'], isNot(prefix));
+  });
+
   test('stock changed at office before sync → conflict, office decides', () async {
     final (f, actor) = await pair();
     f.sync.sell(actor, customerId: cust, lines: [SaleLineInput(productId: product, unitId: unit, qty: 10)],

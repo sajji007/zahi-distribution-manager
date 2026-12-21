@@ -96,7 +96,7 @@ class _OfficeSyncViewState extends State<_OfficeSyncView> {
             title: Text('${d['name']} (${d['number_prefix']})'),
             subtitle: Text('Last sync: ${d['last_seen'] ?? 'never'} • ${d['status']}'),
             trailing: d['status'] != 'active'
-                ? null
+                ? (app.can(Perm.syncManage) ? _deleteDevice(context, app, d) : null)
                 : Wrap(children: [
                     IconButton(
                       tooltip: context.tr('export_file'),
@@ -121,6 +121,7 @@ class _OfficeSyncViewState extends State<_OfficeSyncView> {
                           setState(() {});
                         },
                       ),
+                    if (app.can(Perm.syncManage)) _deleteDevice(context, app, d),
                   ]),
           ),
         const SizedBox(height: 16),
@@ -156,6 +157,23 @@ class _OfficeSyncViewState extends State<_OfficeSyncView> {
       ]),
     );
   }
+
+  /// Delete a paired phone from the list (e.g. one phone added twice).
+  Widget _deleteDevice(BuildContext context, AppState app, Map<String, Object?> d) => IconButton(
+        key: Key('delete_device_${d['number_prefix']}'),
+        tooltip: 'Delete this phone',
+        icon: const Icon(Icons.delete_outline, color: Colors.red),
+        onPressed: () async {
+          if (!await confirm(context, 'Delete ${d['name']} (${d['number_prefix']}) from the list? It cannot sync again. '
+                  'Bills and recovery it already sent stay. Pair it again if needed.') ||
+              !context.mounted) return;
+          guarded(context, () {
+            app.office.removeDevice(app.actor!, d['id'] as String);
+            return true;
+          });
+          setState(() {});
+        },
+      );
 
   Future<void> _pair(BuildContext context) async {
     final app = AppScope.read(context);

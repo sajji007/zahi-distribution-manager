@@ -191,7 +191,7 @@ class _RoutesTabState extends State<_RoutesTab> {
               TextButton(
                 style: TextButton.styleFrom(foregroundColor: Colors.red),
                 onPressed: () async {
-                  if (!await confirm(c, 'Close route ${e['name']}? Its customers stay, without a route.') || !c.mounted) return;
+                  if (!await confirm(c, 'Delete route ${e['name']}? Its customers stay, in General (no route).') || !c.mounted) return;
                   final r = guarded(c, () => core.db.tx(() {
                         core.db.exec('UPDATE customers SET route_id = NULL, rev = rev + 1 WHERE route_id = ?', [e['id']]);
                         core.routes.updateRoute(app.actor!, e['id'] as String, {'active': 0});
@@ -199,7 +199,7 @@ class _RoutesTabState extends State<_RoutesTab> {
                       }));
                   if (r != null) Navigator.pop(c, '');
                 },
-                child: const Text('Close route'),
+                child: const Text('Delete route'),
               ),
             OutlinedButton(onPressed: () => Navigator.pop(c), child: Text(context.tr('cancel'))),
             FilledButton(

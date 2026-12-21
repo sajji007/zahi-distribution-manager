@@ -1,5 +1,10 @@
 # Release notes
 
+## 1.4.10 (21 December 2026, fixes, unverified on devices)
+- Owner phone Office screens no longer show "Free trial: 14 days left"; they show the phone's real license (the office PC's license).
+- Phone sync (PC): delete a paired phone from the list (for a phone added twice or no longer used). It cannot sync again; what it already sent stays.
+- Routes: "Close route" is now "Delete route" in Edit route (its shops move to General).
+
 ## 1.4.9 (21 December 2026, bill printing and route lists, unverified on devices and printers)
 - Printer settings: A4 bill design (Classic, Modern, Simple), thermal 80mm/58mm design (Classic, Bold total, Less paper), bill font (Poppins with real bold totals, or Noto Sans). Defaults: A4 Classic, thermal Bold total.
 - Printer settings "Print on the bill" ticks: logo, address, phone, customer code, customer mobile (off by default), salesman name, previous balance and total due, paid and remaining, bottles/crates, thank-you line, payment QR.

@@ -128,7 +128,17 @@ class OfficeSync {
     core.ctx.audit(actor, 'sync.revoke', entity: 'device', entityId: deviceId);
   }
 
-  List<Row> devices() => db.query('SELECT id, name, kind, user_id, vehicle_id, number_prefix, last_seen, status, paired_at FROM devices ORDER BY paired_at');
+  /// Takes a phone off the list for good (e.g. the same phone paired twice).
+  /// It can never sync again; what it already sent stays. Its bill-number
+  /// prefix is not given to a new phone.
+  void removeDevice(Actor actor, String deviceId) {
+    actor.require(Perm.syncManage);
+    db.exec("UPDATE devices SET status = 'deleted', key_b64 = NULL WHERE id = ?", [deviceId]);
+    core.ctx.audit(actor, 'sync.remove', entity: 'device', entityId: deviceId);
+  }
+
+  List<Row> devices() => db.query(
+      "SELECT id, name, kind, user_id, vehicle_id, number_prefix, last_seen, status, paired_at FROM devices WHERE status <> 'deleted' ORDER BY paired_at");
 
   Future<Map<String, Object?>> _seal(String deviceId, Object body, {String kind = 'lan'}) async {
     final d = db.one('SELECT key_b64 FROM devices WHERE id = ?', [deviceId])!;
