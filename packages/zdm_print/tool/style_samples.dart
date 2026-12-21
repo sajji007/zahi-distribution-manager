@@ -16,7 +16,9 @@ Future<void> main(List<String> args) async {
     ('Aquafina 1.5L', '5 Crate', '780', '3,900'),
     ('Sting 500ml', '1 Crate', '1,620', '1,620'),
   ];
+  final logo = args.length > 1 ? File(args[1]).readAsBytesSync() : null;
   final d = PrintDoc(
+    logo: logo,
     lang: 'en',
     businessName: 'Al Noor Traders',
     businessLines: const ['Main Bazar, Khairpur Tamewali', 'Ph: 0300-1234567'],

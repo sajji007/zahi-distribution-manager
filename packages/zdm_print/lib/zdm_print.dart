@@ -168,7 +168,7 @@ class PdfRenderer {
         for (final m in d.meta) pw.Text('${m.label}: ${m.value}', style: pw.TextStyle(color: modern ? PdfColors.white : grey)),
       ]);
       final bizCol = pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.start, children: [
-        if (d.logo != null) pw.Image(pw.MemoryImage(d.logo!), height: 40, fit: pw.BoxFit.contain),
+        if (d.logo != null) pw.Padding(padding: const pw.EdgeInsets.only(bottom: 4), child: pw.Image(pw.MemoryImage(d.logo!), height: 44, fit: pw.BoxFit.contain)),
         pw.Text(d.businessName, style: pw.TextStyle(fontSize: base + 7, fontWeight: pw.FontWeight.bold, color: modern ? PdfColors.white : null)),
         for (final l in d.businessLines) pw.Text(l, style: pw.TextStyle(color: modern ? PdfColors.white : grey)),
       ]);
@@ -237,7 +237,7 @@ class PdfRenderer {
     }
 
     // ---------- Roll paper ----------
-    if (d.logo != null && modern) body.add(pw.Center(child: pw.Image(pw.MemoryImage(d.logo!), height: 30)));
+    if (d.logo != null && style != PrintStyle.simple) body.add(pw.Center(child: pw.Image(pw.MemoryImage(d.logo!), height: modern ? 34 : 28)));
     body.add(pw.Center(child: pw.Text(d.businessName, textAlign: pw.TextAlign.center,
         style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: base + (modern ? 4 : 2)))));
     for (final l in d.businessLines) {
