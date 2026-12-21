@@ -402,8 +402,11 @@ class _SaleScreenState extends State<SaleScreen> {
               const SizedBox(height: 10),
               _productSearch(app),
               const SizedBox(height: 10),
-              Expanded(
-                flex: 3,
+              // 1.4.12 (his ask): with product boxes on, an empty cart stays small
+              // so the boxes get the screen; it grows once items are added.
+              _cartBox(
+                tiles: app.db.setting('sale_tiles') == '1',
+                empty: lines.isEmpty,
                 child: ZCard(
                   padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -413,16 +416,22 @@ class _SaleScreenState extends State<SaleScreen> {
                       TextButton.icon(key: const Key('add_line'), onPressed: addLine, icon: const Icon(Icons.list_alt_rounded, size: 18),
                           label: const Text('All products')),
                     ]),
-                    Expanded(
-                      child: lines.isEmpty
-                          ? Center(child: Text('Type a product name or item code above and press Enter', style: TextStyle(color: Z.sub(context))))
-                          : ListView(children: [for (var i = 0; i < lines.length; i++) _lineTile(app, i, d)]),
-                    ),
+                    if (lines.isEmpty && app.db.setting('sale_tiles') == '1')
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 6),
+                        child: Text('Tap a product below, or type its name or item code above and press Enter', style: TextStyle(color: Z.sub(context))),
+                      )
+                    else
+                      Expanded(
+                        child: lines.isEmpty
+                            ? Center(child: Text('Type a product name or item code above and press Enter', style: TextStyle(color: Z.sub(context))))
+                            : ListView(children: [for (var i = 0; i < lines.length; i++) _lineTile(app, i, d)]),
+                      ),
                   ]),
                 ),
               ),
               // Small product picture boxes, only when switched on in Settings.
-              if (app.db.setting('sale_tiles') == '1') ...[const SizedBox(height: 10), Expanded(flex: 2, child: _catalog(app, withSearch: false))],
+              if (app.db.setting('sale_tiles') == '1') ...[const SizedBox(height: 10), Expanded(flex: 3, child: _catalog(app, withSearch: false))],
             ]),
           ),
         ),
@@ -715,6 +724,10 @@ class _SaleScreenState extends State<SaleScreen> {
         ),
       );
 
+  /// Cart area on the PC: small when empty and product boxes are on.
+  Widget _cartBox({required bool tiles, required bool empty, required Widget child}) =>
+      tiles && empty ? child : Expanded(flex: tiles ? 2 : 3, child: child);
+
   Widget _catalog(AppState app, {bool withSearch = true}) {
     _photos ??= ProductPhotos(app.core);
     final all = _q.isEmpty ? app.core.products.all(activeOnly: true) : app.core.products.search(_q, limit: 300);
@@ -757,9 +770,12 @@ class _SaleScreenState extends State<SaleScreen> {
             ? EmptyState(context.tr('no_data'))
             : LayoutBuilder(builder: (context, c) {
                 final cols = (c.maxWidth / 150).floor().clamp(2, 10);
+                // A picture box only for products that have a photo; otherwise
+                // smaller boxes with the name on top (1.4.12).
+                final anyPhoto = rows.any((p) => _photos!.of(p['id'] as String) != null);
                 return GridView.builder(
                   padding: const EdgeInsets.fromLTRB(20, 6, 16, 20),
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: cols, mainAxisSpacing: 8, crossAxisSpacing: 8, mainAxisExtent: 150),
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: cols, mainAxisSpacing: 8, crossAxisSpacing: 8, mainAxisExtent: anyPhoto ? 150 : 106),
                   itemCount: rows.length,
                   itemBuilder: (c, i) {
                     final p = rows[i];
@@ -772,13 +788,20 @@ class _SaleScreenState extends State<SaleScreen> {
                       borderColor: inCart > 0 ? Z.g1 : null,
                       onTap: () => _addProduct(app, p),
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Stack(children: [
-                          ProductThumb(name: p['name'] as String, category: p['category'] as String?, photo: _photos!.of(id), size: double.infinity, height: 48),
-                          if (inCart > 0) PositionedDirectional(top: 6, end: 6, child: StatusBadge('× $inCart', color: Z.o2, solid: true)),
+                        if (_photos!.of(id) != null) ...[
+                          Stack(children: [
+                            ProductThumb(name: p['name'] as String, category: p['category'] as String?, photo: _photos!.of(id), size: double.infinity, height: 48),
+                            if (inCart > 0) PositionedDirectional(top: 6, end: 6, child: StatusBadge('× $inCart', color: Z.o2, solid: true)),
+                          ]),
+                          const SizedBox(height: 4),
+                        ],
+                        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Expanded(
+                            child: Text(app.lang == 'ur' && (p['name_ur'] as String? ?? '').isNotEmpty ? p['name_ur'] as String : p['name'] as String,
+                                maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5, height: 1.15)),
+                          ),
+                          if (inCart > 0 && _photos!.of(id) == null) StatusBadge('× $inCart', color: Z.o2, solid: true),
                         ]),
-                        const SizedBox(height: 4),
-                        Text(app.lang == 'ur' && (p['name_ur'] as String? ?? '').isNotEmpty ? p['name_ur'] as String : p['name'] as String,
-                            maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12, height: 1.15)),
                         const Spacer(),
                         Text(app.core.products.describeQty(id, avail),
                             maxLines: 1, overflow: TextOverflow.ellipsis,
