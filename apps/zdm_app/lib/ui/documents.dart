@@ -16,11 +16,25 @@ import '../state.dart';
 import '../ui/zui.dart';
 import 'widgets.dart';
 
-PrintFonts? _fonts;
+final _fonts = <String, PrintFonts>{};
 
-Future<PrintFonts> loadFonts() async =>
-    _fonts ??= PrintFonts.fromBytes(await rootBundle.load('assets/fonts/NotoSans.ttf'),
-        await rootBundle.load('assets/fonts/NotoNaskhArabic.ttf'));
+/// Bill font from Printer settings: Poppins (with a real bold, default)
+/// or Noto Sans (thin). Urdu always prints in Noto Naskh.
+Future<PrintFonts> loadFonts([AppState? app]) async {
+  final choice = app?.db.setting('print_font') ?? 'poppins';
+  return _fonts[choice] ??= choice == 'noto'
+      ? PrintFonts.fromBytes(await rootBundle.load('assets/fonts/NotoSans.ttf'), await rootBundle.load('assets/fonts/NotoNaskhArabic.ttf'))
+      : PrintFonts.fromBytes(await rootBundle.load('assets/fonts/Poppins-Regular.ttf'), await rootBundle.load('assets/fonts/NotoNaskhArabic.ttf'),
+          latinBold: await rootBundle.load('assets/fonts/Poppins-Bold.ttf'));
+}
+
+/// Bill design from Printer settings: A4 classic by default, roll paper
+/// (80mm/58mm) "Bold total" by default.
+PrintStyle printStyle(AppState app, Paper paper) {
+  final key = paper == Paper.a4 ? 'print_style_a4' : 'print_style_roll';
+  final def = paper == Paper.a4 ? PrintStyle.classic : PrintStyle.modern;
+  return PrintStyle.values.firstWhere((s) => s.name == app.db.setting(key), orElse: () => def);
+}
 
 Paper paperFromSetting(String? s) => Paper.values.firstWhere((p) => p.name == s, orElse: () => Paper.a4);
 
@@ -66,7 +80,7 @@ Future<void> showDocuments(BuildContext context, List<PrintDoc> Function(String 
   if (action == null || !context.mounted) return;
   app.db.setSetting('default_paper', paper.name);
   await guardedAsync(context, () async {
-    final bytes = await PdfRenderer.renderAll(build(lang), paper, await loadFonts(), scale: printScale(app));
+    final bytes = await PdfRenderer.renderAll(build(lang), paper, await loadFonts(app), scale: printScale(app), style: printStyle(app, paper));
     if (action == 'print') {
       await Printing.layoutPdf(onLayout: (_) async => bytes, name: fileName, format: PdfRenderer.format(paper));
     } else {
@@ -107,7 +121,7 @@ Future<void> sendDocOnWhatsApp(BuildContext context, {required String? phone, re
     required String fileName, required String caption}) async {
   final app = AppScope.read(context);
   await guardedAsync(context, () async {
-    final pdf = await PdfRenderer.render(build(app.lang), Paper.roll80, await loadFonts(), scale: printScale(app));
+    final pdf = await PdfRenderer.render(build(app.lang), Paper.roll80, await loadFonts(app), scale: printScale(app), style: printStyle(app, Paper.roll80));
     final page = await Printing.raster(pdf, dpi: 200).first;
     final png = await page.toPng();
     final safe = fileName.replaceAll(RegExp(r'[^A-Za-z0-9_.-]'), '_');

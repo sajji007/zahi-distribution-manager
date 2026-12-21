@@ -5,10 +5,11 @@ import 'package:zdm_core/zdm_core.dart';
 import 'package:zdm_print/zdm_print.dart';
 
 Future<void> main(List<String> args) async {
-  final fonts = PrintFonts.fromBytes(
-    ByteData.sublistView(File('assets/fonts/NotoSans.ttf').readAsBytesSync()),
-    ByteData.sublistView(File('assets/fonts/NotoNaskhArabic.ttf').readAsBytesSync()),
-  );
+  ByteData f(String p) => ByteData.sublistView(File(p).readAsBytesSync());
+  const app = '../../apps/zdm_app/assets/fonts';
+  final fonts = args.length > 2 && args[2] == 'poppins'
+      ? PrintFonts.fromBytes(f('$app/Poppins-Regular.ttf'), f('assets/fonts/NotoNaskhArabic.ttf'), latinBold: f('$app/Poppins-Bold.ttf'))
+      : PrintFonts.fromBytes(f('assets/fonts/NotoSans.ttf'), f('assets/fonts/NotoNaskhArabic.ttf'));
   final items = [
     ('Pepsi 1.5L', '4 Crate', '1,440', '5,760'),
     ('7Up 500ml', '2 Crate', '1,150', '2,300'),

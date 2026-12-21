@@ -100,6 +100,8 @@ class PrintLabels {
     'thanks': ['Thank you for your business', 'آپ کے تعاون کا شکریہ'],
     'software': ['Software by Zahi Tech: 03018820444', 'سافٹ ویئر: زاہی ٹیک 03018820444'],
     'signature': ['Signature', 'دستخط'],
+    'salesman': ['Salesman', 'سیلز مین'],
+    'mobile': ['Mobile', 'موبائل'],
     'cash': ['Cash', 'نقد'],
     'bank': ['Bank', 'بینک'],
     'jazzcash': ['JazzCash', 'جاز کیش'],
@@ -119,11 +121,16 @@ class PrintService {
   String _l(String k, String lang) => PrintLabels.of(k, lang);
   String _m(int paisa) => Money.format(paisa);
 
+  /// Printer settings: what prints on bills (1.4.9). Everything is on
+  /// unless switched off, except the customer's mobile.
+  bool show(String what) =>
+      what == 'customer_mobile' ? db.setting('print_show_customer_mobile') == '1' : db.setting('print_show_$what') != '0';
+
   (String, List<String>) _business() {
     String? s(String k) => db.setting(k);
     final lines = <String>[
-      ?s('address'),
-      if ((s('phone') ?? '').isNotEmpty) 'Ph: ${s('phone')}',
+      if (show('address')) ?s('address'),
+      if (show('phone') && (s('phone') ?? '').isNotEmpty) 'Ph: ${s('phone')}',
       if ((s('ntn') ?? '').isNotEmpty) 'NTN: ${s('ntn')}',
       if ((s('strn') ?? '').isNotEmpty) 'STRN: ${s('strn')}',
       if ((s('print_header') ?? '').isNotEmpty) s('print_header')!,
@@ -135,7 +142,7 @@ class PrintService {
 
   List<String> _footer(String key, String lang) => [
         if ((db.setting(key) ?? '').isNotEmpty) db.setting(key)!,
-        (db.setting('print_thanks') ?? '').isNotEmpty ? db.setting('print_thanks')! : _l('thanks', lang),
+        if (show('thanks')) (db.setting('print_thanks') ?? '').isNotEmpty ? db.setting('print_thanks')! : _l('thanks', lang),
         _l('software', lang),
       ];
 
@@ -150,7 +157,8 @@ class PrintService {
 
   PrintDoc invoice(Actor actor, String invoiceId, {String lang = 'en'}) {
     actor.require(Perm.salesCreate);
-    final inv = db.one('SELECT i.*, c.name cname, c.code ccode, c.mobile cmobile, c.business FROM invoices i JOIN customers c ON c.id = i.customer_id WHERE i.id = ?', [invoiceId]);
+    final inv = db.one('SELECT i.*, c.name cname, c.code ccode, c.mobile cmobile, c.business, s.name sname FROM invoices i '
+        'JOIN customers c ON c.id = i.customer_id LEFT JOIN staff s ON s.id = i.salesman_id WHERE i.id = ?', [invoiceId]);
     if (inv == null) throw ValidationError('not_found', 'Invoice not found');
     var (bn, bl) = _business();
     if (inv['business'] == 2 && (db.setting('business2_name') ?? '').isNotEmpty) bn = db.setting('business2_name')!;
@@ -179,12 +187,14 @@ class PrintService {
       lang: lang,
       businessName: bn,
       businessLines: bl,
-      logo: companyLogo(db),
+      logo: show('logo') ? companyLogo(db) : null,
       title: _l(cash ? 'cash_memo' : 'invoice', lang),
       meta: [
         PrintKV(_l('no', lang), inv['invoice_no'] as String),
         PrintKV(_l('date', lang), inv['date'] as String),
-        PrintKV(_l('customer', lang), '${inv['cname']} (${inv['ccode']})'),
+        PrintKV(_l('customer', lang), show('customer_code') ? '${inv['cname']} (${inv['ccode']})' : '${inv['cname']}'),
+        if (show('customer_mobile') && (inv['cmobile'] as String? ?? '').isNotEmpty) PrintKV(_l('mobile', lang), inv['cmobile'] as String),
+        if (show('salesman') && inv['sname'] != null) PrintKV(_l('salesman', lang), inv['sname'] as String),
         if (inv['status'] != 'posted') PrintKV(_l('status', lang), '${inv['status']}'.toUpperCase(), strong: true),
       ],
       columns: [_l('item', lang), _l('qty', lang), _l('rate', lang), _l('amount', lang)],
@@ -194,11 +204,11 @@ class PrintService {
         if ((inv['discount'] as int) != 0) PrintKV(_l('discount', lang), _m(inv['discount'] as int)),
         if ((inv['tax'] as int) != 0) PrintKV(_l('tax', lang), _m(inv['tax'] as int)),
         PrintKV(_l('total', lang), _m(total), strong: true),
-        PrintKV(_l('previous', lang), _m(previous)),
-        PrintKV(_l('total_due', lang), _m(previous + total), strong: true),
-        PrintKV(_l('paid', lang), _m(paid)),
-        PrintKV(_l('balance', lang), _m(bal), strong: true),
-        ..._containers(inv['customer_id'] as String, lang),
+        if (show('previous')) PrintKV(_l('previous', lang), _m(previous)),
+        if (show('previous')) PrintKV(_l('total_due', lang), _m(previous + total), strong: true),
+        if (show('paid')) PrintKV(_l('paid', lang), _m(paid)),
+        if (show('paid') && show('previous')) PrintKV(_l('balance', lang), _m(bal), strong: true),
+        if (show('containers')) ..._containers(inv['customer_id'] as String, lang),
       ],
       footer: _footer('invoice_footer', lang),
     );

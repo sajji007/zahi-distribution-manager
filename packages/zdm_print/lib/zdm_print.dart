@@ -20,8 +20,11 @@ enum PrintStyle { classic, modern, simple }
 class PrintFonts {
   final pw.Font latin;
   final pw.Font urdu;
-  PrintFonts(this.latin, this.urdu);
-  factory PrintFonts.fromBytes(ByteData latin, ByteData urdu) => PrintFonts(pw.Font.ttf(latin), pw.Font.ttf(urdu));
+  /// Bold English font (totals, names); the regular one when not given.
+  final pw.Font? latinBold;
+  PrintFonts(this.latin, this.urdu, {this.latinBold});
+  factory PrintFonts.fromBytes(ByteData latin, ByteData urdu, {ByteData? latinBold}) =>
+      PrintFonts(pw.Font.ttf(latin), pw.Font.ttf(urdu), latinBold: latinBold == null ? null : pw.Font.ttf(latinBold));
 }
 
 final _arabic = RegExp(r'[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]');
@@ -64,8 +67,8 @@ class PdfRenderer {
     // and shaped right to left; English text falls back to Noto Sans.
     final main = d.rtl ? fonts.urdu : fonts.latin;
     final fallback = d.rtl ? fonts.latin : fonts.urdu;
-    final theme = pw.ThemeData.withFont(base: main, bold: main, fontFallback: [fallback])
-        .copyWith(defaultTextStyle: pw.TextStyle(font: main, fontSize: base, fontFallback: [fallback]));
+    final theme = pw.ThemeData.withFont(base: main, bold: d.rtl ? main : (fonts.latinBold ?? main), fontFallback: [fallback])
+        .copyWith(defaultTextStyle: pw.TextStyle(font: main, fontBold: d.rtl ? main : (fonts.latinBold ?? main), fontSize: base, fontFallback: [fallback]));
     final dir = d.rtl ? pw.TextDirection.rtl : pw.TextDirection.ltr;
     final strong = pw.TextStyle(fontSize: base + 1, fontWeight: pw.FontWeight.bold);
     final blue = PdfColor.fromHex('#1E5AA8');
@@ -140,8 +143,8 @@ class PdfRenderer {
     final base = (paper == Paper.roll58 ? 7.0 : (paper == Paper.roll80 ? 8.5 : 10.0)) * scale.clamp(0.7, 1.6) * (style == PrintStyle.simple && small ? 0.92 : 1);
     final main = d.rtl ? fonts.urdu : fonts.latin;
     final fallback = d.rtl ? fonts.latin : fonts.urdu;
-    final theme = pw.ThemeData.withFont(base: main, bold: main, fontFallback: [fallback])
-        .copyWith(defaultTextStyle: pw.TextStyle(font: main, fontSize: base, fontFallback: [fallback]));
+    final theme = pw.ThemeData.withFont(base: main, bold: d.rtl ? main : (fonts.latinBold ?? main), fontFallback: [fallback])
+        .copyWith(defaultTextStyle: pw.TextStyle(font: main, fontBold: d.rtl ? main : (fonts.latinBold ?? main), fontSize: base, fontFallback: [fallback]));
     final dir = d.rtl ? pw.TextDirection.rtl : pw.TextDirection.ltr;
     final bold = pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: base);
     final accent = PdfColor.fromHex('#4F46E5');

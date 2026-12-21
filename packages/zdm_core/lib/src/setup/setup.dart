@@ -262,7 +262,10 @@ class SetupService {
       'language', 'allow_negative_stock', 'allow_extra_empties', 'default_tax_bp', 'invoice_footer', 'receipt_footer', 'print_header', 'print_thanks', 'print_font_scale', 'sale_tiles',
       'print_size', 'backup_folder', 'backup_daily', 'theme', 'business2_name',
     };
-    require(editable.contains(key), 'not_editable', 'This setting cannot be changed here');
+    // 1.4.9: bill design, font and what prints (print_show_*).
+    const printKeys = {'print_style_a4', 'print_style_roll', 'print_font'};
+    require(editable.contains(key) || printKeys.contains(key) || RegExp(r'^print_show_[a-z_]+$').hasMatch(key),
+        'not_editable', 'This setting cannot be changed here');
     final old = db.setting(key);
     db.setSetting(key, value);
     ctx.audit(actor, 'settings.change', details: {'key': key, 'old': old, 'new': value});

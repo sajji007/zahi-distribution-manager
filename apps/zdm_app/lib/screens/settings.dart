@@ -277,6 +277,52 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
             ]),
           ),
+          // 1.4.9: bill design, font and what prints.
+          for (final g in const [
+            ('print_style_a4', 'A4 bill design', 'classic', [('Classic', 'classic'), ('Modern', 'modern'), ('Simple', 'simple')]),
+            ('print_style_roll', 'Thermal bill design (80mm, 58mm)', 'modern', [('Classic', 'classic'), ('Bold total', 'modern'), ('Less paper', 'simple')]),
+            ('print_font', 'Bill font', 'poppins', [('Poppins (bold totals)', 'poppins'), ('Noto Sans (thin)', 'noto')]),
+          ])
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+              child: Wrap(spacing: 8, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                Text(g.$2),
+                for (final o in g.$4)
+                  ChoiceChip(
+                    key: Key('${g.$1}_${o.$2}'),
+                    label: Text(o.$1),
+                    selected: (core.db.setting(g.$1) ?? g.$3) == o.$2,
+                    onSelected: (_) {
+                      guarded(context, () {
+                        core.setup.setSetting(app.actor!, g.$1, o.$2);
+                        return true;
+                      });
+                      setState(() {});
+                    },
+                  ),
+              ]),
+            ),
+          const Padding(padding: EdgeInsets.fromLTRB(16, 8, 16, 0), child: Text('Print on the bill', style: TextStyle(fontWeight: FontWeight.w700))),
+          for (final o in const [
+            ('logo', 'Company logo', true), ('address', 'Address', true), ('phone', 'Phone number', true),
+            ('customer_code', 'Customer code (C-000001)', true), ('customer_mobile', 'Customer mobile', false),
+            ('salesman', 'Salesman name', true), ('previous', 'Previous balance and total due', true),
+            ('paid', 'Paid and remaining balance', true), ('containers', 'Bottles/crates with the customer', true),
+            ('thanks', 'Thank-you line', true),
+          ])
+            CheckboxListTile(
+              key: Key('print_show_${o.$1}'),
+              dense: true,
+              title: Text(o.$2),
+              value: o.$3 ? core.db.setting('print_show_${o.$1}') != '0' : core.db.setting('print_show_${o.$1}') == '1',
+              onChanged: (v) {
+                guarded(context, () {
+                  core.setup.setSetting(app.actor!, 'print_show_${o.$1}', v == true ? '1' : '0');
+                  return true;
+                });
+                setState(() {});
+              },
+            ),
           for (final k in const [('print_header', 'Extra line under business name'), ('print_thanks', 'Thank-you line (empty = default)')])
             ListTile(
               dense: true,
