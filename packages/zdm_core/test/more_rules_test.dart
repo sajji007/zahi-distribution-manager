@@ -292,4 +292,24 @@ void main() {
     expect(c.db.intOf('SELECT value FROM product_costs WHERE product_id = ?', [p]), w.rs(600));
     expect(c.stock.zeroCostCheck()['lines'], 0);
   });
+
+  test('start profit from now: old sales profit 0, stock with no cost gets purchase rate', () {
+    final w = World();
+    final c = w.core;
+    final p = w.product('Pepsi', costRs: 0, priceRs: 150);
+    w.opening(p, 10, costRs: 0);
+    final a = w.customer('Ali');
+    c.sales.createInvoice(w.owner, customerId: a, kind: 'counter', locationId: w.warehouse,
+        lines: [SaleLineInput(productId: p, unitId: w.baseUnit(p), qty: 4)], payments: []);
+    final d = c.ctx.today();
+    expect(c.reports.profitLoss(w.owner, from: d, to: d)['grossProfit'], w.rs(600));
+    c.db.exec('UPDATE products SET purchase_price = ? WHERE id = ?', [w.rs(100), p]);
+    final r = c.stock.startProfitFromNow(w.owner);
+    expect(r['lines'], 1);
+    expect(c.reports.profitLoss(w.owner, from: d, to: d)['grossProfit'], 0);
+    expect(c.db.intOf('SELECT value FROM product_costs WHERE product_id = ?', [p]), w.rs(600));
+    c.sales.createInvoice(w.owner, customerId: a, kind: 'counter', locationId: w.warehouse,
+        lines: [SaleLineInput(productId: p, unitId: w.baseUnit(p), qty: 2)], payments: []);
+    expect(c.reports.profitLoss(w.owner, from: d, to: d)['grossProfit'], w.rs(100));
+  });
 }

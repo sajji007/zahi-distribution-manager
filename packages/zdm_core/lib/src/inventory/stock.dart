@@ -87,6 +87,57 @@ class StockService {
     return r;
   }
 
+  /// 1.4.11 (his ask): profit counts only from now. Every sale made so far
+  /// gets its cost set equal to its sale amount, so its profit is 0 (ledger
+  /// adjusted in the month of each sale, against opening balance), and stock
+  /// still at cost 0 gets the product's purchase rate, so new sales show true
+  /// profit. Owner/Admin only; take a backup first. Returns what changed.
+  Map<String, int> startProfitFromNow(Actor actor) {
+    actor.require(Perm.setup);
+    ctx.guardWrite();
+    final out = {'lines': 0, 'profit_removed': 0, 'stock_value': 0};
+    db.tx(() {
+      final now = ctx.now();
+      final byDate = <String, int>{};
+      for (final l in db.query("SELECT l.id, l.line_total, l.cogs, l.free_cost, i.date FROM invoice_lines l "
+          "JOIN invoices i ON i.id = l.invoice_id WHERE i.status = 'posted'")) {
+        final target = (l['line_total'] as int) - (l['free_cost'] as int);
+        final newCogs = target < 0 ? 0 : target;
+        final diff = newCogs - (l['cogs'] as int);
+        if (diff == 0) continue;
+        db.exec('UPDATE invoice_lines SET cogs = ? WHERE id = ?', [newCogs, l['id']]);
+        byDate[l['date'] as String] = (byDate[l['date']] ?? 0) + diff;
+        out['lines'] = out['lines']! + 1;
+        out['profit_removed'] = out['profit_removed']! + diff;
+      }
+      for (final e in byDate.entries) {
+        if (e.value == 0) continue;
+        final lines = e.value > 0
+            ? [JLine.dr(Acc.cogs, e.value), JLine.cr(Acc.openingEquity, e.value)]
+            : [JLine.dr(Acc.openingEquity, -e.value), JLine.cr(Acc.cogs, -e.value)];
+        ledger.post(date: e.key, sourceType: 'profit_start', sourceKey: 'profit_start:${e.key}:$now',
+            memo: 'Profit starts from ${ctx.today()}: old sales set to no profit', createdBy: actor.userId, lines: lines);
+      }
+      var stockTotal = 0;
+      for (final p in db.query('SELECT id, purchase_price FROM products WHERE purchase_price > 0')) {
+        final pool = db.one('SELECT qty, value FROM product_costs WHERE product_id = ?', [p['id']]);
+        if (pool != null && (pool['qty'] as int) > 0 && (pool['value'] as int) == 0) {
+          final v = (pool['qty'] as int) * (p['purchase_price'] as int);
+          db.exec('UPDATE product_costs SET value = ? WHERE product_id = ?', [v, p['id']]);
+          stockTotal += v;
+        }
+      }
+      if (stockTotal > 0) {
+        ledger.post(date: ctx.today(), sourceType: 'cost_fix', sourceKey: 'cost_fix_stock:$now', memo: 'Stock cost from purchase rates',
+            createdBy: actor.userId, lines: [JLine.dr(Acc.inventory, stockTotal), JLine.cr(Acc.openingEquity, stockTotal)]);
+      }
+      out['stock_value'] = stockTotal;
+      db.setSetting('profit_from', ctx.today());
+      ctx.audit(actor, 'profit.start', details: out);
+    });
+    return out;
+  }
+
   /// Set by the core: mirrors stock movements of container-linked products
   /// (e.g. filled 19L bottles) into the container ledger as `full`
   /// containers. Arguments: txnId, txnType, containerTypeId, fromLocation,

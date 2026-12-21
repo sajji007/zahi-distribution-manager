@@ -4,7 +4,8 @@
 - Numbers from 001: bills INV-001, customers CUS-001, purchases P-001. On first start the office PC saves a backup, then numbers its own old bills, customers and purchases again from 001 in date order (links and balances stay; ledger notes get the new bill number). Phone-made numbers keep the phone's start (e.g. D1-INV-...).
 - Products: small tiles, about 6 a row, with stock on each tile and Low stock / Out of stock filters. Stock summary in the same look with small boxes on top.
 - Printer settings in tabs (Design, What prints, Payment QR, Printer, Texts) with a bill preview beside them and "Print a test bill". Default printer per computer (prints at once) or ask every time.
-- Products: owner button "Fix cost of old stock and sales": stock and old sales that had no purchase rate get today's purchase rate as cost (backup first; shows what changes before it runs).
+- Reports: owner button "Start profit from today": every sale made so far shows profit 0 (sale amounts and balances stay), stock with no cost gets the purchase rate on each product, and profit counts from new sales (backup first).
+- Reports: groups on the side (Main sale reports first, then Udhaar and recovery, Stock and items, Customers and routes, Salesman and vehicles, Profit and accounts); the report table fits better and shows a sideways scroll bar.
 - Dashboard (Owner/Admin, PC and owner phone Office): alerts for low stock and shops above credit limit; salesman monthly targets with progress.
 - Two businesses: Owner/Admin same username and password in both (login still asked on switch). Users: owner tick "Also works in" lets one salesman login work in the other business (off by default).
 - Suppliers: edit and delete (one with purchases or payments is hidden, its record stays); "New supplier" button when choosing a supplier in Add purchase.

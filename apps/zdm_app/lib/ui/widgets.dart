@@ -257,12 +257,17 @@ class RowsTable extends StatelessWidget {
     return ZCard(
       padding: const EdgeInsets.symmetric(vertical: 4),
       margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      child: LayoutBuilder(builder: (context, box) => SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
+      child: LayoutBuilder(builder: (context, box) => _HScroll(
         child: ConstrainedBox(
         constraints: BoxConstraints(minWidth: box.maxWidth),
         child: DataTable(
           showCheckboxColumn: false,
+          // Tighter columns so a report fits the screen; wider ones scroll sideways (bar shown).
+          columnSpacing: columns.length > 6 ? 18 : 32,
+          horizontalMargin: 14,
+          dataRowMinHeight: 38,
+          dataRowMaxHeight: 44,
+          headingRowHeight: 42,
           columns: [for (final c in columns) DataColumn(label: Text(head(c)), numeric: money.contains(c))],
           rows: [
             for (final r in rows)
@@ -290,6 +295,36 @@ class RowsTable extends StatelessWidget {
       )),
     );
   }
+}
+
+/// Sideways scrolling with a scroll bar that is always visible, so a wide
+/// table shows that more columns are to the right.
+class _HScroll extends StatefulWidget {
+  final Widget child;
+  const _HScroll({required this.child});
+  @override
+  State<_HScroll> createState() => _HScrollState();
+}
+
+class _HScrollState extends State<_HScroll> {
+  final ctrl = ScrollController();
+  @override
+  void dispose() {
+    ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Scrollbar(
+        controller: ctrl,
+        thumbVisibility: true,
+        child: SingleChildScrollView(
+          controller: ctrl,
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.only(bottom: 10),
+          child: widget.child,
+        ),
+      );
 }
 
 class StatCard extends StatelessWidget {

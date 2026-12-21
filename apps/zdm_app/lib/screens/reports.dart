@@ -70,6 +70,21 @@ const _icons = <String, IconData>{
   'route_visits': Icons.fact_check_rounded, 'dormant_15': Icons.bedtime_rounded, 'dormant_30': Icons.bedtime_off_rounded,
 };
 
+/// 1.4.11 (his ask): reports in groups on the side, the main sale ones first.
+const _groups = <(String, IconData, List<String>)>[
+  ('Main (sale)', Icons.star_rounded, ['sales', 'credit_day', 'recovery', 'receivables', 'top_items', 'pl', 'profit_month']),
+  ('Udhaar and recovery', Icons.account_balance_wallet_rounded,
+      ['receivables', 'aging', 'outstanding_route', 'recovery', 'credit_day', 'top_payers', 'pay_methods', 'deposits']),
+  ('Stock and items', Icons.warehouse_rounded,
+      ['stock', 'stock_category', 'top_items', 'slow_items', 'dead_stock', 'damaged', 'containers', 'purchases', 'returns']),
+  ('Customers and routes', Icons.alt_route_rounded,
+      ['top_customers', 'route_visits', 'dormant_15', 'dormant_30', 'far_from_shop', 'outstanding_route']),
+  ('Salesman and vehicles', Icons.emoji_events_rounded, ['salesman_perf', 'commission', 'closings', 'vehicle_profit']),
+  ('Profit and accounts', Icons.query_stats_rounded,
+      ['pl', 'profit_month', 'below_cost', 'rate_changes', 'expenses', 'tb', 'bs', 'cf']),
+  ('Other', Icons.more_horiz_rounded, ['audit']),
+];
+
 class ReportsScreen extends StatefulWidget {
   /// Report to open first, by key (used by tests and dashboard links).
   final String? initialReport;
@@ -85,6 +100,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
   late String from;
   late String to;
   String? group;
+  int side = 0; // which report group is open on the side (PC)
 
   @override
   void initState() {
@@ -96,6 +112,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
     report = _reports.firstWhere((r) => app.can(r.perm) && (widget.initialReport == null || r.key == widget.initialReport),
         orElse: () => _reports.first);
     group = report.groups?.first;
+    side = _groups.indexWhere((g) => g.$3.contains(report.key)).clamp(0, _groups.length - 1);
   }
 
   List<DbRow> _rows(AppState app) {
@@ -269,6 +286,14 @@ class _ReportsScreenState extends State<ReportsScreen> {
     return PageFrame(
       title: context.tr('reports'),
       actions: [
+        // 1.4.11 (his ask): purchase rates came in late, so profit starts from today.
+        if (app.can(Perm.setup) && !app.isFieldDevice)
+          TextButton.icon(
+            key: const Key('profit_from_today'),
+            icon: const Icon(Icons.restart_alt_rounded),
+            label: Text(app.db.setting('profit_from') == null ? 'Start profit from today' : 'Profit from ${app.db.setting('profit_from')}'),
+            onPressed: () => _startProfit(context),
+          ),
         if (app.can(Perm.exportData))
           IconButton(
             tooltip: context.tr('export_csv'),
@@ -292,11 +317,13 @@ class _ReportsScreenState extends State<ReportsScreen> {
         const SizedBox(height: 12),
         _kpis(app),
         const SizedBox(height: 12),
-        // Reports as cards on top, the chosen report below at full width so no column is cut.
+        // PC: report groups on the side, the chosen report beside them.
         if (wide) ...[
-          _cards(context, allowed),
-          const SizedBox(height: 12),
-          _open(context, report, rows, cols, money, error),
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            SizedBox(width: 270, child: _side(context, allowed)),
+            const SizedBox(width: 12),
+            Expanded(child: _open(context, report, rows, cols, money, error)),
+          ]),
         ]
         else ...[
           ZCard(
@@ -317,6 +344,28 @@ class _ReportsScreenState extends State<ReportsScreen> {
         ],
       ]),
     );
+  }
+
+  /// Old sales get profit 0 and profit counts only from new sales; stock with
+  /// no cost gets the purchase rates now on file. Backup first.
+  Future<void> _startProfit(BuildContext context) async {
+    final app = AppScope.read(context);
+    final ok = await confirm(
+        context,
+        'Profit will start from now:\n'
+        '- every sale made so far will show profit 0 (sale amounts and balances do not change)\n'
+        '- stock that came in without a purchase rate gets the purchase rate now on each product\n'
+        '- new sales from now show their real profit\n'
+        'Enter purchase rates on all products first. A backup is saved before this. Go ahead?');
+    if (!ok || !context.mounted) return;
+    final r = await guardedAsync(context, () async {
+      await app.core.backups.create(Actor.system(), await app.backupDir(), kind: 'auto');
+      return app.core.stock.startProfitFromNow(app.actor!);
+    });
+    if (r != null && context.mounted) {
+      toast(context, 'Done: ${r['lines']} old sale line(s) set to no profit. Profit now counts from new sales.');
+      setState(() {});
+    }
   }
 
   /// The period at a glance: sale, cash, credit, recovery and profit.
@@ -353,45 +402,68 @@ class _ReportsScreenState extends State<ReportsScreen> {
     });
   }
 
-  /// Every report as a card; tap one to open it beside the list.
-  Widget _cards(BuildContext context, List<_Report> allowed) => ZCard(
-        padding: const EdgeInsets.all(12),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          const Padding(padding: EdgeInsets.fromLTRB(4, 0, 4, 8), child: Text('All reports', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15))),
-          Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final r in allowed)
-              SizedBox(
-                width: 210,
-                child: Material(
-                  color: r == report ? Z.softOf(context) : Colors.transparent,
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12), side: BorderSide(color: r == report ? Z.g2 : Z.line, width: r == report ? 1.6 : 1)),
-                  child: InkWell(
-                    key: Key('rep_${r.key}'),
-                    borderRadius: BorderRadius.circular(12),
-                    onTap: () => setState(() {
-                      report = r;
-                      group = r.groups?.first;
-                    }),
-                    child: Padding(
-                      padding: const EdgeInsets.all(9),
-                      child: Row(children: [
-                        Container(
-                          width: 32,
-                          height: 32,
-                          decoration: BoxDecoration(color: Z.g2.withValues(alpha: .12), borderRadius: BorderRadius.circular(9)),
-                          child: Icon(_icons[r.key] ?? Icons.bar_chart_rounded, size: 18, color: Z.g2),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(child: Text(r.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5))),
-                      ]),
-                    ),
+  /// Report groups as side tabs; the open group lists its reports.
+  Widget _side(BuildContext context, List<_Report> allowed) {
+    final byKey = {for (final r in allowed) r.key: r};
+    final listed = {for (final g in _groups) ...g.$3};
+    final groups = [
+      for (final g in _groups) (g.$1, g.$2, [for (final k in g.$3) if (byKey[k] != null) byKey[k]!]),
+    ];
+    final extra = [for (final r in allowed) if (!listed.contains(r.key)) r];
+    if (extra.isNotEmpty) groups.add(('More', Icons.more_horiz_rounded, extra));
+    final shown = [for (final g in groups) if (g.$3.isNotEmpty) g];
+    final open = side.clamp(0, shown.length - 1);
+    return ZCard(
+      padding: const EdgeInsets.all(8),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        for (var i = 0; i < shown.length; i++) ...[
+          Material(
+            color: i == open ? Z.softOf(context) : Colors.transparent,
+            borderRadius: BorderRadius.circular(10),
+            child: InkWell(
+              key: Key('repgroup_$i'),
+              borderRadius: BorderRadius.circular(10),
+              onTap: () => setState(() => side = i),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                child: Row(children: [
+                  Icon(shown[i].$2, size: 18, color: i == open ? Z.g2 : Z.sub(context)),
+                  const SizedBox(width: 10),
+                  Expanded(child: Text(shown[i].$1, style: TextStyle(fontWeight: i == open ? FontWeight.w800 : FontWeight.w600, fontSize: 13.5))),
+                  Icon(i == open ? Icons.expand_more_rounded : Icons.chevron_right_rounded, size: 18, color: Z.sub(context)),
+                ]),
+              ),
+            ),
+          ),
+          if (i == open)
+            for (final r in shown[i].$3)
+              InkWell(
+                key: Key('rep_${r.key}'),
+                borderRadius: BorderRadius.circular(8),
+                onTap: () => setState(() {
+                  report = r;
+                  group = r.groups?.first;
+                }),
+                child: Container(
+                  margin: const EdgeInsets.only(left: 16, top: 2, bottom: 2),
+                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+                  decoration: BoxDecoration(
+                    color: r == report ? Z.g2.withValues(alpha: .12) : null,
+                    borderRadius: BorderRadius.circular(8),
                   ),
+                  child: Row(children: [
+                    Icon(_icons[r.key] ?? Icons.bar_chart_rounded, size: 16, color: r == report ? Z.g2 : Z.sub(context)),
+                    const SizedBox(width: 8),
+                    Expanded(
+                        child: Text(r.title, maxLines: 2, overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 12.5, fontWeight: r == report ? FontWeight.w700 : FontWeight.w500))),
+                  ]),
                 ),
               ),
-          ]),
-        ]),
-      );
+        ],
+      ]),
+    );
+  }
 
   /// The chosen report: its grouping and table.
   Widget _open(BuildContext context, _Report rep, List<DbRow> rows, List<String> cols, Set<String> money, String? error) => ZCard(
