@@ -422,9 +422,12 @@ class SupplierService {
     require(reason.trim().length >= 3, 'reason_required', 'Reason required');
     final p = db.one('SELECT * FROM supplier_payments WHERE id = ?', [paymentId]);
     require(p != null && p['journal_id'] != null, 'not_found', 'Payment not found');
-    require(p!['purchase_id'] == null, 'with_purchase', 'This was paid with a purchase bill, so it cannot be changed here.');
     db.tx(() {
-      ledger.reverse(p['journal_id'] as String, date: ctx.today(), reason: reason, createdBy: actor.userId);
+      ledger.reverse(p!['journal_id'] as String, date: ctx.today(), reason: reason, createdBy: actor.userId);
+      // Paid with a purchase bill (1.4.15): the bill shows that much less paid.
+      if (p['purchase_id'] != null) {
+        db.exec('UPDATE purchases SET paid = MAX(paid - ?, 0) WHERE id = ?', [p['amount'], p['purchase_id']]);
+      }
       ctx.audit(actor, 'supplier.pay_cancel', entity: 'supplier', entityId: p['supplier_id'] as String,
           details: {'payment': p['payment_no'], 'amount': p['amount'], 'reason': reason});
     });

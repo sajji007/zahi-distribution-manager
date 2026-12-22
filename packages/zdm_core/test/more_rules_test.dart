@@ -379,4 +379,18 @@ void main() {
     expect(slips.first.lines.first.name, startsWith('5. '));
     expect(slips.first.title, contains('(5-14)'));
   });
+
+  test('1.4.15: a payment made with a purchase bill can be cancelled; cash back, supplier owed', () {
+    final p = w.product('Feed', costRs: 3000, priceRs: 3400);
+    final sup = c.suppliers.create(w.owner, name: 'Mill');
+    final pid = c.purchases.post(w.owner, supplierId: sup, supplierInvoiceNo: 'M-2', warehouseId: w.warehouse,
+        lines: [PurchaseLineInput(productId: p, unitId: w.baseUnit(p), qty: 10, price: w.rs(3000))], paid: w.rs(30000));
+    expect(c.ledger.balance(Acc.cash), -w.rs(30000));
+    expect(c.suppliers.balance(sup), 0);
+    final pay = c.suppliers.payments().single;
+    c.suppliers.cancelPayment(w.owner, pay['id'] as String, 'not paid yet');
+    expect(c.ledger.balance(Acc.cash), 0);
+    expect(c.suppliers.balance(sup), w.rs(30000));
+    expect(c.db.intOf('SELECT paid FROM purchases WHERE id = ?', [pid]), 0);
+  });
 }
