@@ -1,6 +1,6 @@
 # Release notes
 
-## Next update (not built yet, unverified on devices)
+## 1.4.17 (22 December 2026, main jobs in front, new PC look, unverified on devices)
 
 - Home page: 12 main jobs in front, one tap each, on PC and phone. New ones: Receive payment, Add purchase, Suppliers, Pay supplier, Staff salary. Each shows only if the user may use it and the feature is on.
 - Goods and stock: Suppliers and Supplier payments have their own box. On phones the menu groups are tiles, two in a row.

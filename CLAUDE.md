@@ -2,7 +2,7 @@
 
 This file is the handover for any new Claude session working on this repo.
 Everything below was agreed with the owner, Sajjad (Zahi Tech), during the
-work up to version 1.4.16 (22 Dec 2026). Keep it current: when he decides
+work up to version 1.4.17 (22 Dec 2026). Keep it current: when he decides
 something new, add it here in the same commit as the change.
 
 ## Most important rules
@@ -63,14 +63,14 @@ Folders:
   - `ZDM-<v>-phone.apk` (about 43 MB, 64-bit phones, the usual one)
   - `ZDM-<v>.apk` (about 92 MB, all phones)
 - Download links look like
-  `https://github.com/sajji007/zahi-distribution-manager/releases/download/v1.4.16/ZDM-Setup-1.4.16.exe`.
+  `https://github.com/sajji007/zahi-distribution-manager/releases/download/v1.4.17/ZDM-Setup-1.4.17.exe`.
 - The repo is public at the moment (his choice, because private Actions
   stopped on GitHub billing). Public runs skip the License Generator. Before
   each push to main, confirm the repo visibility hasn't changed in a way that
   matters for this.
 - Version bump touches 4 places:
   1. `apps/zdm_app/pubspec.yaml` `version: X+N` (N = versionCode, always +1;
-     1.4.16 is versionCode 21)
+     1.4.17 is versionCode 22)
   2. `installer/zdm_setup.iss` `#define AppVersion "X"`
   3. The About text `'Zahi Distribution Manager X'` in
      `apps/zdm_app/lib/screens/settings.dart`
@@ -90,8 +90,6 @@ Folders:
 
 ## Open decisions (ask him, don't decide)
 
-- New PC look (white side menu, flat white cards) is built on the working
-  branch; pictures were sent to him. Build only after he says yes to them.
 - The public repo still contains the license signing seed and the Android
   keystore. Making the repo private again and/or rotating keys is undecided.
   Rotating the Android key would break in-place updates, so never do it
@@ -124,7 +122,7 @@ Design
   stock, products, expenses, staff salary, reports). Suppliers and Supplier
   payments have their own box in Goods and stock, never only a hidden tab.
 - He asked to change the PC look: clean white side menu and flat white cards,
-  khata banners in the main colour, not yellow. Phone is compact, plain white, one font. Owner
+  khata banners in the main colour, not yellow (he approved it, 1.4.17). Phone is compact, plain white, one font. Owner
   phone can do every PC job.
 - Products and Stock as small tiles (his pick "B"); other screens arranged
   the same way.
