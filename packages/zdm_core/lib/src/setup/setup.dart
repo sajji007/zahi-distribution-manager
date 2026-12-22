@@ -236,7 +236,7 @@ class SetupService {
     'recovery_list': 'Recovery list and WhatsApp reminders',
     'route': 'Customer routes',
     'purchases': 'Purchases and suppliers',
-    'reorder_low_stock': 'Order low stock (purchase orders)',
+    'reorder_low_stock': 'Purchase orders (tab in Purchases)',
     'supplier_dues': 'Supplier payments and reminders',
     'expenses': 'Expenses',
     'dispatch': 'Dispatch and load sheets',
@@ -254,6 +254,8 @@ class SetupService {
   Set<String> featuresOff() => {
         ...((jsonDecode(db.setting('features_off') ?? '[]') as List).cast<String>()),
         ...((jsonDecode(db.setting('office_features_off') ?? '[]') as List).cast<String>()),
+        // Hidden until switched on, unless the business already has purchase orders.
+        if (db.setting('purchase_orders_on') != '1' && db.one('SELECT 1 FROM purchase_orders LIMIT 1') == null) 'reorder_low_stock',
       };
 
   /// True unless the owner switched [key] off. Keys that are not
@@ -266,6 +268,7 @@ class SetupService {
     final off = (jsonDecode(db.setting('features_off') ?? '[]') as List).cast<String>().toSet();
     on ? off.remove(key) : off.add(key);
     db.setSetting('features_off', jsonEncode(off.toList()..sort()));
+    if (key == 'reorder_low_stock') db.setSetting('purchase_orders_on', on ? '1' : '0');
     ctx.audit(actor, 'settings.feature', details: {'feature': key, 'on': on});
   }
 

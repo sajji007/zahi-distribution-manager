@@ -371,7 +371,7 @@ class SupplierService {
 
   List<Row> statement(String supplierId) {
     final lines = db.query(
-        'SELECT e.date, e.entry_no, e.memo, l.debit, l.credit FROM journal_lines l JOIN journal_entries e ON e.id = l.entry_id '
+        'SELECT e.date, e.entry_no, e.memo, e.source_type, e.source_id, l.debit, l.credit FROM journal_lines l JOIN journal_entries e ON e.id = l.entry_id '
         "JOIN accounts a ON a.id = l.account_id WHERE l.party_type = 'supplier' AND l.party_id = ? AND a.code IN (?, ?) "
         'ORDER BY e.date, e.created_at',
         [supplierId, Acc.payable, Acc.supplierAdvance]);

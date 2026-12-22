@@ -128,7 +128,7 @@ class PurchaseService {
   /// The same supplier invoice number cannot be entered twice.
   String post(Actor actor, {required String supplierId, required String supplierInvoiceNo, required String warehouseId,
       required List<PurchaseLineInput> lines, int invoiceDiscount = 0, int transport = 0, int otherCosts = 0,
-      int tax = 0, int paid = 0, String paidMethod = 'cash', String? poId, String? notes, String? date, String? id}) {
+      int tax = 0, int paid = 0, String paidMethod = 'cash', String? poId, String? notes, String? date, String? id, String? purchaseNo}) {
     actor.require(Perm.purchasesManage);
     ctx.guardWrite();
     require(supplierInvoiceNo.trim().isNotEmpty, 'invoice_no_required', 'Supplier invoice number required');
@@ -161,7 +161,7 @@ class PurchaseService {
       require(paid <= total, 'overpaid', 'Paid amount more than invoice total');
       var invValue = 0;
       db.insert('purchases', {
-        'id': pid, 'purchase_no': ctx.docNo('purchase', 'P-'), 'supplier_id': supplierId,
+        'id': pid, 'purchase_no': purchaseNo ?? ctx.docNo('purchase', 'P-'), 'supplier_id': supplierId,
         'supplier_invoice_no': supplierInvoiceNo.trim(), 'date': d, 'warehouse_id': warehouseId, 'po_id': poId,
         'subtotal': subtotal, 'discount': invoiceDiscount, 'transport': transport, 'other_costs': otherCosts,
         'tax': tax, 'total': total, 'paid': paid, 'notes': notes, 'created_by': actor.userId, 'created_at': ctx.now(),
@@ -221,7 +221,157 @@ class PurchaseService {
     });
   }
 
+  Row purchase(String id) {
+    final r = db.one('SELECT p.*, s.name supplier, l.name warehouse, u.display_name by_name FROM purchases p '
+        'JOIN suppliers s ON s.id = p.supplier_id LEFT JOIN locations l ON l.id = p.warehouse_id '
+        'LEFT JOIN users u ON u.id = p.created_by WHERE p.id = ?', [id]);
+    if (r == null) throw ValidationError('purchase_missing', 'Purchase bill not found');
+    return r;
+  }
+
+  /// Payments made with this bill that are still active.
+  List<Row> billPayments(String purchaseId) => db.query(
+      'SELECT p.* FROM supplier_payments p JOIN journal_entries e ON e.id = p.journal_id '
+      'WHERE p.purchase_id = ? AND e.reversed_by IS NULL', [purchaseId]);
+
+  /// Deletes a purchase bill entered by mistake: stock, the supplier's khata
+  /// and money paid with it go back. The record stays as cancelled. Refused
+  /// when its goods are no longer in the warehouse.
+  void cancelPurchase(Actor actor, String purchaseId, String reason) {
+    final p = _checkChange(actor, purchaseId, reason);
+    db.tx(() => _replace(actor, p, reason, null));
+    ctx.audit(actor, 'purchase.cancel', entity: 'purchase', entityId: purchaseId,
+        details: {'no': p['purchase_no'], 'total': p['total'], 'reason': reason});
+  }
+
+  /// Corrects a purchase bill (rate, quantity, items, supplier, paid ...).
+  /// The new bill keeps the number and date; the old one stays as cancelled.
+  /// Goods already sold are fine as long as the new quantity covers them:
+  /// their cost is corrected in cost of goods sold. Returns the new id.
+  String editPurchase(Actor actor, String purchaseId, {required String reason, required String supplierId,
+      required String supplierInvoiceNo, required String warehouseId, required List<PurchaseLineInput> lines,
+      int invoiceDiscount = 0, int transport = 0, int otherCosts = 0, int paid = 0, String paidMethod = 'cash'}) {
+    final p = _checkChange(actor, purchaseId, reason);
+    final id = db.tx(() => _replace(actor, p, reason, (no) {
+          final poId = p['po_id'] as String?;
+          final used = <String>{};
+          return post(actor,
+              supplierId: supplierId, supplierInvoiceNo: supplierInvoiceNo, warehouseId: warehouseId,
+              lines: [
+                for (final l in lines)
+                  PurchaseLineInput(productId: l.productId, unitId: l.unitId, qty: l.qty, price: l.price, discount: l.discount,
+                      freeQty: l.freeQty, batchNo: l.batchNo, mfgDate: l.mfgDate, expiryDate: l.expiryDate,
+                      poLineId: poId != null && used.add(l.productId) ? _poLine(poId, l.productId) : null),
+              ],
+              invoiceDiscount: invoiceDiscount, transport: transport, otherCosts: otherCosts, tax: p['tax'] as int, paid: paid,
+              paidMethod: paidMethod, poId: poId, notes: p['notes'] as String?, date: p['date'] as String, purchaseNo: no);
+        }))!;
+    ctx.audit(actor, 'purchase.edit', entity: 'purchase', entityId: id,
+        details: {'no': p['purchase_no'], 'old_total': p['total'], 'replaces': purchaseId, 'reason': reason});
+    return id;
+  }
+
+  Row _checkChange(Actor actor, String purchaseId, String reason) {
+    actor.require(Perm.purchasesManage);
+    actor.require(Perm.accountingReverse);
+    ctx.guardWrite();
+    require(reason.trim().length >= 3, 'reason_required', 'Write a reason (3+ letters)');
+    final p = purchase(purchaseId);
+    require(p['status'] == 'posted', 'purchase_cancelled', 'This purchase bill is already cancelled');
+    require(db.one('SELECT 1 FROM purchase_returns WHERE purchase_id = ?1 UNION ALL '
+            'SELECT 1 FROM purchase_lines WHERE purchase_id = ?1 AND returned_base_qty > 0', [purchaseId]) == null,
+        'has_returns', 'Goods of this bill were returned to the supplier, so it cannot be changed');
+    require(!ledger.beforeProfitStart(p['date'] as String, p['created_at'] as String?), 'before_fresh_start',
+        'This bill is from before the fresh start and cannot be changed');
+    return p;
+  }
+
+  String? _poLine(String poId, String productId) =>
+      db.one('SELECT id FROM purchase_order_lines WHERE po_id = ? AND product_id = ?', [poId, productId])?['id'] as String?;
+
+  /// Takes bill [p] out and, when [repost] is given, puts the corrected one
+  /// in its place, then sets stock cost to what it would have been.
+  String? _replace(Actor actor, Row p, String reason, String Function(String no)? repost) {
+    final old = p['id'] as String, no = p['purchase_no'] as String, today = ctx.today();
+    List<Row> goods(String id) => db.query(
+        "SELECT product_id, batch_id, to_location_id loc, SUM(qty) qty, SUM(value) value FROM stock_movements "
+        "WHERE txn_id = ? AND txn_type = 'purchase' GROUP BY product_id, batch_id, to_location_id", [id]);
+    final oldGoods = goods(old);
+    final before = {for (final g in oldGoods) g['product_id'] as String: (stock.cost(g['product_id'] as String), stock.replayCost(g['product_id'] as String))};
+    // Pool of products that only the corrected bill has.
+    final all = db.query('SELECT product_id, qty, value FROM product_costs');
+    final onHand = {for (final g in oldGoods) (g['product_id'], g['batch_id'], g['loc']): stock.onHand(g['product_id'] as String, g['loc'] as String, batchId: g['batch_id'] as String)};
+
+    ledger.reverse(p['journal_id'] as String, date: repost == null ? today : p['date'] as String, reason: reason, createdBy: actor.userId);
+    for (final pay in billPayments(old)) {
+      ledger.reverse(pay['journal_id'] as String, date: repost == null ? today : pay['date'] as String, reason: reason, createdBy: actor.userId);
+    }
+    stock.undoPurchase(old, by: actor.userId, reason: reason);
+    final poId = p['po_id'] as String?;
+    if (poId != null) {
+      final used = <String>{};
+      for (final l in lines(old)) {
+        final pl = used.add(l['product_id'] as String) ? _poLine(poId, l['product_id'] as String) : null;
+        if (pl != null) {
+          db.exec('UPDATE purchase_order_lines SET received_base_qty = MAX(received_base_qty - ?, 0) WHERE id = ?', [l['base_qty'], pl]);
+        }
+      }
+      _refreshPoStatus(poId);
+    }
+    // The supplier's bill number (and ours, on an edit) is free again.
+    final n = db.intOf("SELECT COUNT(*) FROM purchases WHERE purchase_no LIKE ? || '-C%'", [no]) + 1;
+    final oldNo = repost == null ? no : '$no-C$n';
+    db.exec("UPDATE purchases SET status = 'cancelled', paid = 0, purchase_no = ?, supplier_invoice_no = ? WHERE id = ?",
+        [oldNo, '${p['supplier_invoice_no']} (cancelled $oldNo)', old]);
+
+    final newId = repost?.call(no);
+    final newGoods = newId == null ? const <Row>[] : goods(newId);
+    if (newId != null) {
+      // In the old bill's place in time, so later costs are worked out right.
+      db.exec('UPDATE purchases SET created_at = ? WHERE id = ?', [p['created_at'], newId]);
+      db.exec('UPDATE stock_movements SET created_at = ? WHERE txn_id = ?', [p['created_at'], newId]);
+    }
+    for (final e in onHand.entries) {
+      final (pid, batch, loc) = e.key;
+      final now = stock.onHand(pid as String, loc as String, batchId: batch as String);
+      if (now < 0 && now < e.value) {
+        throw ValidationError('goods_gone', '${products.get(pid)['name']}: only ${products.describeQty(pid, e.value < 0 ? 0 : e.value)} of this '
+            "bill's goods are left here (the rest is sold or moved). ${repost == null ? 'Edit the bill or return the goods instead.' : 'The new quantity is too small.'}");
+      }
+    }
+    int sum(List<Row> g, String pid, String k) => g.where((r) => r['product_id'] == pid).fold(0, (a, r) => a + (r[k] as int));
+    var adjust = 0;
+    for (final pid in {for (final g in [...oldGoods, ...newGoods]) g['product_id'] as String}) {
+      final now = stock.replayCost(pid);
+      final v0 = sum(oldGoods, pid, 'value'), v1 = sum(newGoods, pid, 'value');
+      final b = before[pid];
+      final int q, was, delta;
+      if (b != null) {
+        q = b.$1.qty - sum(oldGoods, pid, 'qty') + sum(newGoods, pid, 'qty');
+        was = b.$1.value;
+        delta = now.value - b.$2.value;
+      } else {
+        final r = all.where((r) => r['product_id'] == pid).firstOrNull;
+        was = r?['value'] as int? ?? 0;
+        q = (r?['qty'] as int? ?? 0) + sum(newGoods, pid, 'qty');
+        delta = v1;
+      }
+      final v = q == 0 ? 0 : q > 0 && was + delta < 0 ? 0 : was + delta;
+      stock.setCost(pid, qty: q, value: v, lastMilli: q > 0 ? Money.mulDiv(v, 1000, q) : now.lastMilli);
+      adjust += (v - was) - (v1 - v0);
+    }
+    if (adjust != 0) {
+      ledger.post(date: today, sourceType: 'purchase_fix', sourceId: old, sourceKey: 'purchase_fix:$old',
+          memo: 'Cost of goods already sold, corrected with purchase $no', createdBy: actor.userId,
+          lines: adjust > 0
+              ? [JLine.dr(Acc.inventory, adjust), JLine.cr(Acc.cogs, adjust)]
+              : [JLine.dr(Acc.cogs, -adjust), JLine.cr(Acc.inventory, -adjust)]);
+    }
+    return newId;
+  }
+
   void _refreshPoStatus(String poId) {
+    if (db.one("SELECT 1 FROM purchase_orders WHERE id = ? AND status = 'cancelled'", [poId]) != null) return;
     final r = db.one('SELECT SUM(base_qty) o, SUM(received_base_qty) r FROM purchase_order_lines WHERE po_id = ?', [poId])!;
     final o = (r['o'] as int?) ?? 0, rec = (r['r'] as int?) ?? 0;
     final status = rec == 0 ? 'open' : rec >= o ? 'received' : 'partial';
@@ -279,14 +429,16 @@ class PurchaseService {
     });
   }
 
-  List<Row> purchases({String? from, String? to, String? supplierId}) => db.query(
+  /// Purchase bills, newest first; cancelled ones only when asked for.
+  List<Row> purchases({String? from, String? to, String? supplierId, bool withCancelled = false}) => db.query(
       'SELECT p.*, s.name supplier FROM purchases p JOIN suppliers s ON s.id = p.supplier_id WHERE 1=1 '
+      "${withCancelled ? '' : "AND p.status = 'posted' "}"
       '${from == null ? '' : 'AND p.date >= ? '}${to == null ? '' : 'AND p.date <= ? '}'
       '${supplierId == null ? '' : 'AND p.supplier_id = ? '}ORDER BY p.date DESC, p.purchase_no DESC',
       [?from, ?to, ?supplierId]);
 
   List<Row> lines(String purchaseId) => db.query(
-      'SELECT l.*, p.name product, u.name unit FROM purchase_lines l JOIN products p ON p.id = l.product_id '
-      'JOIN product_units u ON u.id = l.unit_id WHERE l.purchase_id = ?',
+      'SELECT l.*, p.name product, u.name unit, b.batch_no, b.expiry_date FROM purchase_lines l JOIN products p ON p.id = l.product_id '
+      'JOIN product_units u ON u.id = l.unit_id LEFT JOIN batches b ON b.id = l.batch_id WHERE l.purchase_id = ? ORDER BY l.rowid',
       [purchaseId]);
 }

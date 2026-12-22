@@ -110,11 +110,12 @@ class _LinesEditorState extends State<LinesEditor> {
           if (widget.withBatch && (l.product['track_batch'] as int? ?? 0) == 1) ...[
             SizedBox(
               width: 110,
-              child: TextFormField(decoration: const InputDecoration(labelText: 'Batch'), onChanged: (v) => l.batchNo = v.trim().isEmpty ? null : v.trim()),
+              child: TextFormField(initialValue: l.batchNo, decoration: const InputDecoration(labelText: 'Batch'), onChanged: (v) => l.batchNo = v.trim().isEmpty ? null : v.trim()),
             ),
             SizedBox(
               width: 130,
               child: TextFormField(
+                  initialValue: l.expiry,
                   decoration: const InputDecoration(labelText: 'Expiry (YYYY-MM-DD)'), onChanged: (v) => l.expiry = v.trim().isEmpty ? null : v.trim()),
             ),
           ],

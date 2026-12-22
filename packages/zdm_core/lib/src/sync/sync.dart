@@ -557,6 +557,7 @@ class OfficeSync {
         for (final k in ['business_name', 'phone', 'address', 'city', 'ntn', 'language', 'modules', 'workflows', 'invoice_footer',
           'allow_extra_empties', 'discount_max:${actor.roleName}', 'login_hours', 'features_off'])
           k: db.setting(k),
+        'purchase_orders_on': core.setup.featureOn('reorder_low_stock') ? '1' : '0',
       },
       'tables': {
         'roles': db.query('SELECT * FROM roles WHERE id = ?', [user['role_id']]),

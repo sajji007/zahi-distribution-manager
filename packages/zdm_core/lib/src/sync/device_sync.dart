@@ -81,6 +81,7 @@ class DeviceSync {
     final off = core.setup.featuresOff();
     on ? off.remove(key) : off.add(key);
     db.setSetting('office_features_off', jsonEncode(off.toList()..sort()));
+    if (key == 'reorder_low_stock') db.setSetting('purchase_orders_on', on ? '1' : '0');
     return _record(actor, 'feature.set', {'key': key, 'on': on});
   }
 

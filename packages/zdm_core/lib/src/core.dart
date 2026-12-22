@@ -17,6 +17,7 @@ import 'water/water.dart';
 import 'security/auth.dart';
 import 'staff/commission.dart';
 import 'setup/setup.dart';
+import 'setup/sheet_import.dart';
 import 'reports/reports.dart';
 import 'print/documents.dart';
 import 'backup/backup.dart';
@@ -54,6 +55,7 @@ class ZdmCore {
   late final VisitService visits;
   late final DispatchService dispatch;
   late final TeamService team;
+  late final SheetImport sheetImport;
 
   /// Offline license and trial. The app calls [refreshLicense] at start,
   /// after login and every hour; until then writes are allowed.
@@ -90,6 +92,7 @@ class ZdmCore {
     visits = VisitService(ctx, customers);
     dispatch = DispatchService(ctx, vehicles, orders);
     team = TeamService(ctx);
+    sheetImport = SheetImport(ctx, customers, routes, products);
     // Filled returnable containers (e.g. 19L bottles) follow product stock.
     stock.containerHook = (txnId, txnType, typeId, from, to, qty) => containers.move(
           txnId: txnId, txnType: 'stock_$txnType', typeId: typeId,

@@ -10,6 +10,7 @@ import '../ui/product_photo.dart';
 import '../ui/send_list.dart';
 import '../ui/widgets.dart';
 import '../ui/zui.dart';
+import 'import_list.dart';
 
 class ProductsScreen extends StatefulWidget {
   const ProductsScreen({super.key});
@@ -59,6 +60,17 @@ class _ProductsScreenState extends State<ProductsScreen> {
           icon: const Icon(Icons.campaign_rounded),
           onPressed: () => sendToShops(context, title: 'Rate list on WhatsApp', text: (_) => rateListText(app)),
         ),
+        if (canEdit && !app.isFieldDevice)
+          IconButton(
+            key: const Key('import_products'),
+            tooltip: 'Add from Excel',
+            icon: const Icon(Icons.upload_file_rounded),
+            onPressed: () async {
+              await Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => AppScope(state: app, child: const ImportListScreen(customers: false))));
+              if (mounted) setState(() {});
+            },
+          ),
         if (canEdit && wide)
           Padding(
             padding: const EdgeInsets.symmetric(vertical: 10),

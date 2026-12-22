@@ -122,7 +122,8 @@ Design
 - Products and Stock as small tiles (his pick "B"); other screens arranged
   the same way.
 - Purchase kept simple: Stock shows the low-stock list and an "Add purchase"
-  button only. No purchase-order button.
+  button only. No purchase-order button. The Purchase orders tab is hidden
+  unless switched on in Features (or purchase orders already exist).
 - Numbering INV-001, CUS-001, P-001.
 - No sales tax / filer features. He doesn't use vehicles (supplier
   delivers); Vehicles/Dispatch may be switched off.
@@ -156,6 +157,9 @@ Bills and printing
 Money, profit and fresh start
 - Owner/Admin can edit and delete money entries (expenses, payments,
   supplier payments including ones made with a purchase bill).
+- Owner/Admin can edit or delete a purchase bill (agreed after 1.4.15), and
+  return goods to the supplier from the bill. Cheque clearing dates and
+  bounce: he said to leave this out.
 - Profit counts only from the profit start (`profit_from` /
   `profit_from_at`); cancelling an older bill must not change today's profit.
 - Settings > Fresh start, owner only, PC only, owner password, typed ZERO,

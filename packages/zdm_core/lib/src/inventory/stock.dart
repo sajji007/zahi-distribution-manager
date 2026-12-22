@@ -383,6 +383,51 @@ class StockService {
     _mirror(txnId, txnType, productId, null, locationId, qty);
   }
 
+  /// Works out the cost pool of a product again from its stock movements
+  /// (since the last stock reset), leaving out cancelled purchases. Used to
+  /// find how much the pool changes when a purchase bill is corrected.
+  ({int qty, int value, int lastMilli}) replayCost(String productId) {
+    var q = 0, v = 0;
+    var last = db.intOf('SELECT purchase_price FROM products WHERE id = ?', [productId]) * 1000;
+    for (final m in db.query(
+        'SELECT m.from_location_id f, m.to_location_id t, m.qty, m.value FROM stock_movements m WHERE m.product_id = ?1 '
+        "AND m.rowid > COALESCE((SELECT MAX(r.rowid) FROM stock_movements r WHERE r.product_id = ?1 AND r.txn_type = 'stock_reset'), 0) "
+        "AND NOT EXISTS (SELECT 1 FROM purchases p WHERE p.status = 'cancelled' AND (m.txn_id = p.id OR m.txn_id = 'pcancel:' || p.id)) "
+        'ORDER BY m.created_at, m.rowid',
+        [productId])) {
+      final n = m['qty'] as int;
+      if (m['f'] != null && m['t'] != null) continue; // moved inside the business
+      if (m['f'] == null) {
+        q += n;
+        v += m['value'] as int;
+      } else {
+        // The same rule as [costOf].
+        v -= q > 0
+            ? (n >= q ? v + Money.mulDiv(last, n - q, 1000) : Money.mulDiv(v, n, q))
+            : Money.mulDiv(last, n, 1000);
+        q -= n;
+      }
+      if (q == 0) v = 0;
+      if (q > 0) last = Money.mulDiv(v, 1000, q);
+    }
+    return (qty: q, value: v, lastMilli: last);
+  }
+
+  /// Takes a purchase's goods out again where they came in. The cost pool is
+  /// set afterwards with [setCost].
+  void undoPurchase(String purchaseId, {String? by, String? reason}) {
+    for (final m in db.query("SELECT * FROM stock_movements WHERE txn_id = ? AND txn_type = 'purchase'", [purchaseId])) {
+      final pid = m['product_id'] as String, loc = m['to_location_id'] as String, n = m['qty'] as int;
+      _addBalance(pid, loc, m['batch_id'] as String, -n);
+      _movement('pcancel:$purchaseId', 'purchase_cancel', pid, m['batch_id'] as String, loc, null, n, m['value'] as int,
+          reason: reason, by: by);
+      _mirror('pcancel:$purchaseId', 'purchase_cancel', pid, loc, null, n);
+    }
+  }
+
+  void setCost(String productId, {required int qty, required int value, required int lastMilli}) => db.exec(
+      'UPDATE product_costs SET qty = ?, value = ?, last_unit_cost_milli = ? WHERE product_id = ?', [qty, value, lastMilli, productId]);
+
   /// Stock leaving the business (sale, free goods, write-off, supplier
   /// return). Returns total cost removed and the batches used.
   ({int cost, List<BatchTake> takes}) issue({required String txnId, required String txnType,

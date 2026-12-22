@@ -24,6 +24,7 @@ export 'src/water/water.dart';
 export 'src/security/auth.dart';
 export 'src/staff/commission.dart';
 export 'src/setup/setup.dart';
+export 'src/setup/sheet_import.dart';
 export 'src/reports/reports.dart';
 export 'src/messaging/whatsapp.dart';
 export 'src/sync/device_sync.dart';

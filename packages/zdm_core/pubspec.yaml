@@ -10,6 +10,8 @@ dependencies:
   crypto: ^3.0.6
   uuid: ^4.5.1
   collection: ^1.19.0
+  archive: ^4.0.0
+  xml: ^7.0.0
   zdm_license:
     path: ../zdm_license
 dev_dependencies:

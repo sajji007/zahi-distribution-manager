@@ -12,6 +12,7 @@ import '../ui/proof.dart';
 import 'customer_prices.dart';
 import 'returns.dart';
 import 'sale.dart';
+import 'import_list.dart';
 
 int customerBalance(AppState app, String id) => app.isFieldDevice ? app.device.customerBalance(id) : app.core.customers.balance(id);
 
@@ -74,6 +75,17 @@ class _CustomersScreenState extends State<CustomersScreen> {
             tooltip: 'Print $routeName list',
             icon: const Icon(Icons.print_rounded),
             onPressed: () => printRouteList(context, routeName, [for (final r in rows) {...r, 'balance': bals[r['id']]}]),
+          ),
+        if (canAdd && !app.isFieldDevice && app.can(Perm.routesManage))
+          IconButton(
+            key: const Key('import_customers'),
+            tooltip: 'Add from Excel',
+            icon: const Icon(Icons.upload_file_rounded),
+            onPressed: () async {
+              await Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => AppScope(state: app, child: const ImportListScreen(customers: true))));
+              if (mounted) setState(() {});
+            },
           ),
         if (canAdd && wide)
           Padding(
@@ -488,6 +500,10 @@ class _CustomerDetailState extends State<CustomerDetail> {
               builder: (_) => AppScope(state: app, child: SalesReturnScreen(customerId: widget.customerId))));
           setState(() {});
         }),
+      if (!app.isFieldDevice && app.can(Perm.returnAuthorize) && bal > 0)
+        ('khata_discount', Icons.percent_rounded, 4, 'Khata discount', () => _khataEntry(context, bal, refund: false)),
+      if (!app.isFieldDevice && app.can(Perm.refunds) && bal < 0)
+        ('return_advance', Icons.undo_rounded, 2, 'Return advance', () => _khataEntry(context, -bal, refund: true)),
       ('customer_whatsapp', Icons.chat_rounded, 5, context.tr('whatsapp'),
           () => openWhatsApp(context, c['whatsapp'] as String? ?? c['mobile'] as String?,
               WhatsApp.render('reminder', app.lang, {'customer': c['name'], 'balance': bal, 'business': business}))),
@@ -579,6 +595,60 @@ class _CustomerDetailState extends State<CustomerDetail> {
         ],
       ]),
     );
+  }
+
+  /// Khata discount (riayat), or giving a customer's advance back.
+  Future<void> _khataEntry(BuildContext context, int max, {required bool refund}) async {
+    final app = AppScope.read(context);
+    final amount = TextEditingController();
+    final reason = TextEditingController();
+    var method = 'cash';
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (d) => StatefulBuilder(
+        builder: (d, set) => ZDialog(
+          title: Text(refund ? 'Return advance' : 'Khata discount'),
+          content: SizedBox(
+            width: 420,
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(refund ? 'Advance with us: ${rs(max)}' : 'Balance: ${rs(max)}. The discount comes off the balance and off profit.'),
+              MoneyField(key: const Key('ke_amount'), controller: amount, label: context.tr('amount'), required: true),
+              if (refund)
+                DropdownButtonFormField<String>(
+                  initialValue: method,
+                  decoration: InputDecoration(labelText: context.tr('method')),
+                  items: [for (final m in Ledger.methods) DropdownMenuItem(value: m, child: Text(PrintLabels.of(m, app.lang)))],
+                  onChanged: (v) => set(() => method = v!),
+                ),
+              TextField(key: const Key('ke_reason'), controller: reason, decoration: InputDecoration(labelText: context.tr('reason'))),
+            ]),
+          ),
+          actions: [
+            OutlinedButton(onPressed: () => Navigator.pop(d, false), child: Text(context.tr('cancel'))),
+            FilledButton(
+              key: const Key('ke_save'),
+              onPressed: () {
+                final r = guarded(d, () {
+                  final a = paisa(amount), why = reason.text.trim();
+                  if (a <= 0) throw ValidationError('amount_positive', 'Amount must be more than zero');
+                  if (a > max) throw ValidationError('too_much', 'The most you can enter is ${rs(max)}');
+                  if (why.length < 3) throw ValidationError('reason_required', 'Write a reason (3+ letters)');
+                  return refund
+                      ? app.core.sales.refundAdvance(app.actor!, customerId: widget.customerId, amount: a, method: method, reason: why)
+                      : app.core.sales.creditNote(app.actor!, customerId: widget.customerId, amount: a, reason: why);
+                });
+                if (r != null) Navigator.pop(d, true);
+              },
+              child: Text(context.tr('save')),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (ok == true && context.mounted) {
+      toast(context, context.tr('saved'));
+      setState(() {});
+    }
   }
 
   Future<void> _editRecovery(BuildContext context, DbRow line) async {

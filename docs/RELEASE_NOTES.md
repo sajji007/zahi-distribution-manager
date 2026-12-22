@@ -1,5 +1,13 @@
 # Release notes
 
+## Next update (not built yet, unverified on devices)
+- Purchases: tap a purchase bill to open it. Owner/Admin can edit it (rate, quantity, items, supplier, paid) or delete it, with a reason; stock, the supplier's khata, cash and stock cost are corrected and the old bill stays as cancelled. A bill is not deleted once its goods are sold, returned or moved, and bills from before a fresh start are not changed. After an edit, the cost of goods already sold is corrected in total profit (Profit and loss) on the day of the edit; the old bills in Profit check keep the cost they were sold with.
+- Purchases: "Return to supplier" on a purchase bill; the amount comes off the supplier's khata or is paid back.
+- Suppliers: khata button on each supplier: every bill, payment and return with the running balance.
+- Customers and Products: "Add from Excel" (.xlsx or CSV) with an empty list to fill in; the rows are shown first, repeated or wrong ones are left out.
+- Customer page: "Khata discount" when the customer owes, "Return advance" when we hold an advance.
+- Purchase orders tab is hidden unless the business already has purchase orders; Settings > Features > "Purchase orders" shows or hides it (this switch did nothing before).
+
 ## 1.4.15 (22 December 2026, fuller fresh start, delete purchase payments, unverified on devices)
 - Settings > Fresh start: "Fresh start: keep customers and udhaar" (owner only, PC, password, type ZERO, backup first). Customers and their udhaar, products and rates, and supplier names stay; stock, cash, bank and wallets, every supplier khata, profit and expenses go to zero. Old bills stay as record.
 - Purchases > Supplier payments: a payment made with a purchase bill can now be deleted or edited too (owner, with a reason); the amount moves back to the supplier's khata and cash.

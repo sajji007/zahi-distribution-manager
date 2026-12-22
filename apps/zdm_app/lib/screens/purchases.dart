@@ -7,6 +7,7 @@ import '../ui/zui.dart';
 import '../ui/lines.dart';
 import '../ui/widgets.dart';
 import 'activity.dart';
+import 'purchase_detail.dart';
 
 class PurchasesScreen extends StatefulWidget {
   const PurchasesScreen({super.key});
@@ -19,8 +20,10 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     final core = app.core;
+    final orders = app.featureOn('reorder_low_stock'); // Settings > Features
     return DefaultTabController(
-      length: 4,
+      key: ValueKey(orders),
+      length: orders ? 4 : 3,
       child: PageFrame(
         title: context.tr('purchases'),
         actions: [
@@ -36,17 +39,26 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
                 label: Text(context.tr('add')))
             : null,
         body: Column(children: [
-          Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 8), child: TabBar(isScrollable: true, tabAlignment: TabAlignment.start, tabs: [Tab(text: context.tr('purchases')), const Tab(text: 'Purchase orders'), Tab(text: context.tr('suppliers')), const Tab(text: 'Supplier payments')])),
+          Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 8), child: TabBar(isScrollable: true, tabAlignment: TabAlignment.start, tabs: [Tab(text: context.tr('purchases')), if (orders) const Tab(text: 'Purchase orders'), Tab(text: context.tr('suppliers')), const Tab(text: 'Supplier payments')])),
           Expanded(
             child: TabBarView(children: [
               ListView(children: [
+                const Padding(padding: EdgeInsets.fromLTRB(12, 4, 12, 4), child: Text('Tap a bill to see, edit, delete or return its goods.')),
                 RowsTable(
-                  rows: core.purchases.purchases(),
-                  columns: const ['date', 'purchase_no', 'supplier', 'supplier_invoice_no', 'total', 'paid'],
+                  rows: [
+                    for (final p in core.purchases.purchases(withCancelled: true)) {...p, 'status': p['status'] == 'posted' ? '' : p['status']},
+                  ],
+                  columns: const ['date', 'purchase_no', 'supplier', 'supplier_invoice_no', 'total', 'paid', 'status'],
+                  headers: const {'status': 'Status'},
                   money: const {'total', 'paid'},
+                  onTap: (p) async {
+                    await Navigator.of(context).push(MaterialPageRoute<void>(
+                        builder: (_) => AppScope(state: app, child: PurchaseDetail(purchaseId: p['id'] as String))));
+                    if (mounted) setState(() {});
+                  },
                 ),
               ]),
-              _PurchaseOrders(onChanged: () => setState(() {})),
+              if (orders) _PurchaseOrders(onChanged: () => setState(() {})),
               ListView(children: [
                 if (app.can(Perm.suppliersManage))
                   Align(
@@ -69,6 +81,16 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
                     subtitle: Text([s['code'], s['phone']].where((e) => e != null).join(' • ')),
                     trailing: Row(mainAxisSize: MainAxisSize.min, children: [
                       Text('${context.tr('payables')}: ${rs(core.suppliers.balance(s['id'] as String))}'),
+                      IconButton(
+                        key: Key('khata_supplier_${s['code']}'),
+                        tooltip: context.tr('khata'),
+                        icon: const Icon(Icons.menu_book),
+                        onPressed: () async {
+                          await Navigator.of(context).push(MaterialPageRoute<void>(
+                              builder: (_) => AppScope(state: app, child: SupplierKhataScreen(supplierId: s['id'] as String))));
+                          if (mounted) setState(() {});
+                        },
+                      ),
                       if (app.can(Perm.suppliersManage)) ...[
                         IconButton(
                           key: Key('edit_supplier_${s['code']}'),
@@ -94,7 +116,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
                       ],
                     ]),
                     onTap: app.can(Perm.supplierPay) ? () async {
-                      if (await _pay(context, s)) setState(() {});
+                      if (await paySupplier(context, s)) setState(() {});
                     } : null,
                   ),
               ]),
@@ -109,10 +131,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
                   money: const {'amount'},
                   onTap: app.can(Perm.setup)
                       ? (p) async {
-                          if (await editEntry(context, {
-                            'type': 'supplier_payment', 'id': p['id'], 'status': p['status'], 'amount': p['amount'], 'no': p['payment_no'],
-                            'party': p['supplier'], 'date': p['date'], 'by_name': p['by_name'],
-                          })) setState(() {});
+                          if (await editSupplierPayment(context, p)) setState(() {});
                         }
                       : null,
                 ),
@@ -123,48 +142,55 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
       ),
     );
   }
+}
 
-  Future<bool> _pay(BuildContext context, DbRow s) async {
-    final app = AppScope.read(context);
-    final amount = TextEditingController();
-    final ref = TextEditingController();
-    var method = 'cash';
-    final form = GlobalKey<FormState>();
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => StatefulBuilder(
-        builder: (c, set) => ZDialog(
-          title: Text('Pay ${s['name']}'),
-          content: Form(
-            key: form,
-            child: Column(mainAxisSize: MainAxisSize.min, children: [
-              Text('${context.tr('payables')}: ${rs(app.core.suppliers.balance(s['id'] as String))}'),
-              MoneyField(controller: amount, label: context.tr('amount'), required: true),
-              DropdownButtonFormField<String>(
-                initialValue: method,
-                decoration: InputDecoration(labelText: context.tr('method')),
-                items: [for (final m in ['cash', 'bank', 'cheque', 'jazzcash', 'easypaisa']) DropdownMenuItem(value: m, child: Text(PrintLabels.of(m, app.lang)))],
-                onChanged: (v) => set(() => method = v!),
-              ),
-              TextField(controller: ref, decoration: const InputDecoration(labelText: 'Reference')),
-            ]),
-          ),
-          actions: [
-            OutlinedButton(onPressed: () => Navigator.pop(c, false), child: Text(context.tr('cancel'))),
-            FilledButton(
-              onPressed: () {
-                if (!form.currentState!.validate()) return;
-                Navigator.pop(c, guarded(c, () => app.core.suppliers.pay(app.actor!, supplierId: s['id'] as String, amount: paisa(amount),
-                    method: method, ref: ref.text.trim().isEmpty ? null : ref.text.trim())) != null);
-              },
-              child: Text(context.tr('save')),
+/// Edit or delete a supplier payment ([p] from SupplierService.payments).
+Future<bool> editSupplierPayment(BuildContext context, DbRow p) => editEntry(context, {
+      'type': 'supplier_payment', 'id': p['id'], 'status': p['status'], 'amount': p['amount'], 'no': p['payment_no'],
+      'party': p['supplier'], 'date': p['date'], 'by_name': p['by_name'],
+    });
+
+/// Pays a supplier (from the list or the khata). True when saved.
+Future<bool> paySupplier(BuildContext context, DbRow s) async {
+  final app = AppScope.read(context);
+  final amount = TextEditingController();
+  final ref = TextEditingController();
+  var method = 'cash';
+  final form = GlobalKey<FormState>();
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (c) => StatefulBuilder(
+      builder: (c, set) => ZDialog(
+        title: Text('Pay ${s['name']}'),
+        content: Form(
+          key: form,
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text('${context.tr('payables')}: ${rs(app.core.suppliers.balance(s['id'] as String))}'),
+            MoneyField(controller: amount, label: context.tr('amount'), required: true),
+            DropdownButtonFormField<String>(
+              initialValue: method,
+              decoration: InputDecoration(labelText: context.tr('method')),
+              items: [for (final m in ['cash', 'bank', 'cheque', 'jazzcash', 'easypaisa']) DropdownMenuItem(value: m, child: Text(PrintLabels.of(m, app.lang)))],
+              onChanged: (v) => set(() => method = v!),
             ),
-          ],
+            TextField(controller: ref, decoration: const InputDecoration(labelText: 'Reference')),
+          ]),
         ),
+        actions: [
+          OutlinedButton(onPressed: () => Navigator.pop(c, false), child: Text(context.tr('cancel'))),
+          FilledButton(
+            onPressed: () {
+              if (!form.currentState!.validate()) return;
+              Navigator.pop(c, guarded(c, () => app.core.suppliers.pay(app.actor!, supplierId: s['id'] as String, amount: paisa(amount),
+                  method: method, ref: ref.text.trim().isEmpty ? null : ref.text.trim())) != null);
+            },
+            child: Text(context.tr('save')),
+          ),
+        ],
       ),
-    );
-    return ok ?? false;
-  }
+    ),
+  );
+  return ok ?? false;
 }
 
 /// Add a supplier, or edit one ([existing]); returns its id.
@@ -225,7 +251,9 @@ class PurchaseForm extends StatefulWidget {
   final bool orderMode;
   /// Receive goods against this purchase order.
   final String? poId;
-  const PurchaseForm({super.key, this.orderMode = false, this.poId});
+  /// Correct this purchase bill; pops with the new bill's id.
+  final String? editId;
+  const PurchaseForm({super.key, this.orderMode = false, this.poId, this.editId});
   @override
   State<PurchaseForm> createState() => _PurchaseFormState();
 }
@@ -248,6 +276,25 @@ class _PurchaseFormState extends State<PurchaseForm> {
     super.initState();
     final app = AppScope.read(context);
     warehouseId = app.core.stock.warehouses().firstOrNull?['id'] as String?;
+    if (widget.editId != null) {
+      final p = app.core.purchases.purchase(widget.editId!);
+      String m(Object? v) => v == 0 ? '' : Money.format(v as int, symbol: false);
+      supplier = app.core.suppliers.get(p['supplier_id'] as String);
+      warehouseId = p['warehouse_id'] as String;
+      invoiceNo.text = '${p['supplier_invoice_no']}';
+      discount.text = m(p['discount']);
+      transport.text = m(p['transport']);
+      other.text = m(p['other_costs']);
+      final pays = app.core.purchases.billPayments(widget.editId!);
+      paid.text = m(pays.fold<int>(0, (a, r) => a + (r['amount'] as int)));
+      if (pays.isNotEmpty) method = pays.first['method'] as String;
+      for (final l in app.core.purchases.lines(widget.editId!)) {
+        lines.add(QtyLine(app.db.one('SELECT * FROM products WHERE id = ?', [l['product_id']])!,
+            app.db.one('SELECT * FROM product_units WHERE id = ?', [l['unit_id']])!, qty: l['qty'] as int, price: l['price'] as int)
+          ..batchNo = l['batch_no'] as String?
+          ..expiry = l['expiry_date'] as String?);
+      }
+    }
     if (widget.poId != null) {
       final po = app.db.one('SELECT * FROM purchase_orders WHERE id = ?', [widget.poId])!;
       supplier = app.core.suppliers.get(po['supplier_id'] as String);
@@ -277,6 +324,8 @@ class _PurchaseFormState extends State<PurchaseForm> {
     return Scaffold(
       appBar: AppBar(title: Text(widget.orderMode
           ? 'New purchase order'
+          : widget.editId != null
+              ? 'Edit purchase bill'
           : widget.poId != null
               ? 'Receive goods against order'
               : '${context.tr('add')} ${context.tr('purchases')}')),
@@ -334,7 +383,7 @@ class _PurchaseFormState extends State<PurchaseForm> {
         const SizedBox(height: 16),
         FilledButton.icon(
           key: const Key('save_purchase'),
-          onPressed: () {
+          onPressed: () async {
             if (widget.orderMode) {
               if (supplier == null) return toast(context, 'Choose the supplier', error: true);
               final id = guarded(context, () => app.core.purchases.createPO(app.actor!, supplierId: supplier!['id'] as String,
@@ -348,6 +397,23 @@ class _PurchaseFormState extends State<PurchaseForm> {
             }
             if (supplier == null || warehouseId == null) {
               toast(context, 'Choose the supplier and warehouse', error: true);
+              return;
+            }
+            if (widget.editId != null) {
+              final why = await askReason(context, 'Save the corrected bill?', action: context.tr('save'),
+                  note: "Stock, the supplier's khata and cash are corrected. The old bill stays on record as cancelled.");
+              if (why == null || !context.mounted) return;
+              final id = guarded(context, () => app.core.purchases.editPurchase(app.actor!, widget.editId!, reason: why,
+                  supplierId: supplier!['id'] as String, supplierInvoiceNo: invoiceNo.text.trim(), warehouseId: warehouseId!,
+                  lines: [
+                    for (final l in lines)
+                      PurchaseLineInput(productId: l.productId, unitId: l.unitId, qty: l.qty, price: l.price, batchNo: l.batchNo, expiryDate: l.expiry),
+                  ],
+                  invoiceDiscount: paisa(discount), transport: paisa(transport), otherCosts: paisa(other), paid: paisa(paid), paidMethod: method));
+              if (id != null) {
+                toast(context, context.tr('saved'));
+                Navigator.pop(context, id);
+              }
               return;
             }
             final id = guarded(context, () => app.core.purchases.post(app.actor!,

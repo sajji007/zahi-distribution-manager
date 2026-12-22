@@ -98,12 +98,14 @@ class IntField extends StatelessWidget {
   final TextEditingController controller;
   final String label;
   final bool required;
-  const IntField({super.key, required this.controller, required this.label, this.required = false});
+  final ValueChanged<String>? onChanged;
+  const IntField({super.key, required this.controller, required this.label, this.required = false, this.onChanged});
   @override
   Widget build(BuildContext context) => TextFormField(
         controller: controller,
         decoration: InputDecoration(labelText: label),
         keyboardType: TextInputType.number,
+        onChanged: onChanged,
         validator: (v) {
           if ((v ?? '').trim().isEmpty) return required ? '$label?' : null;
           return int.tryParse(v!.trim()) == null ? 'Whole number' : null;
