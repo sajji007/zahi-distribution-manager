@@ -199,6 +199,7 @@ Future<({String name, Uint8List bytes, String? path})?> pickFile(BuildContext co
 double printScale(AppState app) {
   // Every print path reads the scale, so the 80mm printable width is set here too.
   PdfRenderer.roll80Width = double.tryParse(app.db.setting('local_roll80_width') ?? '') ?? 72;
+  PdfRenderer.rollItems = app.db.setting('print_roll_items') == 'line' ? 'line' : 'table';
   return double.tryParse(app.db.setting('print_font_scale') ?? '') ?? 1.0;
 }
 

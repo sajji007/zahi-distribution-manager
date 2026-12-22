@@ -93,7 +93,7 @@ class PdfRenderer {
   /// How items print on roll paper (1.4.14, Printer settings): 'line' = name,
   /// then "35 Bag x 3,950" and the amount in full black; 'table' = columns
   /// Item | Qty | Rate | Amount.
-  static String rollItems = 'line';
+  static String rollItems = 'table'; // his pick (B), 22 Dec 2026
   static PdfPageFormat format(Paper p) => switch (p) {
         Paper.a4 => PdfPageFormat.a4.copyWith(
             marginLeft: 15 * PdfPageFormat.mm, marginRight: 15 * PdfPageFormat.mm,
