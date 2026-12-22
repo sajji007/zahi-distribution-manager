@@ -90,6 +90,10 @@ Folders:
 
 ## Open decisions (ask him, don't decide)
 
+- Next update (after 1.4.16), asked by him: main functions must not be hidden
+  in the 3rd/4th tab (e.g. Suppliers). Put them in front on the home page and
+  make the inside tabs easy to see. Three designs (A, B, C) were shown to him;
+  wait for his pick before building.
 - The public repo still contains the license signing seed and the Android
   keystore. Making the repo private again and/or rotating keys is undecided.
   Rotating the Android key would break in-place updates, so never do it
