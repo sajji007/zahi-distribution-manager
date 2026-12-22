@@ -573,8 +573,8 @@ class _CustomerDetailState extends State<CustomerDetail> {
             rows: core.customers.statement(widget.customerId).reversed.take(200).toList(),
             columns: const ['date', 'entry_no', 'memo', 'debit', 'credit', 'balance'],
             money: const {'debit', 'credit', 'balance'},
-            // Owner/Admin: tap a recovery to edit or delete it.
-            onTap: app.can(Perm.setup) ? (r) => _editRecovery(context, r) : null,
+            // Tap a bill to reprint or send it; a recovery to print, edit or delete (Owner/Admin).
+            onTap: (r) => _editRecovery(context, r),
           ),
         ],
       ]),
@@ -583,8 +583,20 @@ class _CustomerDetailState extends State<CustomerDetail> {
 
   Future<void> _editRecovery(BuildContext context, DbRow line) async {
     final app = AppScope.read(context);
+    if (line['source_type'] == 'invoice') {
+      final inv = app.core.db.one(
+          "SELECT i.*, c.name party, u.display_name by_name FROM invoices i JOIN customers c ON c.id = i.customer_id "
+          'LEFT JOIN users u ON u.id = i.created_by WHERE i.id = ?', [line['source_id']]);
+      if (inv == null) return;
+      final changed = await editEntry(context, {
+        'type': 'invoice', 'id': inv['id'], 'status': inv['status'] == 'posted' ? '' : inv['status'],
+        'amount': inv['total'], 'no': inv['invoice_no'], 'party': inv['party'], 'date': inv['date'], 'by_name': inv['by_name'],
+      });
+      if (changed && context.mounted) setState(() {});
+      return;
+    }
     if (line['source_type'] != 'receipt') {
-      toast(context, 'Only a recovery can be changed here. Change a sale from Activity.');
+      toast(context, 'Tap a bill or a recovery to print it.');
       return;
     }
     final r = app.core.db.one(

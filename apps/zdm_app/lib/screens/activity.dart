@@ -58,7 +58,39 @@ class _ActivityScreenState extends State<ActivityScreen> {
       ],
       body: ListView(padding: const EdgeInsets.all(12), children: [
         Wrap(spacing: 10, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [
-          Text(searching ? 'All days' : f == t ? f : '$f to $t', style: Theme.of(context).textTheme.titleMedium),
+          // 1.4.15 (his ask): day by day: previous day, pick a day or dates, next day.
+          if (searching)
+            Text('All days', style: Theme.of(context).textTheme.titleMedium)
+          else
+            Row(mainAxisSize: MainAxisSize.min, children: [
+              IconButton(
+                key: const Key('act_prev_day'),
+                tooltip: 'Previous day',
+                icon: const Icon(Icons.chevron_left_rounded),
+                onPressed: () => setState(() => from = to = _shift(f, -1)),
+              ),
+              OutlinedButton.icon(
+                key: const Key('act_pick_dates'),
+                icon: const Icon(Icons.calendar_month_rounded, size: 18),
+                label: Text(f == t ? f : '$f to $t'),
+                onPressed: () async {
+                  final p = await showDateRangePicker(context: context, firstDate: DateTime(2020), lastDate: DateTime.now(),
+                      initialDateRange: DateTimeRange(start: DateTime.parse(f), end: DateTime.parse(t)));
+                  if (p != null) {
+                    setState(() {
+                      from = p.start.toIso8601String().substring(0, 10);
+                      to = p.end.toIso8601String().substring(0, 10);
+                    });
+                  }
+                },
+              ),
+              IconButton(
+                key: const Key('act_next_day'),
+                tooltip: 'Next day',
+                icon: const Icon(Icons.chevron_right_rounded),
+                onPressed: t.compareTo(today(context)) >= 0 ? null : () => setState(() => from = to = _shift(t, 1)),
+              ),
+            ]),
           SizedBox(
             width: 240,
             child: TextField(
@@ -89,7 +121,9 @@ class _ActivityScreenState extends State<ActivityScreen> {
         ]),
         const SizedBox(height: 8),
         if (!showLog) ...[
-          const Text('Tap a row to edit or delete it.'),
+          Text(rows.isEmpty
+              ? 'Nothing on ${searching ? 'any day' : f == t ? f : '$f to $t'}. Use the arrows or the date to see another day.'
+              : 'Tap a row to print, send, edit or delete it.'),
           RowsTable(
             rows: rows,
             columns: const ['type_label', 'no', 'date', 'party', 'amount', 'by_name', 'status'],
@@ -112,6 +146,8 @@ class _ActivityScreenState extends State<ActivityScreen> {
       ]),
     );
   }
+
+  static String _shift(String day, int days) => Clock.dateKey(DateTime.parse(day).add(Duration(days: days)));
 
   String _details(String? json) {
     if (json == null) return '';
