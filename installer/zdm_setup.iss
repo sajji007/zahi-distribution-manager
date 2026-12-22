@@ -2,7 +2,7 @@
 ; Built by .github/workflows/build.yml after `flutter build windows --release`.
 ; Unverified until installed on a real Windows PC.
 #define AppName "Zahi Distribution Manager"
-#define AppVersion "1.4.13"
+#define AppVersion "1.4.14"
 #define Src "..\apps\zdm_app\build\windows\x64\runner\Release"
 
 [Setup]

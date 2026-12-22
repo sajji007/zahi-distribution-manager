@@ -1,5 +1,9 @@
 # Release notes
 
+## 1.4.14 (22 December 2026, clear quantity on thermal bills, unverified on devices)
+- Thermal bills (80mm, 58mm): items print as a table (Item | Qty | Rate | Amount) by default, all in full black so nothing prints faint.
+- Printer settings > Design > "Thermal bill items": choose the table or the old way (item name, then "35 Bag x 3,950" and the amount); the old way also prints in full black now.
+
 ## 1.4.13 (21 December 2026, reset of stock and profit, profit check, route slips, unverified on devices)
 - Settings > Fresh start: "Set stock, profit and expenses to zero" (owner only, PC only; owner username and password, type ZERO, backup saved first). Customers and their udhaar, suppliers, cash and bank, bills and products stay. Stock, profit and expenses up to today go to zero; then add stock with Add purchase at the real rate, and profit counts from then. Replaces "Start profit from today".
 - Reports > Profit and accounts > Profit check: per product, quantity sold and free, sale, sale rate, cost used per unit, purchase rate, profit and profit per unit; flags "Cost differs" and "No purchase rate". Bills from before the reset are left out.
