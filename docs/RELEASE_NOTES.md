@@ -1,5 +1,12 @@
 # Release notes
 
+## Next update (not built yet, unverified on devices)
+
+- Home page: 12 main jobs in front, one tap each, on PC and phone. New ones: Receive payment, Add purchase, Suppliers, Pay supplier, Staff salary. Each shows only if the user may use it and the feature is on.
+- Goods and stock: Suppliers and Supplier payments have their own box. On phones the menu groups are tiles, two in a row.
+- New PC look: white side menu, flat white cards, khata banners in the main colour instead of yellow.
+- Money > "Supplier payments" (who to pay and when) is now called "Supplier dues".
+
 ## 1.4.16 (22 December 2026, edit and return purchases, staff salaries, add from Excel, unverified on devices)
 - Purchases: tap a purchase bill to open it. Owner/Admin can edit it (rate, quantity, items, supplier, paid) or delete it, with a reason; stock, the supplier's khata, cash and stock cost are corrected and the old bill stays as cancelled. A bill is not deleted once its goods are sold, returned or moved, and bills from before a fresh start are not changed. After an edit, the cost of goods already sold is corrected in total profit (Profit and loss) on the day of the edit; the old bills in Profit check keep the cost they were sold with.
 - Purchases: "Return to supplier" on a purchase bill; the amount comes off the supplier's khata or is paid back.

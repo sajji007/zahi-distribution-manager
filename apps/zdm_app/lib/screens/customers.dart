@@ -553,7 +553,6 @@ class _CustomerDetailState extends State<CustomerDetail> {
         HeroBanner(
           label: context.tr('balance'),
           value: rs(bal),
-          colors: bal > 0 ? Z.orange : Z.green,
           minis: [
             (context.tr('credit_limit'), (c['credit_limit'] as int) == 0 ? '-' : rs(c['credit_limit'])),
             if (containers != null && containers != 0) ('Bottles', '$containers'),

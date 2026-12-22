@@ -10,7 +10,9 @@ import 'activity.dart';
 import 'purchase_detail.dart';
 
 class PurchasesScreen extends StatefulWidget {
-  const PurchasesScreen({super.key});
+  /// 'suppliers' or 'payments' shows only that list; null shows every tab.
+  final String? show;
+  const PurchasesScreen({super.key, this.show});
   @override
   State<PurchasesScreen> createState() => _PurchasesScreenState();
 }
@@ -20,6 +22,22 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     final core = app.core;
+    if (widget.show == 'suppliers') return PageFrame(title: context.tr('suppliers'), body: _suppliers());
+    if (widget.show == 'payments') {
+      return PageFrame(
+        title: context.tr('supplier_pays'),
+        fab: app.can(Perm.supplierPay)
+            ? FloatingActionButton.extended(
+                key: const Key('pay_supplier'),
+                onPressed: () async {
+                  if (await pickAndPaySupplier(context) && mounted) setState(() {});
+                },
+                icon: const Icon(Icons.payments),
+                label: Text(context.tr('pay_supplier')))
+            : null,
+        body: _payments(),
+      );
+    }
     final orders = app.featureOn('reorder_low_stock'); // Settings > Features
     return DefaultTabController(
       key: ValueKey(orders),
@@ -59,88 +77,100 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
                 ),
               ]),
               if (orders) _PurchaseOrders(onChanged: () => setState(() {})),
-              ListView(children: [
-                if (app.can(Perm.suppliersManage))
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: Padding(
-                      padding: const EdgeInsets.all(8),
-                      child: OutlinedButton.icon(
-                        onPressed: () async {
-                          if (await addSupplier(context) != null) setState(() {});
-                        },
-                        icon: const Icon(Icons.add),
-                        label: Text('${context.tr('add')} supplier'),
-                      ),
-                    ),
-                  ),
-                for (final s in core.suppliers.all())
-                  ListTile(
-                    leading: const Icon(Icons.factory),
-                    title: Text(s['name'] as String),
-                    subtitle: Text([s['code'], s['phone']].where((e) => e != null).join(' • ')),
-                    trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                      Text('${context.tr('payables')}: ${rs(core.suppliers.balance(s['id'] as String))}'),
-                      IconButton(
-                        key: Key('khata_supplier_${s['code']}'),
-                        tooltip: context.tr('khata'),
-                        icon: const Icon(Icons.menu_book),
-                        onPressed: () async {
-                          await Navigator.of(context).push(MaterialPageRoute<void>(
-                              builder: (_) => AppScope(state: app, child: SupplierKhataScreen(supplierId: s['id'] as String))));
-                          if (mounted) setState(() {});
-                        },
-                      ),
-                      if (app.can(Perm.suppliersManage)) ...[
-                        IconButton(
-                          key: Key('edit_supplier_${s['code']}'),
-                          tooltip: 'Edit',
-                          icon: const Icon(Icons.edit),
-                          onPressed: () async {
-                            if (await addSupplier(context, existing: s) != null) setState(() {});
-                          },
-                        ),
-                        IconButton(
-                          key: Key('delete_supplier_${s['code']}'),
-                          tooltip: 'Delete',
-                          icon: const Icon(Icons.delete_outline, color: Colors.red),
-                          onPressed: () async {
-                            if (!await confirm(context, 'Delete ${s['name']}? A supplier with purchases or payments is only hidden, so its record stays.') ||
-                                !context.mounted) return;
-                            final r = guarded(context, () => core.suppliers.delete(app.actor!, s['id'] as String));
-                            if (r == null || !context.mounted) return;
-                            toast(context, r ? 'Deleted.' : 'Hidden: this supplier has purchases or payments on record.');
-                            setState(() {});
-                          },
-                        ),
-                      ],
-                    ]),
-                    onTap: app.can(Perm.supplierPay) ? () async {
-                      if (await paySupplier(context, s)) setState(() {});
-                    } : null,
-                  ),
-              ]),
-              ListView(children: [
-                if (app.can(Perm.setup))
-                  const Padding(padding: EdgeInsets.fromLTRB(12, 4, 12, 4), child: Text('Tap a payment to edit or delete it.')),
-                RowsTable(
-                  rows: [for (final p in core.suppliers.payments()) {...p, 'method': PrintLabels.of(p['method'] as String, app.lang)}],
-                  columns: const ['date', 'payment_no', 'supplier', 'amount', 'method', 'ref', 'status'],
-                  headers: const {'date': 'Date', 'payment_no': 'No', 'supplier': 'Supplier', 'amount': 'Amount', 'method': 'Method',
-                    'ref': 'Reference', 'status': 'Status'},
-                  money: const {'amount'},
-                  onTap: app.can(Perm.setup)
-                      ? (p) async {
-                          if (await editSupplierPayment(context, p)) setState(() {});
-                        }
-                      : null,
-                ),
-              ]),
+              _suppliers(),
+              _payments(),
             ]),
           ),
         ]),
       ),
     );
+  }
+
+  Widget _suppliers() {
+    final app = AppScope.of(context);
+    final core = app.core;
+    return ListView(children: [
+      if (app.can(Perm.suppliersManage))
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: OutlinedButton.icon(
+              onPressed: () async {
+                if (await addSupplier(context) != null) setState(() {});
+              },
+              icon: const Icon(Icons.add),
+              label: Text('${context.tr('add')} supplier'),
+            ),
+          ),
+        ),
+      for (final s in core.suppliers.all())
+        ListTile(
+          leading: const Icon(Icons.factory),
+          title: Text(s['name'] as String),
+          subtitle: Text([s['code'], s['phone']].where((e) => e != null).join(' • ')),
+          trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+            Text('${context.tr('payables')}: ${rs(core.suppliers.balance(s['id'] as String))}'),
+            IconButton(
+              key: Key('khata_supplier_${s['code']}'),
+              tooltip: context.tr('khata'),
+              icon: const Icon(Icons.menu_book),
+              onPressed: () async {
+                await Navigator.of(context).push(MaterialPageRoute<void>(
+                    builder: (_) => AppScope(state: app, child: SupplierKhataScreen(supplierId: s['id'] as String))));
+                if (mounted) setState(() {});
+              },
+            ),
+            if (app.can(Perm.suppliersManage)) ...[
+              IconButton(
+                key: Key('edit_supplier_${s['code']}'),
+                tooltip: 'Edit',
+                icon: const Icon(Icons.edit),
+                onPressed: () async {
+                  if (await addSupplier(context, existing: s) != null) setState(() {});
+                },
+              ),
+              IconButton(
+                key: Key('delete_supplier_${s['code']}'),
+                tooltip: 'Delete',
+                icon: const Icon(Icons.delete_outline, color: Colors.red),
+                onPressed: () async {
+                  if (!await confirm(context, 'Delete ${s['name']}? A supplier with purchases or payments is only hidden, so its record stays.') ||
+                      !context.mounted) return;
+                  final r = guarded(context, () => core.suppliers.delete(app.actor!, s['id'] as String));
+                  if (r == null || !context.mounted) return;
+                  toast(context, r ? 'Deleted.' : 'Hidden: this supplier has purchases or payments on record.');
+                  setState(() {});
+                },
+              ),
+            ],
+          ]),
+          onTap: app.can(Perm.supplierPay) ? () async {
+            if (await paySupplier(context, s)) setState(() {});
+          } : null,
+        ),
+    ]);
+  }
+
+  Widget _payments() {
+    final app = AppScope.of(context);
+    final core = app.core;
+    return ListView(children: [
+      if (app.can(Perm.setup))
+        const Padding(padding: EdgeInsets.fromLTRB(12, 4, 12, 4), child: Text('Tap a payment to edit or delete it.')),
+      RowsTable(
+        rows: [for (final p in core.suppliers.payments()) {...p, 'method': PrintLabels.of(p['method'] as String, app.lang)}],
+        columns: const ['date', 'payment_no', 'supplier', 'amount', 'method', 'ref', 'status'],
+        headers: const {'date': 'Date', 'payment_no': 'No', 'supplier': 'Supplier', 'amount': 'Amount', 'method': 'Method',
+          'ref': 'Reference', 'status': 'Status'},
+        money: const {'amount'},
+        onTap: app.can(Perm.setup)
+            ? (p) async {
+                if (await editSupplierPayment(context, p)) setState(() {});
+              }
+            : null,
+      ),
+    ]);
   }
 }
 
@@ -149,6 +179,14 @@ Future<bool> editSupplierPayment(BuildContext context, DbRow p) => editEntry(con
       'type': 'supplier_payment', 'id': p['id'], 'status': p['status'], 'amount': p['amount'], 'no': p['payment_no'],
       'party': p['supplier'], 'date': p['date'], 'by_name': p['by_name'],
     });
+
+/// Choose a supplier, then pay. True when saved.
+Future<bool> pickAndPaySupplier(BuildContext context) async {
+  final core = AppScope.read(context).core;
+  final s = await pickRow(context, context.tr('pay_supplier'), core.suppliers.all(), (r) => r['name'] as String,
+      subtitle: (r) => rs(core.suppliers.balance(r['id'] as String)));
+  return s != null && context.mounted && await paySupplier(context, s);
+}
 
 /// Pays a supplier (from the list or the khata). True when saved.
 Future<bool> paySupplier(BuildContext context, DbRow s) async {

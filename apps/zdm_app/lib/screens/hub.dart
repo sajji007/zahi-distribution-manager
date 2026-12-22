@@ -4,7 +4,6 @@ import '../i18n.dart';
 import '../state.dart';
 import '../ui/widgets.dart';
 import '../ui/zui.dart';
-import 'shell.dart' show ListRowTile;
 
 /// One option inside a menu group.
 class HubItem {
@@ -49,31 +48,10 @@ class _HubPageState extends State<HubPage> {
   Widget _tiles(BuildContext context) => PageFrame(
         title: widget.title,
         body: LayoutBuilder(builder: (context, c) {
-          final cols = c.maxWidth >= 1100 ? 4 : c.maxWidth >= 700 ? 3 : c.maxWidth >= 520 ? 2 : 1;
-          const gap = 12.0;
+          final cols = c.maxWidth >= 1100 ? 4 : c.maxWidth >= 700 ? 3 : 2;
+          final gap = Z.compact ? 8.0 : 12.0;
           final pad = Z.compact ? 10.0 : 20.0;
           final w = (c.maxWidth - pad * 2 - (cols - 1) * gap) / cols;
-          if (Z.compact) {
-            // Phone: one plain list, a row per page, short hint on one line.
-            return ListView(padding: const EdgeInsets.all(10), children: [
-              ZCard(
-                padding: EdgeInsets.zero,
-                child: Column(children: [
-                  for (var n = 0; n < widget.items.length; n++) ...[
-                    if (n > 0) Divider(height: 1, indent: 52, color: Z.lineOf(context)),
-                    ListRowTile(
-                      key: Key('open_${widget.items[n].key}'),
-                      icon: widget.items[n].icon,
-                      tone: n,
-                      label: context.tr(widget.items[n].key),
-                      hint: S.maybe(AppScope.of(context).lang, '${widget.items[n].key}_hint'),
-                      onTap: () => _push(widget.items[n]),
-                    ),
-                  ],
-                ]),
-              ),
-            ]);
-          }
           return ListView(padding: EdgeInsets.all(pad), children: [
             Wrap(spacing: gap, runSpacing: gap, children: [
               for (var n = 0; n < widget.items.length; n++)
@@ -109,31 +87,19 @@ class _Tile extends StatelessWidget {
             borderRadius: BorderRadius.circular(Z.compact ? 10 : 16),
             color: Z.card(context),
             border: Border.all(color: Z.lineOf(context)),
-            // Phone: plain white tile, colour only on the icon.
-            gradient: Z.compact
-                ? null
-                : LinearGradient(
-                    colors: [colors.last.withValues(alpha: .10), Z.card(context)],
-                    stops: const [0, .55],
-                  ),
           ),
           child: Row(children: [
-            Container(
-              width: Z.compact ? 38 : 46,
-              height: Z.compact ? 38 : 46,
-              decoration: BoxDecoration(color: colors.last.withValues(alpha: .14), borderRadius: BorderRadius.circular(12)),
-              child: Icon(item.icon, color: colors.last, size: Z.compact ? 21 : 25),
-            ),
+            Chip3D(icon: item.icon, colors: colors, size: 46, solid: true),
             SizedBox(width: Z.compact ? 10 : 14),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(context.tr(item.key), maxLines: 1, overflow: TextOverflow.ellipsis,
+                Text(context.tr(item.key), maxLines: 2, overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontWeight: FontWeight.w700, fontSize: Z.compact ? 13.5 : 15)),
-                if (hint != null)
+                if (hint != null && !Z.compact)
                   Text(hint, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(color: Z.sub(context), fontSize: Z.compact ? 11 : 12)),
               ]),
             ),
-            Icon(Icons.chevron_right_rounded, color: Z.sub(context)),
+            if (!Z.compact) Icon(Icons.chevron_right_rounded, color: Z.sub(context)),
           ]),
         ),
       ),

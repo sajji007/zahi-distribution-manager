@@ -163,7 +163,6 @@ class _StaffKhataScreenState extends State<StaffKhataScreen> {
         HeroBanner(
           label: bal < 0 ? 'Taken in advance' : 'We owe',
           value: rs(bal.abs()),
-          colors: bal > 0 ? Z.orange : Z.green,
           minis: [('Monthly salary', rs(s['salary_monthly']))],
         ),
         Padding(

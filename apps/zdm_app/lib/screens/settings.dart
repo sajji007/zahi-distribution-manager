@@ -1117,26 +1117,39 @@ class _SecTile extends StatelessWidget {
   const _SecTile({super.key, required this.title, required this.icon, required this.colors, required this.count, required this.onTap});
 
   @override
-  Widget build(BuildContext context) => Material(
+  Widget build(BuildContext context) => !Z.compact
+      ? ZCard(
+          onTap: onTap,
+          child: Row(children: [
+            Chip3D(icon: icon, colors: colors, size: 46, solid: true),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
+                Text('$count options', style: TextStyle(color: Z.sub(context), fontSize: 12)),
+              ]),
+            ),
+          ]),
+        )
+      : Material(
         color: Colors.transparent,
         child: InkWell(
           borderRadius: BorderRadius.circular(16),
           onTap: onTap,
           child: Ink(
-            height: Z.compact ? 96 : 118,
-            padding: EdgeInsets.all(Z.compact ? 12 : 16),
+            height: 96,
+            padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(16),
               gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: colors),
-              boxShadow: Z.compact ? null : [BoxShadow(color: colors.last.withValues(alpha: .30), blurRadius: 14, offset: const Offset(0, 6))],
             ),
             child: Stack(children: [
-              Positioned(right: -6, bottom: -10, child: Icon(icon, size: Z.compact ? 54 : 70, color: Colors.white.withValues(alpha: .18))),
+              Positioned(right: -6, bottom: -10, child: Icon(icon, size: 54, color: Colors.white.withValues(alpha: .18))),
               Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Icon(icon, color: Colors.white, size: Z.compact ? 22 : 26),
+                Icon(icon, color: Colors.white, size: 22),
                 const Spacer(),
                 Text(title, maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: Z.compact ? 13.5 : 15)),
+                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 13.5)),
                 Text('$count options', style: TextStyle(color: Colors.white.withValues(alpha: .8), fontSize: 11.5)),
               ]),
             ]),

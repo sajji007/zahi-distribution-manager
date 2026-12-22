@@ -260,7 +260,6 @@ class _SupplierKhataScreenState extends State<SupplierKhataScreen> {
         HeroBanner(
           label: '${s['name']} • ${bal < 0 ? 'our advance' : context.tr('payables')}',
           value: rs(bal.abs()),
-          colors: bal > 0 ? Z.orange : Z.green,
           minis: [if (s['phone'] != null) (context.tr('phone'), '${s['phone']}')],
         ),
         if (app.can(Perm.supplierPay))

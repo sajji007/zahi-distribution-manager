@@ -33,6 +33,8 @@ import 'vehicles.dart';
 import 'water.dart';
 
 Widget _bookOrder() => const SaleScreen(orderMode: true);
+Widget _suppliers() => const PurchasesScreen(show: 'suppliers');
+Widget _supplierPays() => const PurchasesScreen(show: 'payments');
 
 class _Dest {
   final String key;
@@ -73,7 +75,7 @@ class _ShellState extends State<Shell> {
     ('dashboard', Icons.dashboard, ['dashboard']),
     ('new_sale', Icons.point_of_sale, ['new_sale']),
     ('hub_customers', Icons.people, ['customers', 'recovery_list', 'route']),
-    ('hub_goods', Icons.inventory_2, ['products', 'stock', 'purchases', 'water']),
+    ('hub_goods', Icons.inventory_2, ['products', 'stock', 'purchases', 'suppliers', 'supplier_pays', 'water']),
     ('hub_delivery', Icons.local_shipping, ['orders', 'dispatch', 'vehicles', 'team_today']),
     ('hub_money', Icons.account_balance_wallet, ['expenses', 'staff_pay', 'supplier_dues']),
     ('hub_reports', Icons.bar_chart, ['reports', 'insights', 'activity']),
@@ -84,12 +86,17 @@ class _ShellState extends State<Shell> {
   String? _open;
   int _openSeq = 0;
 
-  List<_Dest> _dests(AppState app) {
+  /// Pages this user can open.
+  List<_Dest> _shown(AppState app) {
     // Pages the owner switched off in Settings > Features are hidden.
     // On the owner phone's office copy, backup, license, phones and cloud
     // stay on the office PC.
     const pcOnly = {'backup', 'license', 'sync', 'zdm_cloud'};
-    final pages = _pages(app).where((p) => app.core.setup.featureOn(p.key) && !(app.officeView && pcOnly.contains(p.key))).toList();
+    return _pages(app).where((p) => app.core.setup.featureOn(const {'suppliers', 'supplier_pays'}.contains(p.key) ? 'purchases' : p.key) && !(app.officeView && pcOnly.contains(p.key))).toList();
+  }
+
+  List<_Dest> _dests(AppState app) {
+    final pages = _shown(app);
     if (app.isFieldDevice) return pages;
     final out = <_Dest>[];
     for (final (key, icon, keys) in _groups) {
@@ -148,6 +155,9 @@ class _ShellState extends State<Shell> {
       if (can(Perm.productsView)) const _Dest('products', Icons.inventory_2, ProductsScreen.new),
       if (can(Perm.stockView)) const _Dest('stock', Icons.warehouse, StockScreen.new),
       if (can(Perm.purchasesManage)) const _Dest('purchases', Icons.shopping_cart, PurchasesScreen.new),
+      // Shown on their own, not hidden in a tab of Purchases.
+      if (can(Perm.purchasesManage)) const _Dest('suppliers', Icons.factory, _suppliers),
+      if (can(Perm.purchasesManage)) const _Dest('supplier_pays', Icons.payments, _supplierPays),
       if (can(Perm.ordersCreate) && app.moduleOn('orders')) const _Dest('orders', Icons.assignment, OrdersScreen.new),
       if (can(Perm.dispatchManage) && app.moduleOn('orders')) const _Dest('dispatch', Icons.alt_route, DispatchScreen.new),
       if ((can(Perm.loadingManage) || can(Perm.closingApprove)) && app.moduleOn('vehicles')) const _Dest('vehicles', Icons.local_shipping, VehiclesScreen.new),
@@ -195,7 +205,8 @@ class _ShellState extends State<Shell> {
     // Tablets in landscape get the side menu too; it is narrower there.
     final wide = width >= 840;
     final page = KeyedSubtree(key: ValueKey(dests[index].key), child: dests[index].page());
-    final nav = ShellNav(go: (k) => _go(dests, k), has: (k) => _indexFor(dests, k) >= 0, child: page);
+    final shown = {for (final p in _shown(app)) p.key};
+    final nav = ShellNav(go: (k) => _go(dests, k), has: (k) => dests.any((d) => d.key == k) || shown.contains(k), child: page);
     if (wide) {
       final body = Column(children: [if (!app.viewOnly) _LicenseBanner(state: app.license), Expanded(child: nav)]);
       return CallbackShortcuts(
@@ -299,11 +310,10 @@ class _Sidebar extends StatelessWidget {
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     final logo = companyLogo(app.db);
-    // Point-of-sale look: a dark side menu in the chosen colour.
-    final sideBg = Z.compact ? Z.card(context) : Color.lerp(Z.g2, const Color(0xFF0B0B1A), 0.62)!;
-    final fg = Z.compact ? Z.text(context) : Colors.white;
+    // A clean white side menu; the open page is marked in the chosen colour.
+    final fg = Z.text(context);
     return Container(
-      decoration: BoxDecoration(color: sideBg, border: Z.compact ? Border(right: BorderSide(color: Z.lineOf(context))) : null),
+      decoration: BoxDecoration(color: Z.card(context), border: BorderDirectional(end: BorderSide(color: Z.lineOf(context)))),
       child: SafeArea(
         child: Column(children: [
           Padding(
@@ -330,7 +340,7 @@ class _Sidebar extends StatelessWidget {
           Container(
             margin: const EdgeInsets.fromLTRB(12, 4, 12, 12),
             padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(color: fg.withValues(alpha: Z.compact ? .05 : .10), borderRadius: BorderRadius.circular(Z.compact ? 8 : 14)),
+            decoration: BoxDecoration(color: fg.withValues(alpha: .05), borderRadius: BorderRadius.circular(Z.compact ? 8 : 14)),
             child: Row(children: [
               LetterAvatar(app.actor!.displayName, size: 38),
               const SizedBox(width: 10),
@@ -344,7 +354,7 @@ class _Sidebar extends StatelessWidget {
                 key: const Key('nav_logout'),
                 tooltip: '${context.tr('logout')} (Ctrl+Shift+L)',
                 onPressed: app.logout,
-                icon: Icon(Icons.logout_rounded, color: Z.compact ? Z.red : Z.o1),
+                icon: Icon(Icons.logout_rounded, color: Z.red),
               ),
             ]),
           ),
@@ -358,7 +368,7 @@ class _Sidebar extends StatelessWidget {
     final on = i == index;
     final key = shellShortcuts[d.key];
     final c = Z.compact;
-    final fg = c ? (on ? Z.accent(context) : Z.text(context)) : (on ? Colors.white : Colors.white.withValues(alpha: .88));
+    final fg = on ? (c ? Z.accent(context) : Colors.white) : Z.text(context);
     return Padding(
       padding: EdgeInsets.symmetric(vertical: c ? 1 : 2),
       child: Container(
@@ -374,7 +384,7 @@ class _Sidebar extends StatelessWidget {
             child: Padding(
               padding: EdgeInsets.symmetric(horizontal: 12, vertical: c ? 7 : 10),
               child: Row(children: [
-                Icon(d.icon, size: c ? 19 : 21, color: c ? (on ? Z.accent(context) : Z.sub(context)) : (on ? Colors.white : Colors.white.withValues(alpha: .72))),
+                Icon(d.icon, size: c ? 19 : 21, color: on ? fg : Z.sub(context)),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(context.tr(d.key),
@@ -382,7 +392,7 @@ class _Sidebar extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontWeight: on ? FontWeight.w700 : FontWeight.w500, fontSize: c ? 13 : null, color: fg)),
                 ),
-                if (key != null) KeyHint(key.keyLabel, color: c ? Z.sub(context) : Colors.white.withValues(alpha: on ? 1 : .7)),
+                if (key != null) KeyHint(key.keyLabel, color: on ? fg : Z.sub(context)),
               ]),
             ),
           ),

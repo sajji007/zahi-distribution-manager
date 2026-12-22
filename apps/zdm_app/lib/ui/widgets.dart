@@ -343,7 +343,6 @@ class StatCard extends StatelessWidget {
   const StatCard({super.key, required this.label, required this.value, required this.icon, this.color, this.tone = 0, this.width = 220, this.onTap});
   @override
   Widget build(BuildContext context) {
-    // Point-of-sale tile: a solid coloured box with white text.
     final colors = color == null ? Z.chip(tone) : [Color.lerp(color, Colors.white, .35)!, color!];
     final base = colors.last;
     if (Z.compact) {
@@ -371,42 +370,26 @@ class StatCard extends StatelessWidget {
         ),
       );
     }
+    // PC: a white box, small coloured icon, dark figure.
     return SizedBox(
       width: width,
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          borderRadius: BorderRadius.circular(14),
-          onTap: onTap,
-          child: Ink(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(colors: [base, Color.lerp(base, Colors.black, .2)!]),
-              borderRadius: BorderRadius.circular(14),
-              boxShadow: [BoxShadow(color: base.withValues(alpha: .28), blurRadius: 12, offset: const Offset(0, 5))],
-            ),
-            child: Row(children: [
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70, fontSize: 12.5)),
-                  const SizedBox(height: 2),
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: AlignmentDirectional.centerStart,
-                    child: Text(value, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 19, color: Colors.white)),
-                  ),
-                ]),
+      child: ZCard(
+        padding: const EdgeInsets.all(14),
+        onTap: onTap,
+        child: Row(children: [
+          if (width == double.infinity || width >= 150) ...[Chip3D(icon: icon, colors: colors, size: 42), const SizedBox(width: 12)],
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Z.sub(context), fontSize: 12.5)),
+              const SizedBox(height: 2),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: AlignmentDirectional.centerStart,
+                child: Text(value, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 19)),
               ),
-              if (width == double.infinity || width >= 150)
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(color: Colors.white.withValues(alpha: .2), borderRadius: BorderRadius.circular(11)),
-                  child: Icon(icon, color: Colors.white, size: 22),
-                ),
             ]),
           ),
-        ),
+        ]),
       ),
     );
   }
@@ -438,8 +421,8 @@ class PageFrame extends StatelessWidget {
       appBar: AppBar(
         toolbarHeight: Z.compact ? 50 : 64,
         leadingWidth: leading == null ? null : (Z.compact ? 48 : 58),
-        backgroundColor: Z.compact ? Z.card(context) : null,
-        shape: Z.compact ? Border(bottom: BorderSide(color: Z.lineOf(context))) : null,
+        backgroundColor: Z.card(context),
+        shape: Border(bottom: BorderSide(color: Z.lineOf(context))),
         automaticallyImplyLeading: false,
         title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [

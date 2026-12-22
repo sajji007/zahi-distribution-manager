@@ -7,6 +7,8 @@ import '../ui/documents.dart';
 import '../ui/send_list.dart';
 import '../ui/widgets.dart';
 import '../ui/zui.dart';
+import 'customers.dart' show receivePayment;
+import 'purchases.dart' show PurchaseForm, pickAndPaySupplier;
 import 'shell.dart' show ShellNav;
 
 class DashboardScreen extends StatefulWidget {
@@ -19,6 +21,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
   String _greeting(BuildContext context) {
     final h = DateTime.now().hour;
     return context.tr(h < 12 ? 'good_morning' : h < 17 ? 'good_afternoon' : 'good_evening');
+  }
+
+  /// Choose a customer, then take the payment.
+  Future<void> _receive() async {
+    final app = AppScope.read(context);
+    final c = await pickRow(context, context.tr('receive_payment'), app.core.customers.listFor(app.actor!), (r) => r['name'] as String,
+        subtitle: (r) => [r['shop_name'], r['mobile'], rs(app.core.customers.balance(r['id'] as String))].where((e) => e != null && e != '').join(' • '));
+    if (c != null && mounted) await receivePayment(context, c['id'] as String);
   }
 
   /// Daily sales totals for the 7 days ending on [date].
@@ -41,16 +51,29 @@ class _DashboardScreenState extends State<DashboardScreen> {
     int n(String k) => (d[k] as int?) ?? 0;
     final wide = MediaQuery.sizeOf(context).width >= 900;
 
-    final actions = <(String, IconData, int)>[
-      ('new_sale', Icons.add_shopping_cart_rounded, 2),
-      ('customers', Icons.people_alt_rounded, 0),
-      ('products', Icons.inventory_2_rounded, 1),
-      ('stock', Icons.warehouse_rounded, 5),
-      ('orders', Icons.assignment_rounded, 4),
-      ('purchases', Icons.shopping_bag_rounded, 3),
-      ('expenses', Icons.receipt_long_rounded, 6),
-      ('reports', Icons.bar_chart_rounded, 7),
-    ].where((a) => nav?.has(a.$1) ?? false).toList();
+    bool has(String k) => nav?.has(k) ?? false;
+    Future<void> then(Future<void> f) async {
+      await f;
+      if (mounted) setState(() {});
+    }
+
+    // His pick (A): the main jobs in front, one tap each.
+    final edit = !app.viewOnly;
+    final actions = <(String, IconData, int, bool, VoidCallback)>[
+      ('new_sale', Icons.add_shopping_cart_rounded, 2, has('new_sale'), () => go('new_sale')),
+      ('receive_payment', Icons.call_received_rounded, 0, edit && has('customers') && app.can(Perm.recoveryCreate), () => then(_receive())),
+      ('customers', Icons.people_alt_rounded, 1, has('customers'), () => go('customers')),
+      ('orders', Icons.assignment_rounded, 4, has('orders'), () => go('orders')),
+      ('add_purchase', Icons.shopping_bag_rounded, 3, edit && has('purchases'), () => then(Navigator.of(context)
+          .push<void>(MaterialPageRoute(builder: (_) => AppScope(state: app, child: const PurchaseForm()))))),
+      ('suppliers', Icons.factory_rounded, 5, has('suppliers'), () => go('suppliers')),
+      ('pay_supplier', Icons.payments_rounded, 6, edit && has('suppliers') && app.can(Perm.supplierPay), () => then(pickAndPaySupplier(context))),
+      ('stock', Icons.warehouse_rounded, 5, has('stock'), () => go('stock')),
+      ('products', Icons.inventory_2_rounded, 1, has('products'), () => go('products')),
+      ('expenses', Icons.receipt_long_rounded, 6, has('expenses'), () => go('expenses')),
+      ('staff_salary', Icons.badge_rounded, 4, has('staff_pay'), () => go('staff_pay')),
+      ('reports', Icons.bar_chart_rounded, 7, has('reports'), () => go('reports')),
+    ].where((a) => a.$4).toList();
 
     final stats = <Widget>[
       if (d.containsKey('receivables'))
@@ -124,23 +147,34 @@ class _DashboardScreenState extends State<DashboardScreen> {
         : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             SectionTitle(context.tr('quick_actions')),
             LayoutBuilder(builder: (context, c) {
-              final cols = c.maxWidth > 700 ? 8 : 4;
+              final cols = c.maxWidth > 1000 ? 6 : 4;
               final w = (c.maxWidth - (cols - 1) * 10) / cols;
-              return Wrap(spacing: 10, runSpacing: 14, children: [
+              return Wrap(spacing: 10, runSpacing: wide ? 10 : 14, children: [
                 for (final a in actions)
                   SizedBox(
                     width: w,
-                    child: InkWell(
-                      key: Key('quick_${a.$1}'),
-                      borderRadius: BorderRadius.circular(18),
-                      onTap: () => go(a.$1),
-                      child: Column(children: [
-                        Chip3D(icon: a.$2, colors: Z.chip(a.$3), size: wide ? 58 : 54),
-                        const SizedBox(height: 7),
-                        Text(context.tr(a.$1),
-                            textAlign: TextAlign.center, maxLines: 2, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
-                      ]),
-                    ),
+                    child: wide
+                        ? ZCard(
+                            key: Key('quick_${a.$1}'),
+                            padding: const EdgeInsets.all(12),
+                            onTap: a.$5,
+                            child: Row(children: [
+                              Chip3D(icon: a.$2, colors: Z.chip(a.$3), size: 42, solid: true),
+                              const SizedBox(width: 10),
+                              Expanded(child: Text(context.tr(a.$1), maxLines: 2, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700))),
+                            ]),
+                          )
+                        : InkWell(
+                            key: Key('quick_${a.$1}'),
+                            borderRadius: BorderRadius.circular(18),
+                            onTap: a.$5,
+                            child: Column(children: [
+                              Chip3D(icon: a.$2, colors: Z.chip(a.$3), size: 58, solid: true),
+                              const SizedBox(height: 6),
+                              Text(context.tr(a.$1),
+                                  textAlign: TextAlign.center, maxLines: 2, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600)),
+                            ]),
+                          ),
                   ),
               ]);
             }),
@@ -193,14 +227,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               header,
               const SizedBox(height: 16),
               for (final a in alerts) Padding(padding: const EdgeInsets.only(bottom: 8), child: a),
-              if (wide)
-                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Expanded(flex: 5, child: hero),
-                  const SizedBox(width: 16),
-                  Expanded(flex: 6, child: chart),
-                ])
-              else
-                hero,
+              hero,
               quick,
               if (targets.isNotEmpty) ...[
                 const SectionTitle('Salesman targets (this month)'),
@@ -210,7 +237,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
               SectionTitle(context.tr('todays_summary')),
               statGrid,
               const SizedBox(height: 16),
-              if (wide) topCard else ...[chart, const SizedBox(height: 14), topCard],
+              if (wide)
+                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Expanded(flex: 6, child: chart),
+                  const SizedBox(width: 16),
+                  Expanded(flex: 5, child: topCard),
+                ])
+              else ...[chart, const SizedBox(height: 14), topCard],
             ],
           ),
         ),

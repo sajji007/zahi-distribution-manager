@@ -94,12 +94,7 @@ class Z {
 
   static List<BoxShadow> shadow(BuildContext c, {double strength = 1}) => compact
       ? const []
-      : isDark(c)
-      ? [BoxShadow(color: Colors.black.withValues(alpha: .35 * strength), blurRadius: 18, offset: const Offset(0, 8))]
-      : [
-          BoxShadow(color: shadowTint.withValues(alpha: .14 * strength), blurRadius: 26, spreadRadius: -8, offset: const Offset(0, 12)),
-          BoxShadow(color: shadowTint.withValues(alpha: .05 * strength), blurRadius: 6, offset: const Offset(0, 2)),
-        ];
+      : [BoxShadow(color: Colors.black.withValues(alpha: (isDark(c) ? .25 : .04) * strength), blurRadius: 6, offset: const Offset(0, 1))];
 
   static LinearGradient grad(List<Color> c) => LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: c);
 
@@ -172,7 +167,7 @@ ThemeData zahiTheme(Brightness b, {required bool urdu, String? font}) {
   );
   final family = urdu ? 'NotoNaskh' : (font ?? 'Poppins');
   final fallback = urdu ? const ['Poppins', 'NotoSans', 'Noto Color Emoji', 'Segoe UI Emoji'] : const ['NotoSans', 'NotoNaskh', 'Noto Color Emoji', 'Segoe UI Emoji'];
-  final radius16 = BorderRadius.circular(16);
+  final radius16 = BorderRadius.circular(12);
   final base = ThemeData(useMaterial3: true, brightness: b, colorScheme: scheme, fontFamily: family, fontFamilyFallback: fallback);
   final tt = base.textTheme.apply(bodyColor: ink, displayColor: ink);
   return base.copyWith(
@@ -198,10 +193,9 @@ ThemeData zahiTheme(Brightness b, {required bool urdu, String? font}) {
     cardTheme: CardThemeData(
       color: card,
       surfaceTintColor: Colors.transparent,
-      elevation: dark ? 1 : 3,
-      shadowColor: Z.shadowTint.withValues(alpha: dark ? .6 : .22),
+      elevation: 0,
       margin: const EdgeInsets.symmetric(vertical: 6),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: BorderSide(color: line)),
       clipBehavior: Clip.antiAlias,
     ),
     inputDecorationTheme: InputDecorationTheme(
@@ -214,21 +208,20 @@ ThemeData zahiTheme(Brightness b, {required bool urdu, String? font}) {
       hintStyle: TextStyle(color: muted.withValues(alpha: .8)),
       prefixIconColor: scheme.primary,
       suffixIconColor: muted,
-      border: OutlineInputBorder(borderRadius: radius16, borderSide: BorderSide(color: line, width: 1.5)),
-      enabledBorder: OutlineInputBorder(borderRadius: radius16, borderSide: BorderSide(color: line, width: 1.5)),
+      border: OutlineInputBorder(borderRadius: radius16, borderSide: BorderSide(color: line, width: 1)),
+      enabledBorder: OutlineInputBorder(borderRadius: radius16, borderSide: BorderSide(color: line, width: 1)),
       focusedBorder: OutlineInputBorder(borderRadius: radius16, borderSide: BorderSide(color: scheme.primary, width: 2)),
-      errorBorder: OutlineInputBorder(borderRadius: radius16, borderSide: const BorderSide(color: Z.red, width: 1.5)),
+      errorBorder: OutlineInputBorder(borderRadius: radius16, borderSide: const BorderSide(color: Z.red, width: 1)),
       focusedErrorBorder: OutlineInputBorder(borderRadius: radius16, borderSide: const BorderSide(color: Z.red, width: 2)),
     ),
     filledButtonTheme: FilledButtonThemeData(
       style: FilledButton.styleFrom(
         backgroundColor: scheme.primary,
         foregroundColor: Colors.white,
-        minimumSize: const Size(64, 50),
+        minimumSize: const Size(64, 46),
         padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 14),
         shape: RoundedRectangleBorder(borderRadius: radius16),
-        elevation: 3,
-        shadowColor: Z.g2.withValues(alpha: .45),
+        elevation: 0,
         textStyle: TextStyle(fontFamily: family, fontFamilyFallback: fallback, fontWeight: FontWeight.w700, fontSize: 15),
       ),
     ),
@@ -238,8 +231,7 @@ ThemeData zahiTheme(Brightness b, {required bool urdu, String? font}) {
         foregroundColor: scheme.primary,
         minimumSize: const Size(64, 48),
         shape: RoundedRectangleBorder(borderRadius: radius16),
-        elevation: 2,
-        shadowColor: Z.shadowTint.withValues(alpha: .25),
+        elevation: 0,
         textStyle: TextStyle(fontFamily: family, fontFamilyFallback: fallback, fontWeight: FontWeight.w700),
       ),
     ),
@@ -247,7 +239,7 @@ ThemeData zahiTheme(Brightness b, {required bool urdu, String? font}) {
       style: OutlinedButton.styleFrom(
         foregroundColor: ink,
         minimumSize: const Size(48, 48),
-        side: BorderSide(color: line, width: 1.5),
+        side: BorderSide(color: line, width: 1),
         shape: RoundedRectangleBorder(borderRadius: radius16),
         backgroundColor: card,
         textStyle: TextStyle(fontFamily: family, fontFamilyFallback: fallback, fontWeight: FontWeight.w700),
@@ -264,8 +256,8 @@ ThemeData zahiTheme(Brightness b, {required bool urdu, String? font}) {
     floatingActionButtonTheme: FloatingActionButtonThemeData(
       backgroundColor: Z.o2,
       foregroundColor: Colors.white,
-      elevation: 6,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      elevation: 2,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       extendedTextStyle: TextStyle(fontFamily: family, fontFamilyFallback: fallback, fontWeight: FontWeight.w700, fontSize: 15),
     ),
     chipTheme: base.chipTheme.copyWith(
@@ -282,7 +274,7 @@ ThemeData zahiTheme(Brightness b, {required bool urdu, String? font}) {
     segmentedButtonTheme: SegmentedButtonThemeData(
       style: ButtonStyle(
         shape: WidgetStatePropertyAll(RoundedRectangleBorder(borderRadius: BorderRadius.circular(14))),
-        side: WidgetStatePropertyAll(BorderSide(color: line, width: 1.5)),
+        side: WidgetStatePropertyAll(BorderSide(color: line, width: 1)),
         backgroundColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? scheme.primaryContainer : card),
         foregroundColor: WidgetStateProperty.resolveWith((s) => s.contains(WidgetState.selected) ? scheme.primary : muted),
         textStyle: WidgetStatePropertyAll(TextStyle(fontFamily: family, fontFamilyFallback: fallback, fontWeight: FontWeight.w700)),
@@ -295,14 +287,14 @@ ThemeData zahiTheme(Brightness b, {required bool urdu, String? font}) {
       dividerColor: Colors.transparent,
       labelStyle: TextStyle(fontFamily: family, fontFamilyFallback: fallback, fontWeight: FontWeight.w700, fontSize: 14),
       unselectedLabelStyle: TextStyle(fontFamily: family, fontFamilyFallback: fallback, fontWeight: FontWeight.w600, fontSize: 14),
-      indicator: BoxDecoration(gradient: Z.grad(Z.green), borderRadius: BorderRadius.circular(999)),
+      indicator: BoxDecoration(color: scheme.primary, borderRadius: BorderRadius.circular(10)),
       labelPadding: const EdgeInsets.symmetric(horizontal: 18),
       overlayColor: const WidgetStatePropertyAll(Colors.transparent),
     ),
     dialogTheme: DialogThemeData(
       backgroundColor: dark ? Z.dBg : Z.bg,
       surfaceTintColor: Colors.transparent,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(26)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
       titleTextStyle: TextStyle(fontFamily: family, fontFamilyFallback: fallback, fontSize: 20, fontWeight: FontWeight.w800, color: ink),
     ),
     bottomSheetTheme: BottomSheetThemeData(
@@ -352,8 +344,8 @@ ThemeData zahiTheme(Brightness b, {required bool urdu, String? font}) {
   );
 }
 
-/// Rounded icon tile with a gradient, a top highlight and a coloured
-/// shadow, so it looks slightly raised (soft 3D).
+/// Rounded icon tile: a pale tint with a coloured icon, or a full colour
+/// with a white icon ([solid], used for the main buttons).
 class Chip3D extends StatelessWidget {
   final IconData? icon;
   final Widget? child;
@@ -362,7 +354,8 @@ class Chip3D extends StatelessWidget {
   final double size;
   final double? iconSize;
   final double? radius;
-  const Chip3D({super.key, this.icon, this.child, List<Color>? colors, this.size = 52, this.iconSize, this.radius}) : _colors = colors;
+  final bool solid;
+  const Chip3D({super.key, this.icon, this.child, List<Color>? colors, this.size = 52, this.iconSize, this.radius, this.solid = false}) : _colors = colors;
 
   @override
   Widget build(BuildContext context) {
@@ -375,37 +368,20 @@ class Chip3D extends StatelessWidget {
         height: s,
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(radius != null ? radius! * .6 : s * .28),
-          color: child != null ? base : base.withValues(alpha: Z.isDark(context) ? .25 : .12),
+          color: child != null || solid ? base : base.withValues(alpha: Z.isDark(context) ? .25 : .12),
         ),
-        child: Center(child: child ?? Icon(icon, color: Z.isDark(context) ? colors.first : base, size: iconSize != null ? iconSize! * .8 : s * .52)),
+        child: Center(child: child ?? Icon(icon, color: solid ? Colors.white : Z.isDark(context) ? colors.first : base, size: iconSize != null ? iconSize! * .8 : s * .52)),
       );
     }
-    final r = BorderRadius.circular(radius ?? size * .34);
+    // PC: a clean pale square with a coloured icon; letters on a plain colour.
     return Container(
       width: size,
       height: size,
       decoration: BoxDecoration(
-        borderRadius: r,
-        gradient: LinearGradient(begin: Alignment.topLeft, end: Alignment.bottomRight, colors: colors),
-        boxShadow: [BoxShadow(color: colors.last.withValues(alpha: .42), blurRadius: size * .3, spreadRadius: -size * .06, offset: Offset(0, size * .16))],
+        borderRadius: BorderRadius.circular(radius ?? size * .26),
+        color: child != null || solid ? colors.last : colors.last.withValues(alpha: Z.isDark(context) ? .25 : .12),
       ),
-      child: Stack(children: [
-        // Glossy top highlight and darker bottom edge give the raised look.
-        Positioned.fill(
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              borderRadius: r,
-              gradient: LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [Colors.white.withValues(alpha: .30), Colors.white.withValues(alpha: 0), Colors.black.withValues(alpha: .10)],
-                stops: const [0, .5, 1],
-              ),
-            ),
-          ),
-        ),
-        Center(child: child ?? Icon(icon, color: Colors.white, size: iconSize ?? size * .48)),
-      ]),
+      child: Center(child: child ?? Icon(icon, color: solid ? Colors.white : Z.isDark(context) ? colors.first : colors.last, size: iconSize ?? size * .5)),
     );
   }
 }
@@ -425,7 +401,8 @@ class ZCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = Z.compact;
-    final r = BorderRadius.circular(c ? (radius > 10 ? 10 : radius) : radius);
+    final max = c ? 10.0 : 14.0;
+    final r = BorderRadius.circular(radius > max ? max : radius);
     final padding = c ? this.padding.resolve(Directionality.of(context)) * .7 : this.padding;
     return Container(
       margin: margin,
@@ -436,7 +413,7 @@ class ZCard extends StatelessWidget {
         boxShadow: Z.shadow(context),
         border: borderColor != null
             ? Border.all(color: borderColor!, width: c ? 1.5 : 2)
-            : c && gradient == null
+            : gradient == null
                 ? Border.all(color: Z.lineOf(context))
                 : null,
       ),
@@ -466,7 +443,7 @@ class GradientButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final on = onPressed != null;
     final cs = on ? colors : [Colors.grey.shade400, Colors.grey.shade500];
-    final r = BorderRadius.circular(18);
+    final r = BorderRadius.circular(12);
     final content = Row(mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min, mainAxisAlignment: MainAxisAlignment.center, children: [
       if (icon != null) ...[Icon(icon, color: Colors.white, size: 21), const SizedBox(width: 10)],
       Flexible(child: Text(label, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 16))),
@@ -479,8 +456,7 @@ class GradientButton extends StatelessWidget {
         height: height,
         decoration: BoxDecoration(
           borderRadius: r,
-          gradient: Z.grad(cs),
-          boxShadow: on ? [BoxShadow(color: cs.last.withValues(alpha: .45), blurRadius: 22, spreadRadius: -8, offset: const Offset(0, 12))] : null,
+          color: cs.last,
         ),
         child: Material(
           type: MaterialType.transparency,
@@ -488,17 +464,7 @@ class GradientButton extends StatelessWidget {
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: onPressed,
-            child: Stack(children: [
-              Positioned.fill(
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter,
-                        colors: [Colors.white.withValues(alpha: .22), Colors.white.withValues(alpha: 0)], stops: const [0, .55]),
-                  ),
-                ),
-              ),
-              Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: Center(child: content)),
-            ]),
+            child: Padding(padding: const EdgeInsets.symmetric(horizontal: 20), child: Center(child: content)),
           ),
         ),
       ),
@@ -522,7 +488,7 @@ class KeyHint extends StatelessWidget {
   }
 }
 
-/// Green hero card with soft circles, used for the main figure on a page.
+/// Solid colour card, used for the main figure on a page.
 class HeroBanner extends StatelessWidget {
   final String label;
   final String value;
@@ -537,14 +503,11 @@ class HeroBanner extends StatelessWidget {
     if (Z.compact) return _compact(context);
     return Container(
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(26),
-        gradient: Z.grad(colors),
-        boxShadow: [BoxShadow(color: colors.last.withValues(alpha: .45), blurRadius: 30, spreadRadius: -12, offset: const Offset(0, 18))],
+        borderRadius: BorderRadius.circular(14),
+        color: colors.last,
       ),
       clipBehavior: Clip.antiAlias,
       child: Stack(children: [
-        Positioned(right: -30, top: -30, child: _circle(150, .14)),
-        Positioned(right: 40, bottom: -55, child: _circle(110, .10)),
         Padding(
           padding: const EdgeInsets.all(20),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -585,8 +548,6 @@ class HeroBanner extends StatelessWidget {
       ]),
     );
   }
-
-  Widget _circle(double s, double a) => Container(width: s, height: s, decoration: BoxDecoration(shape: BoxShape.circle, color: Colors.white.withValues(alpha: a)));
 
   /// Phone look: a slim solid strip with small figures.
   Widget _compact(BuildContext context) => Container(
@@ -653,12 +614,9 @@ class ZPill extends StatelessWidget {
         duration: const Duration(milliseconds: 180),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
         decoration: BoxDecoration(
-          gradient: selected ? Z.grad(Z.green) : null,
-          color: selected ? null : Z.card(context),
+          color: selected ? Z.g2 : Z.card(context),
           borderRadius: BorderRadius.circular(999),
-          boxShadow: selected
-              ? [BoxShadow(color: Z.g2.withValues(alpha: .45), blurRadius: 16, spreadRadius: -8, offset: const Offset(0, 8))]
-              : Z.shadow(context, strength: .6),
+          border: Border.all(color: selected ? Z.g2 : Z.lineOf(context)),
         ),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           if (leading != null) ...[leading!, const SizedBox(width: 6)],
@@ -840,10 +798,8 @@ class BarChartZ extends StatelessWidget {
                   child: Container(
                     height: 6 + (height - 6) * bars[i].$2 / max,
                     decoration: BoxDecoration(
-                      borderRadius: const BorderRadius.vertical(top: Radius.circular(10), bottom: Radius.circular(4)),
-                      gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter,
-                          colors: i == bars.length - 1 ? Z.orange : Z.green),
-                      boxShadow: [BoxShadow(color: (i == bars.length - 1 ? Z.o2 : Z.g2).withValues(alpha: .35), blurRadius: 10, spreadRadius: -4, offset: const Offset(0, 6))],
+                      borderRadius: const BorderRadius.vertical(top: Radius.circular(6), bottom: Radius.circular(2)),
+                      color: i == bars.length - 1 ? Z.g2 : Z.g2.withValues(alpha: .35),
                     ),
                   ),
                 ),

@@ -90,10 +90,8 @@ Folders:
 
 ## Open decisions (ask him, don't decide)
 
-- Next update (after 1.4.16), asked by him: main functions must not be hidden
-  in the 3rd/4th tab (e.g. Suppliers). Put them in front on the home page and
-  make the inside tabs easy to see. Three designs (A, B, C) were shown to him;
-  wait for his pick before building.
+- New PC look (white side menu, flat white cards) is built on the working
+  branch; pictures were sent to him. Build only after he says yes to them.
 - The public repo still contains the license signing seed and the Android
   keystore. Making the repo private again and/or rotating keys is undecided.
   Rotating the Android key would break in-place updates, so never do it
@@ -121,7 +119,12 @@ Privacy and roles
 Design
 - Keep the main dashboard short, not loaded. Extra options open inside each
   tab (like Reports).
-- PC keeps its older look. Phone is compact, plain white, one font. Owner
+- Main jobs in front (after 1.4.16): the home page has 12 buttons (new sale,
+  receive payment, customers, orders, add purchase, suppliers, pay supplier,
+  stock, products, expenses, staff salary, reports). Suppliers and Supplier
+  payments have their own box in Goods and stock, never only a hidden tab.
+- He asked to change the PC look: clean white side menu and flat white cards,
+  khata banners in the main colour, not yellow. Phone is compact, plain white, one font. Owner
   phone can do every PC job.
 - Products and Stock as small tiles (his pick "B"); other screens arranged
   the same way.
