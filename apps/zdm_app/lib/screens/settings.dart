@@ -322,10 +322,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
         // Owner only, on the PC only, with the owner's password, a typed word and a backup first.
         if (app.can(Perm.licenseManage) && !app.isFieldDevice) ...[
           const SizedBox(height: 18),
-          const Text('Stock, profit and expenses to zero', style: TextStyle(fontWeight: FontWeight.w700)),
+          const Text('Fresh start: keep customers and udhaar', style: TextStyle(fontWeight: FontWeight.w700)),
           const SizedBox(height: 4),
-          const Text('Stays as it is: customers and their udhaar, suppliers, cash and bank, bills, products and their rates.\n'
-              'Goes to zero: stock, profit and expenses up to today.\n'
+          const Text('Stays as it is: customers and their udhaar, products and their rates, supplier names, old bills (as record).\n'
+              'Goes to zero: stock, cash and bank, every supplier khata, profit and expenses up to today.\n'
               'Then add your stock again with Add purchase at the right purchase rate; profit counts from then. A backup is saved first.'),
           if (app.db.setting('profit_from') != null)
             Padding(
@@ -339,12 +339,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
               key: const Key('reset_stock_profit'),
               style: OutlinedButton.styleFrom(foregroundColor: Colors.red),
               icon: const Icon(Icons.restart_alt_rounded),
-              label: const Text('Set stock, profit and expenses to zero'),
+              label: const Text('Fresh start: keep customers and udhaar'),
               onPressed: () async {
                 final owner = await askApproval(context, perm: Perm.licenseManage,
-                    what: 'Owner only. Stock, profit and expenses go to zero. Customers, udhaar, bills and products stay.');
+                    what: 'Owner only. Stock, cash, bank, supplier khata, profit and expenses go to zero. Customers, udhaar and products stay.');
                 if (owner == null || !context.mounted) return;
-                final typed = await _ask(context, 'Type ZERO to set stock, profit and expenses to zero', '');
+                final typed = await _ask(context, 'Type ZERO to start fresh (customers and udhaar stay)', '');
                 if (typed?.trim().toUpperCase() != 'ZERO' || !context.mounted) return;
                 String? saved;
                 final r = await guardedAsync(context, () async {
@@ -352,7 +352,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   return core.stock.resetStockAndProfit(owner);
                 });
                 if (r != null && context.mounted) {
-                  toast(context, 'Done. Now add your stock with Add purchase. Backup from just before: '
+                  toast(context, 'Done. Customers and udhaar are as before. Now add your stock with Add purchase. Backup from just before: '
                       '${(saved ?? '').split(Platform.pathSeparator).last} (Backup > Restore brings it back).');
                   setState(() {});
                 }
@@ -363,7 +363,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _section(context, 'About'),
         const ListTile(
           leading: Icon(Icons.info_outline),
-          title: Text('Zahi Distribution Manager 1.4.14'),
+          title: Text('Zahi Distribution Manager 1.4.15'),
           subtitle: Text('Zahi Tech • Stock • Sales • Delivery • Recovery'),
         ),
       ]),

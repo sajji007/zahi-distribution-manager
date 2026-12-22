@@ -139,14 +139,15 @@ class StockService {
     return out;
   }
 
-  /// 1.4.13 (his ask): stock to zero, profit and expenses to zero; customers,
-  /// their udhaar, suppliers, cash, bank, bills and products stay. The stock
+  /// 1.4.13/1.4.15 (his ask): stock, cash, bank, supplier khata, profit and
+  /// expenses to zero; customers and their udhaar, supplier names, bills
+  /// and products stay. The stock
   /// value goes to opening equity. Then new purchases bring stock back at
   /// their real rates, and profit counts from today. Back up first.
   Map<String, int> resetStockAndProfit(Actor actor) {
     actor.require(Perm.licenseManage); // owner only
     ctx.guardWrite();
-    final out = <String, int>{'products': 0, 'stock_value': 0, 'days': 0};
+    final out = <String, int>{'products': 0, 'stock_value': 0, 'days': 0, 'balances': 0};
     db.tx(() {
       final now = ctx.now(), today = ctx.today();
       // Old sale lines show no profit in reports (sale = cost).
@@ -177,6 +178,27 @@ class StockService {
                 : [JLine.dr(Acc.inventory, -inv), JLine.cr(Acc.openingEquity, -inv)]);
       }
       out['stock_value'] = inv;
+      // 1.4.15 (his ask): cash, bank, wallets and every supplier khata to 0 too.
+      // Only customers' udhaar (receivable) stays as it is.
+      final bals = db.query(
+          "SELECT l.account_id acc, l.party_type pt, l.party_id pid, SUM(l.debit - l.credit) n FROM journal_lines l "
+          "JOIN accounts a ON a.id = l.account_id WHERE a.type IN ('asset','liability') AND a.code NOT IN (?, ?) "
+          'GROUP BY l.account_id, l.party_type, l.party_id HAVING n <> 0',
+          [Acc.receivable, Acc.inventory]);
+      if (bals.isNotEmpty) {
+        final lines = [
+          for (final b in bals)
+            (b['n'] as int) > 0
+                ? JLine.cr(b['acc'] as String, b['n'] as int, partyType: b['pt'] as String?, partyId: b['pid'] as String?)
+                : JLine.dr(b['acc'] as String, -(b['n'] as int), partyType: b['pt'] as String?, partyId: b['pid'] as String?),
+        ];
+        final net = lines.fold<int>(0, (a, l) => a + l.debit - l.credit);
+        if (net > 0) lines.add(JLine.cr(Acc.openingEquity, net));
+        if (net < 0) lines.add(JLine.dr(Acc.openingEquity, -net));
+        ledger.post(date: today, sourceType: 'balances_reset', sourceKey: 'balances_reset:$now',
+            memo: 'Cash, bank and supplier khata set to 0 (fresh start)', createdBy: actor.userId, lines: lines);
+      }
+      out['balances'] = bals.length;
       out['days'] = ledger.closeProfitUpTo(today, createdBy: actor.userId, key: now);
       db.setSetting('profit_from', today);
       db.setSetting('profit_from_at', now);

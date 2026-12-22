@@ -1,5 +1,11 @@
 # Release notes
 
+## 1.4.15 (22 December 2026, fuller fresh start, delete purchase payments, unverified on devices)
+- Settings > Fresh start: "Fresh start: keep customers and udhaar" (owner only, PC, password, type ZERO, backup first). Customers and their udhaar, products and rates, and supplier names stay; stock, cash, bank and wallets, every supplier khata, profit and expenses go to zero. Old bills stay as record.
+- Purchases > Supplier payments: a payment made with a purchase bill can now be deleted or edited too (owner, with a reason); the amount moves back to the supplier's khata and cash.
+- Activity: previous/next day arrows, date picker and a message when a day has nothing.
+- Customer khata: tap a bill to reprint it or send it on WhatsApp.
+
 ## 1.4.14 (22 December 2026, clear quantity on thermal bills, unverified on devices)
 - Thermal bills (80mm, 58mm): items print as a table (Item | Qty | Rate | Amount) by default, all in full black so nothing prints faint.
 - Printer settings > Design > "Thermal bill items": choose the table or the old way (item name, then "35 Bag x 3,950" and the amount); the old way also prints in full black now.
