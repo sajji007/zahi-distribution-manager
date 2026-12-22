@@ -75,7 +75,7 @@ class _ShellState extends State<Shell> {
     ('hub_customers', Icons.people, ['customers', 'recovery_list', 'route']),
     ('hub_goods', Icons.inventory_2, ['products', 'stock', 'purchases', 'water']),
     ('hub_delivery', Icons.local_shipping, ['orders', 'dispatch', 'vehicles', 'team_today']),
-    ('hub_money', Icons.account_balance_wallet, ['expenses', 'supplier_dues']),
+    ('hub_money', Icons.account_balance_wallet, ['expenses', 'staff_pay', 'supplier_dues']),
     ('hub_reports', Icons.bar_chart, ['reports', 'insights', 'activity']),
     ('hub_settings', Icons.settings, ['settings', 'manage', 'sync', 'zdm_cloud', 'backup', 'license']),
   ];
@@ -156,6 +156,7 @@ class _ShellState extends State<Shell> {
       if (can(Perm.teamView)) const _Dest('team_today', Icons.groups, TeamTodayScreen.new),
       if (can(Perm.reportsView)) const _Dest('activity', Icons.history, ActivityScreen.new),
       if (can(Perm.expensesCreate)) const _Dest('expenses', Icons.receipt_long, ExpensesScreen.new),
+      if (can(Perm.staffManage)) const _Dest('staff_pay', Icons.badge, StaffScreen.new),
       if (can(Perm.purchasesManage)) const _Dest('supplier_dues', Icons.event_note, SupplierDuesScreen.new),
       if (can(Perm.waterManage) && app.moduleOn('water')) const _Dest('water', Icons.water_drop, WaterScreen.new),
       if (can(Perm.reportsView)) const _Dest('insights', Icons.insights, InsightsScreen.new),

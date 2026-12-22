@@ -2,7 +2,7 @@
 
 This file is the handover for any new Claude session working on this repo.
 Everything below was agreed with the owner, Sajjad (Zahi Tech), during the
-work up to version 1.4.15 (22 Dec 2026). Keep it current: when he decides
+work up to version 1.4.16 (22 Dec 2026). Keep it current: when he decides
 something new, add it here in the same commit as the change.
 
 ## Most important rules
@@ -63,14 +63,14 @@ Folders:
   - `ZDM-<v>-phone.apk` (about 43 MB, 64-bit phones, the usual one)
   - `ZDM-<v>.apk` (about 92 MB, all phones)
 - Download links look like
-  `https://github.com/sajji007/zahi-distribution-manager/releases/download/v1.4.15/ZDM-Setup-1.4.15.exe`.
+  `https://github.com/sajji007/zahi-distribution-manager/releases/download/v1.4.16/ZDM-Setup-1.4.16.exe`.
 - The repo is public at the moment (his choice, because private Actions
   stopped on GitHub billing). Public runs skip the License Generator. Before
   each push to main, confirm the repo visibility hasn't changed in a way that
   matters for this.
 - Version bump touches 4 places:
   1. `apps/zdm_app/pubspec.yaml` `version: X+N` (N = versionCode, always +1;
-     1.4.15 is versionCode 20)
+     1.4.16 is versionCode 21)
   2. `installer/zdm_setup.iss` `#define AppVersion "X"`
   3. The About text `'Zahi Distribution Manager X'` in
      `apps/zdm_app/lib/screens/settings.dart`
@@ -160,6 +160,8 @@ Money, profit and fresh start
 - Owner/Admin can edit or delete a purchase bill (agreed after 1.4.15), and
   return goods to the supplier from the bill. Cheque clearing dates and
   bounce: he said to leave this out.
+- Staff salary: money given during the month is cut by itself from the
+  month-end salary; the rest carries on in the staff khata.
 - Profit counts only from the profit start (`profit_from` /
   `profit_from_at`); cancelling an older bill must not change today's profit.
 - Settings > Fresh start, owner only, PC only, owner password, typed ZERO,

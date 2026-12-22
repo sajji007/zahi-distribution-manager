@@ -1,11 +1,12 @@
 # Release notes
 
-## Next update (not built yet, unverified on devices)
+## 1.4.16 (22 December 2026, edit and return purchases, staff salaries, add from Excel, unverified on devices)
 - Purchases: tap a purchase bill to open it. Owner/Admin can edit it (rate, quantity, items, supplier, paid) or delete it, with a reason; stock, the supplier's khata, cash and stock cost are corrected and the old bill stays as cancelled. A bill is not deleted once its goods are sold, returned or moved, and bills from before a fresh start are not changed. After an edit, the cost of goods already sold is corrected in total profit (Profit and loss) on the day of the edit; the old bills in Profit check keep the cost they were sold with.
 - Purchases: "Return to supplier" on a purchase bill; the amount comes off the supplier's khata or is paid back.
 - Suppliers: khata button on each supplier: every bill, payment and return with the running balance.
 - Customers and Products: "Add from Excel" (.xlsx or CSV) with an empty list to fill in; the rows are shown first, repeated or wrong ones are left out.
 - Customer page: "Khata discount" when the customer owes, "Return advance" when we hold an advance.
+- Money > Staff and salaries (also Manage > Staff): add staff with a monthly salary, edit or remove them. "Give money" any time in the month; "Pay salary" at month end cuts what was already given by itself and shows what is left to pay. Each staff member has a khata (earned, given, balance); Owner/Admin can delete a wrong entry. Money taken above the salary carries to the next month. Salary counts as an expense on the day it is recorded.
 - Purchase orders tab is hidden unless the business already has purchase orders; Settings > Features > "Purchase orders" shows or hides it (this switch did nothing before).
 
 ## 1.4.15 (22 December 2026, fuller fresh start, delete purchase payments, unverified on devices)

@@ -3,6 +3,7 @@ import 'package:zdm_core/zdm_core.dart' hide Row;
 
 import '../i18n.dart';
 import '../state.dart';
+import 'staff_khata.dart';
 import '../ui/zui.dart';
 import '../ui/widgets.dart';
 import 'activity.dart';
@@ -354,6 +355,13 @@ class _RouteCustomersState extends State<_RouteCustomers> {
 
 // ----------------------------------------------------------------- staff
 
+/// Staff in the Money menu: salaries, money given and each one's khata.
+class StaffScreen extends StatelessWidget {
+  const StaffScreen({super.key});
+  @override
+  Widget build(BuildContext context) => PageFrame(title: context.tr('staff_pay'), body: const _StaffTab());
+}
+
 class _StaffTab extends StatefulWidget {
   const _StaffTab();
   @override
@@ -380,12 +388,18 @@ class _StaffTabState extends State<_StaffTab> {
           label: const Text('Staff')),
       body: staff.isEmpty
           ? EmptyState(context.tr('no_data'), icon: Icons.inbox_outlined)
-          : ListView(children: [
+          : ListView(padding: const EdgeInsets.only(bottom: 90), children: [
               for (final s in staff)
                 ListTile(
+                  key: Key('staff_${s['name']}'),
                   title: Text('${s['name']} (${s['kind']})'),
-                  subtitle: Text('Salary ${rs(s['salary_monthly'])} • advance ${rs(core.staff.advanceBalance(s['id'] as String))}'
+                  subtitle: Text('Salary ${rs(s['salary_monthly'])} • ${staffBalanceText(core.staff.khataBalance(s['id'] as String))}'
                       ' • today: ${att[s['id']] ?? 'not marked'}'),
+                  onTap: () async {
+                    await Navigator.of(context).push(MaterialPageRoute<void>(
+                        builder: (_) => AppScope(state: app, child: StaffKhataScreen(staffId: s['id'] as String))));
+                    if (mounted) setState(() {});
+                  },
                   trailing: PopupMenuButton<String>(
                     onSelected: (v) => _act(context, s, v).then((_) => setState(() {})),
                     itemBuilder: (_) => const [
@@ -393,10 +407,12 @@ class _StaffTabState extends State<_StaffTab> {
                       PopupMenuItem(value: 'absent', child: Text('Mark absent today')),
                       PopupMenuItem(value: 'leave', child: Text('Mark leave today')),
                       PopupMenuItem(value: 'salary', child: Text('Pay salary')),
-                      PopupMenuItem(value: 'advance', child: Text('Give advance')),
+                      PopupMenuItem(value: 'advance', child: Text('Give money (advance)')),
                       PopupMenuItem(value: 'advance_recovery', child: Text('Advance paid back')),
                       PopupMenuItem(value: 'commission_view', child: Text('Commission this month')),
                       PopupMenuItem(value: 'commission', child: Text('Pay commission')),
+                      PopupMenuItem(value: 'edit', child: Text('Edit')),
+                      PopupMenuItem(value: 'remove', child: Text('Remove')),
                     ],
                   ),
                 ),
@@ -412,6 +428,30 @@ class _StaffTabState extends State<_StaffTab> {
     if (['present', 'absent', 'leave'].contains(v)) {
       guarded(context, () {
         core.staff.markAttendance(app.actor!, sid, today, v);
+        return true;
+      });
+      return;
+    }
+    if (v == 'salary') {
+      await paySalaryDialog(context, sid);
+      return;
+    }
+    if (v == 'advance') {
+      await giveMoneyDialog(context, sid);
+      return;
+    }
+    if (v == 'edit') {
+      await _staffForm(context, existing: s);
+      return;
+    }
+    if (v == 'remove') {
+      if (core.staff.khataBalance(sid) != 0) {
+        toast(context, 'Clear the khata first: ${staffBalanceText(core.staff.khataBalance(sid))}', error: true);
+        return;
+      }
+      if (!await confirm(context, 'Remove ${s['name']} from the staff list? Old records stay.') || !context.mounted) return;
+      guarded(context, () {
+        core.staff.update(app.actor!, sid, {'active': 0});
         return true;
       });
       return;
@@ -470,26 +510,29 @@ class _StaffTabState extends State<_StaffTab> {
     }
   }
 
-  Future<bool> _staffForm(BuildContext context) async {
+  Future<bool> _staffForm(BuildContext context, {DbRow? existing}) async {
     final app = AppScope.read(context);
-    final name = TextEditingController();
-    final phone = TextEditingController();
-    final salary = TextEditingController();
-    final salesPct = TextEditingController();
-    final recPct = TextEditingController();
-    final target = TextEditingController();
-    var kind = 'salesman';
+    final e = existing;
+    String money(String k) => (e?[k] as int? ?? 0) == 0 ? '' : Money.format(e![k] as int, symbol: false);
+    String pct(String k) => (e?[k] as int? ?? 0) == 0 ? '' : '${(e![k] as int) / 100}';
+    final name = TextEditingController(text: e?['name'] as String? ?? '');
+    final phone = TextEditingController(text: e?['phone'] as String? ?? '');
+    final salary = TextEditingController(text: money('salary_monthly'));
+    final salesPct = TextEditingController(text: pct('sales_commission_bp'));
+    final recPct = TextEditingController(text: pct('recovery_commission_bp'));
+    final target = TextEditingController(text: money('monthly_sales_target'));
+    var kind = e?['kind'] as String? ?? 'salesman';
     int bp(TextEditingController c) => ((double.tryParse(c.text.trim()) ?? 0) * 100).round();
     final ok = await showDialog<bool>(
       context: context,
       builder: (c) => StatefulBuilder(
         builder: (c, set) => ZDialog(
-          title: const Text('New staff member'),
+          title: Text(e == null ? 'New staff member' : 'Edit ${e['name']}'),
           content: SizedBox(
             width: 420,
             child: SingleChildScrollView(
               child: Column(mainAxisSize: MainAxisSize.min, children: [
-                TextField(controller: name, decoration: InputDecoration(labelText: context.tr('name'))),
+                TextField(key: const Key('staff_name'), controller: name, decoration: InputDecoration(labelText: context.tr('name'))),
                 TextField(controller: phone, decoration: InputDecoration(labelText: context.tr('phone'))),
                 DropdownButtonFormField<String>(
                   initialValue: kind,
@@ -497,7 +540,7 @@ class _StaffTabState extends State<_StaffTab> {
                   items: [for (final k in staffKinds) DropdownMenuItem(value: k, child: Text(k))],
                   onChanged: (v) => set(() => kind = v!),
                 ),
-                MoneyField(controller: salary, label: 'Monthly salary'),
+                MoneyField(key: const Key('staff_salary'), controller: salary, label: 'Monthly salary'),
                 TextField(controller: salesPct, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Sales commission %')),
                 TextField(controller: recPct, keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Recovery commission %')),
                 MoneyField(controller: target, label: 'Monthly sales target'),
@@ -507,7 +550,24 @@ class _StaffTabState extends State<_StaffTab> {
           actions: [
             OutlinedButton(onPressed: () => Navigator.pop(c, false), child: Text(context.tr('cancel'))),
             FilledButton(
+              key: const Key('staff_save'),
               onPressed: () {
+                if (e != null) {
+                  final ok = guarded(c, () {
+                    if (name.text.trim().isEmpty) throw ValidationError('name_required', 'Name required');
+                    if (bp(salesPct) < 0 || bp(salesPct) > 10000 || bp(recPct) < 0 || bp(recPct) > 10000) {
+                      throw ValidationError('bad_commission', 'Commission must be 0 to 100%');
+                    }
+                    app.core.staff.update(app.actor!, e['id'] as String, {
+                      'name': name.text.trim(), 'phone': phone.text.trim().isEmpty ? null : phone.text.trim(), 'kind': kind,
+                      'salary_monthly': paisa(salary), 'sales_commission_bp': bp(salesPct), 'recovery_commission_bp': bp(recPct),
+                      'monthly_sales_target': paisa(target),
+                    });
+                    return true;
+                  });
+                  if (ok == true) Navigator.pop(c, true);
+                  return;
+                }
                 final r = guarded(c, () => app.core.staff.create(app.actor!, name: name.text, kind: kind, phone: phone.text.trim().isEmpty ? null : phone.text.trim(),
                     salary: paisa(salary), salesCommissionBp: bp(salesPct), recoveryCommissionBp: bp(recPct), monthlySalesTarget: paisa(target)));
                 if (r != null) Navigator.pop(c, true);

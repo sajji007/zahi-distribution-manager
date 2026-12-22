@@ -531,6 +531,128 @@ class StaffService {
   }
 
   int advanceBalance(String staffId) => ledger.balance(Acc.staffAdvances, partyType: 'staff', partyId: staffId);
+
+  /// Salary or commission still owed to the staff member.
+  int payable(String staffId) => -ledger.balance(Acc.staffPayable, partyType: 'staff', partyId: staffId);
+
+  /// Staff khata: positive = we owe them, negative = they took it in advance.
+  int khataBalance(String staffId) => payable(staffId) - advanceBalance(staffId);
+
+  /// Salary already recorded for a month ([period] e.g. '2026-12').
+  int salaryRecorded(String staffId, String period) => db.intOf(
+      'SELECT COALESCE(SUM(t.amount),0) FROM staff_transactions t JOIN journal_entries e ON e.id = t.journal_id '
+      "WHERE t.staff_id = ? AND t.kind = 'salary' AND t.period = ? AND e.reversed_by IS NULL",
+      [staffId, period]);
+
+  /// Money given during the month. It first clears what we owe; the rest is
+  /// an advance that [paySalary] takes off by itself.
+  String giveMoney(Actor actor, {required String staffId, required int amount, String method = 'cash', String? note}) {
+    actor.require(Perm.staffManage);
+    ctx.guardWrite();
+    get(staffId);
+    require(amount > 0, 'amount_positive', 'Amount must be more than zero');
+    return db.tx(() {
+      final owed = payable(staffId);
+      final clears = owed <= 0 ? 0 : owed < amount ? owed : amount;
+      return _staffEntry(actor, staffId, 'advance', amount, method, null, note, 'Money given', [
+        JLine.dr(Acc.staffPayable, clears, partyType: 'staff', partyId: staffId, staffId: staffId),
+        JLine.dr(Acc.staffAdvances, amount - clears, partyType: 'staff', partyId: staffId, staffId: staffId),
+        JLine.cr(ledger.accountForMethod(method), amount),
+      ]);
+    });
+  }
+
+  /// Month-end salary. Money already taken is cut by itself, [paid] is given
+  /// now, and anything left (either way) stays in the staff khata.
+  String paySalary(Actor actor, {required String staffId, required String period, required int salary, required int paid,
+      String method = 'cash', String? note}) {
+    actor.require(Perm.staffManage);
+    ctx.guardWrite();
+    get(staffId);
+    require(RegExp(r'^\d{4}-(0[1-9]|1[0-2])$').hasMatch(period), 'bad_period', 'Choose the month');
+    require(salary > 0, 'amount_positive', 'Salary must be more than zero');
+    require(paid >= 0, 'negative', 'Amount cannot be negative');
+    return db.tx(() {
+      final owed = payable(staffId), advance = advanceBalance(staffId);
+      final due = salary + owed - advance;
+      require(paid <= (due > 0 ? due : 0), 'too_much', 'Only ${Money.format(due > 0 ? due : 0)} is left to pay');
+      final cut = advance <= 0 ? 0 : advance < salary + owed ? advance : salary + owed;
+      final change = salary - cut - paid; // added to (or taken off) what we owe
+      return _staffEntry(actor, staffId, 'salary', salary, method, period, note, 'Salary $period', [
+        JLine.dr(Acc.salaries, salary, staffId: staffId),
+        JLine.cr(Acc.staffAdvances, cut, partyType: 'staff', partyId: staffId, staffId: staffId),
+        JLine.cr(ledger.accountForMethod(method), paid),
+        if (change >= 0)
+          JLine.cr(Acc.staffPayable, change, partyType: 'staff', partyId: staffId, staffId: staffId)
+        else
+          JLine.dr(Acc.staffPayable, -change, partyType: 'staff', partyId: staffId, staffId: staffId),
+      ]);
+    });
+  }
+
+  String _staffEntry(Actor actor, String staffId, String kind, int amount, String method, String? period, String? note,
+      String memo, List<JLine> lines) {
+    final id = Ids.newId();
+    final jid = ledger.post(date: ctx.today(), sourceType: 'staff_$kind', sourceId: id, sourceKey: 'staff:$id',
+        memo: note == null || note.isEmpty ? memo : '$memo: $note', createdBy: actor.userId, lines: lines);
+    db.insert('staff_transactions', {
+      'id': id, 'txn_no': ctx.docNo('staff_txn', 'ST-'), 'staff_id': staffId, 'date': ctx.today(), 'kind': kind,
+      'amount': amount, 'period': period, 'method': method, 'account_id': ledger.accountForMethod(method), 'note': note,
+      'journal_id': jid, 'created_by': actor.userId, 'created_at': ctx.now(),
+    });
+    ctx.audit(actor, 'staff.$kind', entity: 'staff', entityId: staffId, details: {'amount': amount, 'period': ?period});
+    return id;
+  }
+
+  /// Staff khata, oldest first: earned, given and the running balance.
+  List<Row> statement(String staffId) {
+    final rows = db.query(
+        'SELECT e.id, e.date, e.memo, e.source_type, e.reversed_by, o.source_type original, '
+        "COALESCE(SUM(CASE WHEN l.party_type = 'staff' AND l.party_id = ?1 THEN l.credit - l.debit END),0) change, "
+        "COALESCE(SUM(CASE WHEN a.subtype IN ('cash','bank','wallet') THEN l.credit - l.debit END),0) cash "
+        'FROM journal_entries e JOIN journal_lines l ON l.entry_id = e.id JOIN accounts a ON a.id = l.account_id '
+        'LEFT JOIN journal_entries o ON o.id = e.reversal_of '
+        "WHERE e.id IN (SELECT entry_id FROM journal_lines WHERE party_type = 'staff' AND party_id = ?1 "
+        "UNION SELECT journal_id FROM staff_transactions WHERE staff_id = ?1 "
+        'UNION SELECT r.reversed_by FROM journal_entries r JOIN staff_transactions t ON t.journal_id = r.id '
+        'WHERE t.staff_id = ?1 AND r.reversed_by IS NOT NULL) '
+        'GROUP BY e.id ORDER BY e.date, e.created_at, e.rowid',
+        [staffId]);
+    var run = 0;
+    return [
+      for (final r in rows)
+        () {
+          final own = '${r['original'] ?? r['source_type']}'.startsWith('staff_');
+          final given = own ? r['cash'] as int : 0;
+          return {
+            'id': r['id'], 'date': r['date'], 'memo': r['memo'], 'earned': (r['change'] as int) + given, 'given': given,
+            'balance': run += r['change'] as int,
+            'can_delete': '${r['source_type']}'.startsWith('staff_') && r['reversed_by'] == null,
+          };
+        }(),
+    ];
+  }
+
+  /// Takes back a wrong salary or payment (an entry id from [statement]).
+  void cancelEntry(Actor actor, String entryId, String reason) {
+    actor.require(Perm.staffManage);
+    actor.require(Perm.accountingReverse);
+    ctx.guardWrite();
+    require(reason.trim().length >= 3, 'reason_required', 'Write a reason (3+ letters)');
+    final t = db.one('SELECT t.*, e.date, e.created_at made FROM staff_transactions t JOIN journal_entries e ON e.id = t.journal_id '
+        'WHERE t.journal_id = ? AND e.reversed_by IS NULL', [entryId]);
+    require(t != null, 'not_found', 'Entry not found or already deleted');
+    require(!ledger.beforeProfitStart(t!['date'] as String, t['made'] as String?), 'before_fresh_start',
+        'This entry is from before the fresh start and cannot be changed');
+    final sid = t['staff_id'] as String;
+    db.tx(() {
+      ledger.reverse(entryId, date: ctx.today(), reason: reason, createdBy: actor.userId);
+      if (advanceBalance(sid) < 0 || payable(sid) < 0) {
+        throw ValidationError('used_later', 'A later salary or payment already counted this. Delete that one first');
+      }
+      ctx.audit(actor, 'staff.cancel', entity: 'staff', entityId: sid, details: {'entry': t['txn_no'], 'amount': t['amount'], 'reason': reason});
+    });
+  }
 }
 
 /// Cities, zones, areas and routes (offline; no paid maps required).

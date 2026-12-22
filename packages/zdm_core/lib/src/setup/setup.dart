@@ -239,6 +239,7 @@ class SetupService {
     'reorder_low_stock': 'Purchase orders (tab in Purchases)',
     'supplier_dues': 'Supplier payments and reminders',
     'expenses': 'Expenses',
+    'staff_pay': 'Staff and salaries',
     'dispatch': 'Dispatch and load sheets',
     'vehicles': 'Vehicles, loading and closing',
     'team_today': 'Team today',

@@ -1,7 +1,7 @@
 name: zdm_app
 description: "Zahi Distribution Manager — Stock • Sales • Delivery • Recovery (Zahi Tech)"
 publish_to: 'none'
-version: 1.4.15+20
+version: 1.4.16+21
 
 environment:
   sdk: ^3.8.0
