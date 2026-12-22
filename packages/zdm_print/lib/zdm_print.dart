@@ -89,6 +89,11 @@ pw.TextDirection _dirOf(String s) => _arabic.hasMatch(s) ? pw.TextDirection.rtl 
 class PdfRenderer {
   /// Printable width of the 80mm roll printer in mm (Printer settings; 72 by default).
   static double roll80Width = 72;
+
+  /// How items print on roll paper (1.4.14, Printer settings): 'line' = name,
+  /// then "35 Bag x 3,950" and the amount in full black; 'table' = columns
+  /// Item | Qty | Rate | Amount.
+  static String rollItems = 'line';
   static PdfPageFormat format(Paper p) => switch (p) {
         Paper.a4 => PdfPageFormat.a4.copyWith(
             marginLeft: 15 * PdfPageFormat.mm, marginRight: 15 * PdfPageFormat.mm,
@@ -398,6 +403,33 @@ class PdfRenderer {
       o.add(dashed());
     });
     part('items', (o) {
+      if (rollItems == 'table' && style != PrintStyle.simple && d.lines.isNotEmpty) {
+        // Thermal printers make grey dots, so every text here is full black.
+        List<pw.Widget> order(List<pw.Widget> w) => d.rtl ? w.reversed.toList() : w;
+        pw.Widget c(String t, {bool num = false, bool head = false}) => pw.Padding(
+              padding: const pw.EdgeInsets.symmetric(vertical: 1.5, horizontal: 1),
+              child: pw.Text(t,
+                  style: pw.TextStyle(fontSize: base, fontWeight: head ? pw.FontWeight.bold : null, color: PdfColors.black),
+                  textAlign: num ? (d.rtl ? pw.TextAlign.left : pw.TextAlign.right) : null,
+                  textDirection: num ? _dirOf(t) : null),
+            );
+        final widths = [const pw.FlexColumnWidth(2.6), const pw.FlexColumnWidth(1.5), const pw.FlexColumnWidth(1.3), const pw.FlexColumnWidth(1.6)];
+        final ws = d.rtl ? widths.reversed.toList() : widths;
+        o.add(pw.Table(
+          columnWidths: {for (var i = 0; i < ws.length; i++) i: ws[i]},
+          children: [
+            pw.TableRow(
+                decoration: const pw.BoxDecoration(border: pw.Border(bottom: pw.BorderSide(width: 0.8))),
+                children: order([for (var i = 0; i < d.columns.length; i++) c(d.columns[i], head: true, num: i > 0)])),
+            for (final l in d.lines)
+              pw.TableRow(
+                  decoration: const pw.BoxDecoration(border: pw.Border(bottom: pw.BorderSide(width: 0.3))),
+                  children: order([c(l.name), c(l.qty, num: true), c(l.rate, num: true), c(l.amount, num: true)])),
+          ],
+        ));
+        o.add(dashed());
+        return;
+      }
       for (final l in d.lines) {
         if (style == PrintStyle.simple) {
           o.add(pw.Row(children: [
@@ -406,9 +438,10 @@ class PdfRenderer {
           ]));
         } else {
           o.add(pw.Text(l.name, style: bold()));
+          // Full black (grey turns into faint dots on thermal paper).
           o.add(pw.Row(children: [
-            pw.Expanded(child: pw.Text('${l.qty} x ${l.rate}', style: pw.TextStyle(color: grey))),
-            pw.Text(l.amount, textDirection: _dirOf(l.amount)),
+            pw.Expanded(child: pw.Text('${l.qty} x ${l.rate}', style: pw.TextStyle(fontSize: base + 0.5, color: PdfColors.black))),
+            pw.Text(l.amount, style: pw.TextStyle(fontSize: base + 0.5, fontWeight: pw.FontWeight.bold), textDirection: _dirOf(l.amount)),
           ]));
           o.add(pw.SizedBox(height: 2));
         }
