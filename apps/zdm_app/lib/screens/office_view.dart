@@ -30,31 +30,18 @@ class _OfficeViewScreenState extends State<OfficeViewScreen> {
 
   Future<void> _open() async {
     final app = AppScope.read(context);
-    // "Sync now" inside the office closes the copy, brings fresh office
-    // data and opens it again.
-    var again = true;
-    while (again && mounted) {
-      again = false;
-      final view = await guardedAsync(context, () => app.openOfficeView());
-      if (view == null || !mounted) return;
-      final r = await Navigator.of(context, rootNavigator: true).push(MaterialPageRoute<String>(builder: (c) {
-        view.onLogout = () => Navigator.of(c).maybePop();
-        return AppScope(state: view, child: _OfficeFrame(at: app.db.setting('office_view_at') ?? ''));
-      }));
-      app.officeViewClosed(view);
-      view.dispose();
-      view.db.close();
-      try {
-        await Directory(view.dataDir).delete(recursive: true);
-      } catch (_) {}
-      if (r == 'sync' && mounted) {
-        final msg = await guardedAsync(context, app.syncNow);
-        if (msg != null && mounted) {
-          toast(context, msg);
-          again = true;
-        }
-      }
-    }
+    final view = await guardedAsync(context, () => app.openOfficeView());
+    if (view == null || !mounted) return;
+    await Navigator.of(context, rootNavigator: true).push(MaterialPageRoute<void>(builder: (c) {
+      view.onLogout = () => Navigator.of(c).maybePop();
+      return AppScope(state: view, child: const OfficeFrame());
+    }));
+    app.officeViewClosed(view);
+    view.dispose();
+    view.db.close();
+    try {
+      await Directory(view.dataDir).delete(recursive: true);
+    } catch (_) {}
   }
 
   @override
@@ -94,56 +81,98 @@ class _OfficeViewScreenState extends State<OfficeViewScreen> {
   }
 }
 
-/// The office menu over the copy, with a strip saying it is view only.
-class _OfficeFrame extends StatelessWidget {
-  final String at;
-  const _OfficeFrame({required this.at});
+/// The office menu over the copy, with one slim line on top: how fresh the
+/// data is, and Sync now. The data keeps itself fresh.
+class OfficeFrame extends StatefulWidget {
+  const OfficeFrame();
+  @override
+  State<OfficeFrame> createState() => _OfficeFrameState();
+}
+
+class _OfficeFrameState extends State<OfficeFrame> {
+  bool busy = false;
+
+  Future<void> _sync(AppState phone) async {
+    setState(() => busy = true);
+    final msg = await guardedAsync(context, phone.syncNow);
+    if (!mounted) return;
+    setState(() => busy = false);
+    if (msg != null) toast(context, msg);
+  }
+
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
+    final phone = app.officeParent!;
     return Scaffold(
+      // The menu inside makes room for the keyboard; doing it here too left
+      // no space for the page.
+      resizeToAvoidBottomInset: false,
       body: Column(children: [
-        SafeArea(
-          bottom: false,
-          child: Container(
-            width: double.infinity,
-            color: Z.g2,
-            padding: const EdgeInsets.fromLTRB(4, 2, 12, 2),
-            child: Row(children: [
-              IconButton(
-                key: const Key('office_close'),
-                tooltip: 'Close office view',
-                icon: const Icon(Icons.close_rounded, color: Colors.white),
-                onPressed: () => Navigator.of(context).maybePop(),
-              ),
-              Expanded(
-                child: ValueListenableBuilder<String?>(
-                  valueListenable: app.officeStatus,
-                  builder: (c, st, _) => Text(
-                    app.viewOnly
-                        ? 'Office data (view only)'
-                        : st == null
-                            ? 'Office: changes go to the PC'
-                            : st == 'sending'
-                                ? 'Saving on the office PC...'
-                                : st == 'saved'
-                                    ? 'Saved on the office PC'
-                                    : 'Not saved: tap X and bring fresh data',
-                    style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13),
-                  ),
+        ColoredBox(
+          color: Z.g2,
+          child: SafeArea(
+            bottom: false,
+            // Same small line on every phone, also with a big phone font.
+            child: MediaQuery.withClampedTextScaling(
+              maxScaleFactor: 1.1,
+              child: SizedBox(
+                key: const Key('office_strip'),
+                height: 34,
+                child: ListenableBuilder(
+                  listenable: Listenable.merge([phone, app.officeStatus]),
+                  builder: (context, _) {
+                    final st = app.officeStatus.value;
+                    final off = phone.lanOnline == false;
+                    final at = localTime(phone.db.setting('office_view_at') ?? '');
+                    final text = switch (st) {
+                      'sending' => 'Saving...',
+                      'again' => 'Last change not saved. Do it again',
+                      _ when app.officeBroken => 'Not saved. Getting fresh data...',
+                      _ when off => 'PC not reachable',
+                      'saved' => 'Saved on PC',
+                      _ => app.viewOnly ? 'View only' : 'Office live',
+                    };
+                    return Row(children: [
+                      SizedBox(
+                        width: 40,
+                        child: IconButton(
+                          key: const Key('office_close'),
+                          tooltip: 'Close office view',
+                          padding: EdgeInsets.zero,
+                          icon: const Icon(Icons.close_rounded, color: Colors.white, size: 20),
+                          onPressed: () => Navigator.of(context).maybePop(),
+                        ),
+                      ),
+                      Icon(Icons.circle, size: 9, color: off || app.officeBroken || st == 'again' ? Colors.amberAccent : Colors.lightGreenAccent),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(at.length > 11 ? '$text • ${at.substring(11)}' : text,
+                            maxLines: 1, overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600, fontSize: 12)),
+                      ),
+                      SizedBox(
+                        width: 44,
+                        child: IconButton(
+                          key: const Key('office_sync_now'),
+                          tooltip: context.tr('sync_now'),
+                          padding: EdgeInsets.zero,
+                          onPressed: busy ? null : () => _sync(phone),
+                          icon: busy
+                              ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                              : const Icon(Icons.sync_rounded, color: Colors.white, size: 20),
+                        ),
+                      ),
+                    ]);
+                  },
                 ),
               ),
-              TextButton.icon(
-                key: const Key('office_sync_now'),
-                onPressed: () => Navigator.of(context).pop('sync'),
-                icon: const Icon(Icons.sync_rounded, color: Colors.white, size: 18),
-                label: Text(context.tr('sync_now'), style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
-              ),
-              if (at.isNotEmpty) Text(localTime(at).length > 11 ? localTime(at).substring(11) : localTime(at), style: const TextStyle(color: Colors.white70, fontSize: 12)),
-            ]),
+            ),
           ),
         ),
-        Expanded(child: MediaQuery.removePadding(context: context, removeTop: true, child: const Shell())),
+        Expanded(
+          child: Builder(builder: (c) => MediaQuery.removePadding(context: c, removeTop: true, child: const Shell())),
+        ),
       ]),
     );
   }

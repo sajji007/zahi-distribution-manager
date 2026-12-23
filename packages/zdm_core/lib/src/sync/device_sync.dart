@@ -509,6 +509,10 @@ class DeviceSync {
     return handleReply(env);
   }
 
+  /// The office data mark of the last Wi-Fi sync ([OfficeSync.officeBase]);
+  /// null with an older office PC.
+  String? officeBaseSeen;
+
   /// Applies an office reply: event results then the snapshot.
   Future<Map<String, Object?>> handleReply(Map<String, Object?> env) async {
     require(env['to'] == deviceId && env['from'] == db.setting('sync_office_id'), 'wrong_device', 'This data is for another device');
@@ -540,6 +544,7 @@ class DeviceSync {
       }
     });
     if (newer && body['snapshot'] != null) applySnapshot((body['snapshot'] as Map).cast<String, Object?>());
+    if (newer) officeBaseSeen = body['base'] as String?;
     db.setSetting('sync_last_ok', core.ctx.now());
     return {'applied': applied, 'conflicts': conflicts, 'rejected': rejected};
   }

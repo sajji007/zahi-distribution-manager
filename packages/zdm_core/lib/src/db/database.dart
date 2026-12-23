@@ -192,6 +192,21 @@ class ZdmDatabase {
         'ON CONFLICT(key) DO UPDATE SET value = excluded.value', [key, value]);
   }
 
+  /// Replaces everything in this open database with the file at [srcPath],
+  /// in place, so open screens go on with the new data. False when the
+  /// file comes from another app version or work is being saved now.
+  Future<bool> replaceWith(String srcPath) async {
+    if (inTransaction) return false;
+    final src = sqlite3.open(srcPath, mode: OpenMode.readOnly);
+    try {
+      if (src.select('PRAGMA user_version').first.values.first != schemaVersion) return false;
+      await src.backup(raw, nPage: -1).drain<void>();
+      return true;
+    } finally {
+      src.close();
+    }
+  }
+
   /// Writes a consistent snapshot of the database to [destPath].
   void snapshotTo(String destPath) {
     raw.execute('VACUUM INTO ?', [destPath]);

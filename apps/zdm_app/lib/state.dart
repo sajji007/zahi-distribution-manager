@@ -29,7 +29,6 @@ class AppState extends ChangeNotifier {
   Timer? _cloudTimer;
   Timer? _lanTimer;
   bool _lanBusy = false;
-  int _lanTicks = 0;
   /// Last Wi-Fi sync result on a phone: null = not tried yet.
   bool? lanOnline;
   DateTime? lanLastOk;
@@ -44,10 +43,6 @@ class AppState extends ChangeNotifier {
     _lanTimer = Timer.periodic(const Duration(seconds: 5), (_) => unawaited(lanTick()));
   }
 
-  /// Live Wi-Fi/LAN sync for a paired phone. Every 10 seconds it sends any
-  /// new work; with nothing to send it still fetches office changes every
-  /// 30 seconds. With no Wi-Fi the call fails quietly and the phone keeps
-  /// working offline; the next tick on Wi-Fi catches up.
   /// Phone: the "Sync now" button. Sends this phone's work and brings the
   /// office changes at once (and the office copy on an owner/admin phone).
   /// Returns a short line for the person.
@@ -75,21 +70,21 @@ class AppState extends ChangeNotifier {
     return office ? 'Synced. Office data is fresh too.' : 'Synced with the office';
   }
 
+  /// Live Wi-Fi/LAN sync for a paired phone, by itself every 5 seconds (his
+  /// ask): sends new work and fetches office changes. With no Wi-Fi the call
+  /// fails quietly and the phone keeps working offline; the next tick on
+  /// Wi-Fi catches up.
   Future<void> lanTick({bool force = false}) async {
     if (_lanBusy || dbPath == ':memory:' && !force || !isFieldDevice) return;
     final host = db.setting('sync_office_host');
     if (host == null || host.isEmpty || db.setting('lan_auto_sync') == 'off') return;
-    _lanTicks++;
-    final hasWork = db.intOf("SELECT COUNT(*) FROM outbox WHERE status IN ('pending','sent')") > 0;
-    // 1.4.12: every 5 seconds (his ask); with nothing to send, every 10 seconds.
-    if (!force && !hasWork && _lanTicks % 2 != 0) return;
     _lanBusy = true;
     try {
       final port = int.tryParse(db.setting('sync_office_port') ?? '') ?? 47321;
       final msg = await device.buildMessage();
       final reply = await SyncClient(host, port, timeout: const Duration(seconds: 8)).post('/zdm/sync', msg);
       await device.handleReply(reply);
-      unawaited(refreshOfficeView().catchError((_) => false));
+      if (_officeCopyOld) unawaited(refreshOfficeView().catchError((_) => false));
       lanOnline = true;
       lanLastOk = DateTime.now();
       notifyListeners();
@@ -284,23 +279,66 @@ class AppState extends ChangeNotifier {
 
   String get officeViewPath => '$dataDir${Platform.pathSeparator}office_view.zdb';
   DateTime? _officeViewTried;
+  bool _officeFetching = false;
+
+  /// On the office copy: the phone's own state, which does the syncing.
+  AppState? officeParent;
+
+  /// The office copy open on this phone now, kept live by [refreshOfficeView].
+  AppState? _openView;
+
+  /// The office data changed since the copy on this phone.
+  bool get _officeCopyOld {
+    final seen = device.officeBaseSeen, v = _openView;
+    if (seen == null || v != null && v.officeBroken) return true;
+    return seen != (v != null ? v.officeBase : db.setting('office_view_base'));
+  }
 
   /// Owner/admin phone: brings a fresh copy of the office data over Wi-Fi
-  /// (at most every 30 seconds unless [force]). Staff phones never get it.
+  /// (at most every 30 seconds, or 5 while the copy is open, unless
+  /// [force]). An open copy gets the new data in place: the person stays on
+  /// the same page. Staff phones never get it.
   Future<bool> refreshOfficeView({bool force = false}) async {
     if (!isFieldDevice || !can(Perm.totalsView) || dbPath == ':memory:') return false;
     final host = db.setting('sync_office_host');
     if (host == null || host.isEmpty) return false;
     final now = DateTime.now();
-    if (!force && _officeViewTried != null && now.difference(_officeViewTried!).inSeconds < 30) return false;
+    if (!force && _officeViewTried != null && now.difference(_officeViewTried!).inSeconds < (_openView == null ? 30 : 4)) return false;
+    final view = _openView;
+    // Work made on the copy is on its way to the PC: wait for it first.
+    if (_officeFetching || view != null && view._officePending > 0) return false;
     _officeViewTried = now;
+    _officeFetching = true;
+    final writes = view?.db.writeSeq;
+    try {
     final port = int.tryParse(db.setting('sync_office_port') ?? '') ?? 47321;
     final bytes = await device.fetchMirror(SyncClient(host, port, timeout: const Duration(seconds: 60)));
     final tmp = File('$officeViewPath.part');
     await tmp.writeAsBytes(bytes, flush: true);
     await tmp.rename(officeViewPath);
+    // Not when something was changed on the copy meanwhile: the next sync
+    // brings data that has it.
+    if (view != null && identical(view, _openView) && view._officePending == 0 && view.db.writeSeq == writes &&
+        await view.db.replaceWith(officeViewPath)) {
+      view._freshData(db.setting('office_view_base'));
+    }
     notifyListeners();
     return true;
+    } finally {
+      _officeFetching = false;
+    }
+  }
+
+  /// Office copy: new office data is in; every screen shows it.
+  void _freshData(String? base) {
+    officeBase = base;
+    core.ledger.clearCache();
+    if (officeBroken) {
+      officeBroken = false;
+      core.ctx.writeBlockReason = _officeBlock!;
+      officeStatus.value = 'again';
+    }
+    notifyListeners();
   }
 
   bool get hasOfficeView => dbPath != ':memory:' && File(officeViewPath).existsSync();
@@ -313,6 +351,9 @@ class AppState extends ChangeNotifier {
   bool officeBroken = false;
   bool officeChanged = false;
   Future<void> _officeChain = Future.value();
+  /// Changes made on the copy that the office PC has not answered yet.
+  int _officePending = 0;
+  String? Function()? _officeBlock;
 
   bool get officeCanEdit =>
       isFieldDevice && can(Perm.setup) && db.setting('office_view_edit') == '1' && (db.setting('office_view_base') ?? '').isNotEmpty;
@@ -331,18 +372,22 @@ class AppState extends ChangeNotifier {
       ..viewOnly = !edit
       ..officeView = true
       ..licenseFrom = this
-      ..actor = c.users.actorFor(actor!.userId);
+      ..actor = c.users.actorFor(actor!.userId)
+      ..officeBase = db.setting('office_view_base')
+      .._officeBlock = c.ctx.writeBlockReason;
+    _openView = s;
+    s.officeParent = this;
     if (!edit) {
       c.ctx.writeBlockReason = () => 'View only: this is a copy of the office data. Make changes on the office PC.';
       return s;
     }
-    s.officeBase = db.setting('office_view_base');
     c.db
       ..journaling = true
       ..onJournal = (batch) {
         final send = officeSendable(batch);
         if (send.isEmpty) return;
-        s._officeChain = s._officeChain.then((_) => _sendOffice(s, send));
+        s._officePending++;
+        s._officeChain = s._officeChain.then((_) => _sendOffice(s, send)).whenComplete(() => s._officePending--);
       };
     return s;
   }
@@ -375,8 +420,10 @@ class AppState extends ChangeNotifier {
   /// After the office copy closes: a copy that was changed is out of date,
   /// so it is not used for changes again until fresh data comes.
   void officeViewClosed(AppState view) {
+    if (identical(view, _openView)) _openView = null;
     if (view.officeChanged || view.officeBroken) {
       db.setSetting('office_view_base', '');
+      _officeViewTried = null;
       unawaited(refreshOfficeView(force: true).catchError((_) => false));
     }
   }
@@ -398,7 +445,14 @@ class AppState extends ChangeNotifier {
   }
 
   Future<int> startServer() async {
-    server ??= SyncServer(office, onSynced: notifyListeners);
+    // Phones sync every few seconds: the screens are redrawn only when
+    // something new came (an order, a recovery), and then at once.
+    var seen = office.officeBase;
+    server ??= SyncServer(office, onSynced: () {
+      if (office.officeBase == seen) return;
+      seen = office.officeBase;
+      notifyListeners();
+    });
     serverPort = await server!.start();
     if (!isFieldDevice) db.setSetting('office_sync_on', '1');
     notifyListeners();

@@ -273,7 +273,8 @@ class _ShellState extends State<Shell> {
           if (!app.viewOnly) _LicenseBanner(state: app.license),
           Expanded(child: AnimatedSwitcher(duration: const Duration(milliseconds: 220), child: KeyedSubtree(key: ValueKey(_more ? '_more' : current), child: body))),
         ]),
-        bottomNavigationBar: _BottomBar(
+        // While typing the page gets the room, not the menu.
+        bottomNavigationBar: Z.compact && MediaQuery.viewInsetsOf(context).bottom > 0 ? null : _BottomBar(
           items: [
             for (final t in tabs)
               _NavItem(t.key, t.icon, context.tr(t.key == 'dashboard' && !app.isFieldDevice ? 'home' : t.key == 'hub_goods' ? 'stock' : t.key),

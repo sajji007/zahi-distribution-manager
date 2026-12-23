@@ -128,6 +128,8 @@ Design
 - He asked to change the PC look: clean white side menu and flat white cards,
   khata banners in the main colour, not yellow (he approved it, 1.4.17). Phone is compact, plain white, one font. Owner
   phone can do every PC job.
+- Phone pages must fit the screen: the office bar on top is one slim line,
+  nothing hidden behind it, also with big phone text and the keyboard open.
 - Products and Stock as small tiles (his pick "B"); other screens arranged
   the same way.
 - Purchase kept simple: Stock shows the low-stock list and an "Add purchase"
@@ -145,8 +147,9 @@ Businesses and data
 - Backup, license and phone pairing are PC-only.
 
 Sync
-- Phones sync only through the PC: auto every 5 s on the same Wi-Fi; the
-  office copy on phones refreshes every 30 s; the PC Sync screen shows each
+- Phones sync only through the PC: by itself every 5 s on the same Wi-Fi, the
+  Sync now button is only an extra (his ask). An open office copy on the
+  owner phone is kept live in place; the PC Sync screen shows each
   phone's last sync time. PC off = staff phones save locally.
 
 Bills and printing

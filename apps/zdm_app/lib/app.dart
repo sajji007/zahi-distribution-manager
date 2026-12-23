@@ -18,7 +18,10 @@ ThemeData zdmTheme(Brightness b, {required bool urdu}) => zahiTheme(b, urdu: urd
 double fitTextScale(MediaQueryData mq, double userScale) {
   final w = mq.size.width;
   final auto = w < 360 ? .92 : w >= 2200 ? 1.15 : w >= 1700 ? 1.07 : 1.0;
-  return (mq.textScaler.scale(14) / 14 * userScale * auto).clamp(.8, 1.8);
+  // A phone set to very big text squeezed the pages (his ask): the phone's
+  // own size counts up to 1.1; Settings > Text size still makes it bigger.
+  final own = mq.textScaler.scale(14) / 14;
+  return ((w < 600 && own > 1.1 ? 1.1 : own) * userScale * auto).clamp(.8, 1.8);
 }
 
 class ZdmApp extends StatelessWidget {

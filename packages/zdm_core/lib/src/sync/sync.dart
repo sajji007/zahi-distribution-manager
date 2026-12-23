@@ -175,7 +175,9 @@ class OfficeSync {
       final r = db.one('SELECT status, result FROM inbox WHERE event_id = ? AND device_id = ?', [id, devId]);
       if (r != null) results.add({'id': id, 'status': r['status'], 'message': r['result']});
     }
-    return _seal(devId, {'results': results, 'snapshot': snapshotFor(devId)});
+    final snapshot = snapshotFor(devId);
+    // The base tells an owner phone when its office copy is out of date.
+    return _seal(devId, {'results': results, 'snapshot': snapshot, 'base': officeBase});
   }
 
   List<Map<String, Object?>> _usualLines(List<String> ids) {

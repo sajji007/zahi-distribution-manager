@@ -14,6 +14,16 @@
   menu, from a customer and from a bill.
 - A bill with returned goods prints "Goods returned" and "Bill after return".
 - A return on a bill from before the fresh start does not change today's profit.
+- Phone sync runs by itself every 5 seconds on the office Wi-Fi, also with
+  nothing to send. The open office copy on the owner phone now gets new data
+  in place (before, it stood still until Sync now). The button stays.
+- A change made on the phone at the same moment as one on the PC: the phone
+  brings fresh data by itself and says to do it again; no need to reopen.
+- The PC redraws only when a phone really brought something new.
+- Owner phone office: the blue bar on top is one slim line. Pages keep their
+  room while typing (the keyboard space was counted twice), the bottom menu
+  hides while typing, and very big phone text no longer squeezes the pages
+  (Settings > Text size still makes text bigger).
 
 ## 1.4.17 (22 December 2026, main jobs in front, new PC look, unverified on devices)
 
