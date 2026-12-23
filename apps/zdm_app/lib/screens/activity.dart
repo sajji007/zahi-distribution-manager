@@ -272,18 +272,18 @@ Future<bool> editEntry(BuildContext context, Map<String, Object?> r) async {
             final rc = core.db.one('SELECT * FROM receipts WHERE id = ?', [id])!;
             core.sales.cancelReceipt(app.actor!, id, why);
             if (choice == 'edit') {
-              core.sales.recordReceipt(app.actor!, customerId: rc['customer_id'] as String, amount: newAmount,
+              core.ledger.remake(rc['journal_id'] as String, () => core.sales.recordReceipt(app.actor!, customerId: rc['customer_id'] as String, amount: newAmount,
                   method: rc['method'] as String, vehicleId: rc['vehicle_id'] as String?, ref: rc['ref'] as String?,
-                  date: rc['date'] as String);
+                  date: rc['date'] as String));
             }
           case 'expense':
             final e = core.db.one('SELECT * FROM expenses WHERE id = ?', [id])!;
             core.expenses.cancel(app.actor!, id, why);
             if (choice == 'edit') {
-              core.expenses.create(app.actor!, categoryId: e['category_id'] as String, amount: newAmount,
+              core.ledger.remake(e['journal_id'] as String, () => core.expenses.create(app.actor!, categoryId: e['category_id'] as String, amount: newAmount,
                   method: e['method'] as String, vehicleId: e['vehicle_id'] as String?, routeId: e['route_id'] as String?,
                   warehouseId: e['warehouse_id'] as String?, staffId: e['staff_id'] as String?,
-                  description: e['description'] as String?, date: e['date'] as String);
+                  description: e['description'] as String?, date: e['date'] as String));
             }
           case 'order':
             core.orders.cancel(app.actor!, id, why);
@@ -291,19 +291,19 @@ Future<bool> editEntry(BuildContext context, Map<String, Object?> r) async {
             final p = core.db.one('SELECT * FROM supplier_payments WHERE id = ?', [id])!;
             core.suppliers.cancelPayment(app.actor!, id, why);
             if (choice == 'edit') {
-              core.suppliers.pay(app.actor!, supplierId: p['supplier_id'] as String, amount: newAmount,
-                  method: p['method'] as String, accountId: p['account_id'] as String?, ref: p['ref'] as String?, date: p['date'] as String);
+              core.ledger.remake(p['journal_id'] as String, () => core.suppliers.pay(app.actor!, supplierId: p['supplier_id'] as String, amount: newAmount,
+                  method: p['method'] as String, accountId: p['account_id'] as String?, ref: p['ref'] as String?, date: p['date'] as String));
             }
           case 'bank_transfer':
             final e = core.db.one('SELECT * FROM journal_entries WHERE id = ?', [id])!;
             final lines = core.db.query('SELECT * FROM journal_lines WHERE entry_id = ?', [id]);
             core.ledger.reverseManual(app.actor!, id, why);
             if (choice == 'edit') {
-              core.ledger.manualJournal(app.actor!, date: e['date'] as String, memo: e['memo'] as String, lines: [
+              core.ledger.remake(id, () => core.ledger.manualJournal(app.actor!, date: e['date'] as String, memo: e['memo'] as String, lines: [
                 for (final l in lines)
                   JLine(l['account_id'] as String,
                       debit: (l['debit'] as int) > 0 ? newAmount : 0, credit: (l['credit'] as int) > 0 ? newAmount : 0),
-              ]);
+              ]));
             }
           case 'cash_handover':
             final h = core.db.one('SELECT * FROM cash_handovers WHERE id = ?', [id])!;

@@ -117,6 +117,7 @@ class ZdmCore {
   void _seed() {
     db.tx(() {
       ledger.seedDefaults();
+      ledger.repairOldMoney();
       expenses.seedCategories();
       users.seedRoles();
       users.markRolesUpgraded();

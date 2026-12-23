@@ -227,8 +227,69 @@ class Ledger {
         ],
       );
       db.exec('UPDATE journal_entries SET reversed_by = ? WHERE id = ?', [rid, entryId]);
+      if (beforeMoneyReset(entryId)) _keepMoney(entryId, 'old_money_kept', date, createdBy: createdBy);
       return rid;
     });
+  }
+
+  /// True when cash and supplier khata were set to 0 (fresh start) after
+  /// this entry was made: its money is already out of today's figures.
+  bool beforeMoneyReset(String entryId) =>
+      db.one("SELECT 1 FROM journal_entries e JOIN journal_entries b ON b.source_type = 'balances_reset' "
+          'AND b.created_at > e.created_at WHERE e.id = ?', [entryId]) != null ||
+      // The corrected copy of such an entry (see [remake]).
+      db.one('SELECT 1 FROM journal_entries WHERE source_key = ?', ['old_money_new:$entryId']) != null;
+
+  /// Books the cash, bank and supplier lines of an old entry against opening
+  /// equity, so deleting or editing it does not bring old money back.
+  /// Customers' udhaar still changes, as the fresh start kept it.
+  void _keepMoney(String entryId, String type, String date, {String? createdBy, bool opposite = false}) {
+    final lines = db.query(
+        'SELECT l.* FROM journal_lines l JOIN accounts a ON a.id = l.account_id '
+        "WHERE l.entry_id = ? AND a.type IN ('asset','liability') AND a.code NOT IN (?, ?)",
+        [entryId, Acc.receivable, Acc.inventory]);
+    if (lines.isEmpty) return;
+    final jl = [
+      for (final l in lines)
+        JLine(l['account_id'] as String,
+            debit: l[opposite ? 'credit' : 'debit'] as int, credit: l[opposite ? 'debit' : 'credit'] as int,
+            partyType: l['party_type'] as String?, partyId: l['party_id'] as String?,
+            vehicleId: l['vehicle_id'] as String?, routeId: l['route_id'] as String?, staffId: l['staff_id'] as String?),
+    ];
+    final net = jl.fold<int>(0, (a, l) => a + l.debit - l.credit);
+    if (net > 0) jl.add(JLine.cr(Acc.openingEquity, net));
+    if (net < 0) jl.add(JLine.dr(Acc.openingEquity, -net));
+    post(date: date, sourceType: type, sourceId: entryId, sourceKey: '$type:$entryId',
+        memo: 'Entry from before the fresh start: cash and supplier khata unchanged', createdBy: createdBy, lines: jl);
+  }
+
+  /// Runs [make] (the corrected copy of [oldEntryId]). When the old entry is
+  /// from before the fresh start, the new one leaves today's cash alone too.
+  void remake(String oldEntryId, void Function() make, {String? createdBy}) {
+    if (!beforeMoneyReset(oldEntryId)) return make();
+    db.tx(() {
+      final had = {for (final r in db.query('SELECT id FROM journal_entries')) r['id']};
+      make();
+      for (final r in db.query('SELECT id, date FROM journal_entries')) {
+        if (!had.contains(r['id'])) _keepMoney(r['id'] as String, 'old_money_new', r['date'] as String, createdBy: createdBy, opposite: true);
+      }
+    });
+  }
+
+  /// Up to 1.4.17, deleting a payment from before the fresh start brought its
+  /// old udhaar and cash back. Puts that right, once per entry.
+  int repairOldMoney() {
+    final rows = db.query(
+        'SELECT e.id, r.date FROM journal_entries e JOIN journal_entries r ON r.id = e.reversed_by '
+        "WHERE EXISTS (SELECT 1 FROM journal_entries b WHERE b.source_type = 'balances_reset' "
+        'AND b.created_at > e.created_at AND b.created_at < r.created_at) '
+        // A later fresh start already set everything to 0 again.
+        "AND NOT EXISTS (SELECT 1 FROM journal_entries b WHERE b.source_type = 'balances_reset' AND b.created_at >= r.created_at) "
+        "AND NOT EXISTS (SELECT 1 FROM journal_entries k WHERE k.source_key = 'old_money_kept:' || e.id)");
+    for (final r in rows) {
+      _keepMoney(r['id'] as String, 'old_money_kept', r['date'] as String);
+    }
+    return rows.length;
   }
 
   /// Manual journal voucher by an accountant.

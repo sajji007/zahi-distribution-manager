@@ -373,6 +373,10 @@ class SupplierService {
     final lines = db.query(
         'SELECT e.date, e.entry_no, e.memo, e.source_type, e.source_id, l.debit, l.credit FROM journal_lines l JOIN journal_entries e ON e.id = l.entry_id '
         "JOIN accounts a ON a.id = l.account_id WHERE l.party_type = 'supplier' AND l.party_id = ? AND a.code IN (?, ?) "
+        // Corrections of entries from before the fresh start cancel out; leave them out of the khata.
+        "AND e.source_type NOT IN ('old_money_kept','old_money_new') "
+        "AND NOT EXISTS (SELECT 1 FROM journal_entries k WHERE k.source_id = CASE e.source_type WHEN 'reversal' THEN e.source_id ELSE e.id END "
+        "AND k.source_type = CASE e.source_type WHEN 'reversal' THEN 'old_money_kept' ELSE 'old_money_new' END) "
         'ORDER BY e.date, e.created_at',
         [supplierId, Acc.payable, Acc.supplierAdvance]);
     var run = 0;

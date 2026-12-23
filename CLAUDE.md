@@ -90,6 +90,10 @@ Folders:
 
 ## Open decisions (ask him, don't decide)
 
+- New Sale on one screen, no scrolling up and down to add items (his ask,
+  after 1.4.17). Pictures sent: PC = products left, cart + payment + Save
+  right; phone = product list with +/- and a fixed total bar, then Payment.
+  Build only after he approves the picture.
 - The public repo still contains the license signing seed and the Android
   keystore. Making the repo private again and/or rotating keys is undecided.
   Rotating the Android key would break in-place updates, so never do it
@@ -175,6 +179,9 @@ Money, profit and fresh start
   (rates) and supplier names; sets stock, purchasing, supplier khata,
   cash/bank, profit and expenses to zero. It is never run automatically by
   an update (updates go to other customers too).
+- Deleting or editing money entries from before the fresh start must not
+  change today's cash, bank or supplier khata (after 1.4.17). Deleted
+  supplier payments are not listed.
 - Reports > Profit and accounts > Profit check (owner/admin).
 - Activity has previous/next day and a date picker. Tapping a bill in a
   customer's khata reprints it or sends it on WhatsApp.

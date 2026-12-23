@@ -1,5 +1,14 @@
 # Release notes
 
+## Next update (not built yet)
+
+- Deleting or editing a payment, recovery, expense or bank transfer from
+  before the fresh start no longer brings old cash or old supplier udhaar
+  back. A deleted old recovery still changes the shop's own udhaar.
+- Entries already deleted that way in 1.4.17 or earlier are put right by
+  themselves, once, when the updated app opens.
+- Deleted supplier payments no longer show in the Supplier payments list.
+
 ## 1.4.17 (22 December 2026, main jobs in front, new PC look, unverified on devices)
 
 - Home page: 12 main jobs in front, one tap each, on PC and phone. New ones: Receive payment, Add purchase, Suppliers, Pay supplier, Staff salary. Each shows only if the user may use it and the feature is on.

@@ -159,7 +159,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
       if (app.can(Perm.setup))
         const Padding(padding: EdgeInsets.fromLTRB(12, 4, 12, 4), child: Text('Tap a payment to edit or delete it.')),
       RowsTable(
-        rows: [for (final p in core.suppliers.payments()) {...p, 'method': PrintLabels.of(p['method'] as String, app.lang)}],
+        rows: [for (final p in core.suppliers.payments()) if (p['status'] == '') {...p, 'method': PrintLabels.of(p['method'] as String, app.lang)}],
         columns: const ['date', 'payment_no', 'supplier', 'amount', 'method', 'ref', 'status'],
         headers: const {'date': 'Date', 'payment_no': 'No', 'supplier': 'Supplier', 'amount': 'Amount', 'method': 'Method',
           'ref': 'Reference', 'status': 'Status'},
