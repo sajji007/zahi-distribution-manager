@@ -10,6 +10,7 @@ import '../ui/product_photo.dart';
 import '../ui/widgets.dart';
 import '../ui/zui.dart';
 import 'customers.dart' show customerBalance;
+import 'returns.dart';
 
 class _Line {
   final DbRow product;
@@ -475,6 +476,16 @@ class _SaleScreenState extends State<SaleScreen> {
       child: PageFrame(
         title: title,
         actions: [
+          if (!widget.orderMode && !app.isFieldDevice && app.can(Perm.salesReturn))
+            TextButton.icon(
+              key: const Key('sale_return'),
+              icon: const Icon(Icons.assignment_return_rounded, size: 19),
+              label: Text(context.tr('return_sale')),
+              onPressed: () async {
+                await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => AppScope(state: app, child: const SalesReturnScreen())));
+                if (mounted) setState(() {});
+              },
+            ),
           if (lines.isNotEmpty)
             IconButton(tooltip: 'Clear', icon: const Icon(Icons.remove_shopping_cart_outlined), onPressed: () => setState(lines.clear)),
         ],

@@ -105,6 +105,10 @@ class PrintLabels {
     'discount': ['Discount', 'رعایت'],
     'tax': ['Tax', 'ٹیکس'],
     'total': ['Total', 'کل'],
+    'returned': ['Goods returned', 'مال واپس'],
+    'returned_short': ['returned', 'واپس'],
+    'after_return': ['Bill after return', 'واپسی کے بعد بل'],
+    'refunded': ['Money refunded', 'رقم واپس'],
     'paid': ['Paid', 'ادا شدہ'],
     'due': ['This bill due', 'اس بل کا بقایا'],
     'balance': ['Total balance', 'کل بقایا'],
@@ -222,8 +226,14 @@ class PrintService {
         'SELECT l.*, p.name, p.name_ur, p.base_unit FROM invoice_lines l JOIN products p ON p.id = l.product_id WHERE l.invoice_id = ? ORDER BY l.rowid',
         [invoiceId])) {
       final free = l['free_base_qty'] as int;
+      // Goods that came back on this bill (not the ones replaced).
+      final back = db.intOf(
+          'SELECT COALESCE(SUM(x.base_qty),0) FROM sales_return_lines x JOIN sales_returns r ON r.id = x.return_id '
+          "WHERE x.invoice_line_id = ? AND r.settlement <> 'replacement'", [l['id']]);
+      final f = l['factor'] as int;
+      final backText = back % f == 0 ? '${back ~/ f} ${l['unit_name']}' : '$back ${l['base_unit']}';
       lines.add(PrintLine(
-          _name(l, lang) + (free > 0 ? ' (+$free ${l['base_unit']} ${_l('free', lang)})' : ''),
+          _name(l, lang) + (free > 0 ? ' (+$free ${l['base_unit']} ${_l('free', lang)})' : '') + (back > 0 ? ' ($backText ${_l('returned_short', lang)})' : ''),
           '${l['qty']} ${l['unit_name']}',
           Money.format(l['price'] as int, symbol: false),
           Money.format(l['line_total'] as int, symbol: false)));
@@ -236,7 +246,9 @@ class PrintService {
         "JOIN accounts a ON a.id = l.account_id WHERE a.code = ? AND l.party_type = 'customer' AND l.party_id = ? "
         'AND e.rowid < (SELECT rowid FROM journal_entries WHERE id = ?)',
         [Acc.receivable, inv['customer_id'], inv['journal_id']]);
-    final bal = previous + total - paid;
+    int returned(String how) => db.intOf('SELECT COALESCE(SUM(total),0) FROM sales_returns WHERE invoice_id = ? AND settlement = ?', [invoiceId, how]);
+    final credited = returned('credit_note'), refunded = returned('cash_refund');
+    final bal = previous + total - credited - paid;
     final cash = (inv['kind'] as String) == 'cash' && paid >= total;
     return PrintDoc(
       lang: lang,
@@ -262,9 +274,12 @@ class PrintService {
         if ((inv['discount'] as int) != 0) PrintKV(_l('discount', lang), _m(inv['discount'] as int)),
         if ((inv['tax'] as int) != 0) PrintKV(_l('tax', lang), _m(inv['tax'] as int)),
         PrintKV(_l('total', lang), _m(total), strong: true),
+        if (credited + refunded > 0) PrintKV(_l('returned', lang), _m(-credited - refunded)),
+        if (credited + refunded > 0) PrintKV(_l('after_return', lang), _m(total - credited - refunded), strong: true),
         if (show('previous')) PrintKV(_l('previous', lang), _m(previous)),
-        if (show('previous')) PrintKV(_l('total_due', lang), _m(previous + total), strong: true),
+        if (show('previous')) PrintKV(_l('total_due', lang), _m(previous + total - credited - refunded), strong: true),
         if (show('paid')) PrintKV(_l('paid', lang), _m(paid)),
+        if (refunded > 0) PrintKV(_l('refunded', lang), _m(refunded)),
         if (show('paid') && show('previous')) PrintKV(_l('balance', lang), _m(bal), strong: true),
         if (show('containers')) ..._containers(inv['customer_id'] as String, lang),
       ],

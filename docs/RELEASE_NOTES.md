@@ -8,6 +8,12 @@
 - Entries already deleted that way in 1.4.17 or earlier are put right by
   themselves, once, when the updated app opens.
 - Deleted supplier payments no longer show in the Supplier payments list.
+- New Return sale screen: find the customer or the bill number, pick the bill,
+  enter the quantity in the bill's own unit (Bag, Carton) or a smaller one.
+  Shows the balance before and after. Opens from New Sale, from the Customers
+  menu, from a customer and from a bill.
+- A bill with returned goods prints "Goods returned" and "Bill after return".
+- A return on a bill from before the fresh start does not change today's profit.
 
 ## 1.4.17 (22 December 2026, main jobs in front, new PC look, unverified on devices)
 

@@ -513,7 +513,11 @@ class SalesService {
       String? jid;
       if (jl.isNotEmpty) {
         jid = ledger.post(date: ctx.today(), sourceType: 'sales_return', sourceId: rid, sourceKey: 'sales_return:$rid',
-            memo: 'Sales return: $reason', createdBy: actor.userId, lines: jl);
+            memo: 'Sales return ${inv['invoice_no']}: $reason', createdBy: actor.userId, lines: jl);
+        // The profit of a bill from before "profit from" was set to 0 already.
+        if (ledger.beforeProfitStart(inv['date'] as String, inv['created_at'] as String?)) {
+          ledger.keepOldProfit(jid, createdBy: actor.userId, opposite: true);
+        }
       }
       db.insert('sales_returns', {
         'id': rid, 'return_no': ctx.docNo('sreturn', 'SR-'), 'invoice_id': invoiceId, 'customer_id': cust,

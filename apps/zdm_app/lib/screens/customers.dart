@@ -495,7 +495,7 @@ class _CustomerDetailState extends State<CustomerDetail> {
               fileName: 'khata-${c['code']}-${to.substring(0, 7)}');
         }),
       if (app.can(Perm.salesReturn))
-        ('sales_return', Icons.assignment_return_rounded, 6, context.tr('returns'), () async {
+        ('sales_return', Icons.assignment_return_rounded, 6, context.tr('return_sale'), () async {
           await Navigator.of(context).push(MaterialPageRoute<void>(
               builder: (_) => AppScope(state: app, child: SalesReturnScreen(customerId: widget.customerId))));
           setState(() {});

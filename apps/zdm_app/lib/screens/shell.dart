@@ -17,6 +17,7 @@ import 'field_team.dart';
 import 'hub.dart';
 import 'office_view.dart';
 import 'recovery_list.dart';
+import 'returns.dart';
 import 'supplier_dues.dart';
 import 'insights.dart';
 import 'license.dart';
@@ -74,7 +75,7 @@ class _ShellState extends State<Shell> {
   static const _groups = <(String, IconData, List<String>)>[
     ('dashboard', Icons.dashboard, ['dashboard']),
     ('new_sale', Icons.point_of_sale, ['new_sale']),
-    ('hub_customers', Icons.people, ['customers', 'recovery_list', 'route']),
+    ('hub_customers', Icons.people, ['customers', 'return_sale', 'recovery_list', 'route']),
     ('hub_goods', Icons.inventory_2, ['products', 'stock', 'purchases', 'suppliers', 'supplier_pays', 'water']),
     ('hub_delivery', Icons.local_shipping, ['orders', 'dispatch', 'vehicles', 'team_today']),
     ('hub_money', Icons.account_balance_wallet, ['expenses', 'staff_pay', 'supplier_dues']),
@@ -152,6 +153,7 @@ class _ShellState extends State<Shell> {
       if (can(Perm.reportsView)) const _Dest('dashboard', Icons.dashboard, DashboardScreen.new),
       if (can(Perm.salesCreate)) const _Dest('new_sale', Icons.point_of_sale, SaleScreen.new),
       if (can(Perm.customersView)) const _Dest('customers', Icons.people, CustomersScreen.new),
+      if (can(Perm.salesReturn)) const _Dest('return_sale', Icons.assignment_return, SalesReturnScreen.new),
       if (can(Perm.productsView)) const _Dest('products', Icons.inventory_2, ProductsScreen.new),
       if (can(Perm.stockView)) const _Dest('stock', Icons.warehouse, StockScreen.new),
       if (can(Perm.purchasesManage)) const _Dest('purchases', Icons.shopping_cart, PurchasesScreen.new),

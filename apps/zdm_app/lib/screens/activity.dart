@@ -7,6 +7,7 @@ import '../state.dart';
 import '../ui/documents.dart';
 import '../ui/widgets.dart';
 import '../ui/zui.dart';
+import 'returns.dart';
 
 /// Every sale, payment, recovery, expense, order and cash handover in one
 /// list with who did it. An admin taps a row to edit or delete it; every
@@ -225,6 +226,9 @@ Future<bool> editEntry(BuildContext context, Map<String, Object?> r) async {
         if (canPrint)
           OutlinedButton.icon(key: const Key('act_print'), icon: const Icon(Icons.print), onPressed: () => Navigator.pop(c, 'print'),
               label: Text(context.tr('print'))),
+        if (type == 'invoice' && app.can(Perm.salesReturn))
+          OutlinedButton.icon(key: const Key('act_return'), icon: const Icon(Icons.assignment_return_rounded), onPressed: () => Navigator.pop(c, 'return'),
+              label: Text(context.tr('return_sale'))),
         if (canDelete)
         OutlinedButton(
           key: const Key('act_delete'),
@@ -237,6 +241,10 @@ Future<bool> editEntry(BuildContext context, Map<String, Object?> r) async {
     ),
   );
   if (choice == null || !context.mounted) return false;
+  if (choice == 'return') {
+    await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => AppScope(state: app, child: SalesReturnScreen(invoiceId: id))));
+    return true;
+  }
   if (choice == 'wa') {
     final cust = core.db.one(
         'SELECT c.whatsapp, c.mobile FROM customers c JOIN ${type == 'invoice' ? 'invoices' : 'receipts'} x ON x.customer_id = c.id WHERE x.id = ?', [id]);

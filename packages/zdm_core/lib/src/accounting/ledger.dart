@@ -443,14 +443,17 @@ class Ledger {
   /// today, its reversal would change today's profit. This books the old
   /// income/expense lines again against opening equity so today's profit
   /// stays as it was (1.4.13).
-  void keepOldProfit(String journalId, {String? createdBy}) {
+  /// [opposite] is for goods returned on such an old bill: the return's own
+  /// lines are taken out of today's profit.
+  void keepOldProfit(String journalId, {String? createdBy, bool opposite = false}) {
     final lines = db.query(
         'SELECT l.* FROM journal_lines l JOIN accounts a ON a.id = l.account_id '
         "WHERE l.entry_id = ? AND a.type IN ('income','expense')", [journalId]);
     if (lines.isEmpty) return;
     final jl = [
       for (final l in lines)
-        JLine(l['account_id'] as String, debit: l['debit'] as int, credit: l['credit'] as int,
+        JLine(l['account_id'] as String,
+            debit: l[opposite ? 'credit' : 'debit'] as int, credit: l[opposite ? 'debit' : 'credit'] as int,
             vehicleId: l['vehicle_id'] as String?, routeId: l['route_id'] as String?, staffId: l['staff_id'] as String?),
     ];
     final net = jl.fold<int>(0, (a, l) => a + l.debit - l.credit);

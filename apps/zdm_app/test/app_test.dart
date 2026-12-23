@@ -490,9 +490,7 @@ void main() {
 
     await tester.pumpWidget(host(s, SalesReturnScreen(customerId: cid)));
     await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const Key('return_invoice')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.textContaining('Rs').last);
+    await tester.tap(find.byKey(Key('return_bill_${s.db.one('SELECT invoice_no FROM invoices WHERE id = ?', [inv])!['invoice_no']}')));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(Key('return_qty_$line')), '3');
     await tester.enterText(find.byKey(const Key('return_reason')), 'Leaking packs');

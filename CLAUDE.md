@@ -183,6 +183,9 @@ Money, profit and fresh start
   change today's cash, bank or supplier khata (after 1.4.17). Deleted
   supplier payments are not listed.
 - Reports > Profit and accounts > Profit check (owner/admin).
+- Return sale (his ask, after 1.4.17): customer name or bill number on top,
+  pick the bill, enter the return. Khata goes down, good stock comes back,
+  and the bill prints the return and the bill total after it.
 - Activity has previous/next day and a date picker. Tapping a bill in a
   customer's khata reprints it or sends it on WhatsApp.
 
