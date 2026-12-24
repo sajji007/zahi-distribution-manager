@@ -13,7 +13,19 @@ class SyncServer {
   final int maxBody;
   /// Called after a phone synced or paired, so the office screen refreshes.
   final void Function()? onSynced;
-  SyncServer(this.office, {this.maxBody = 20 * 1024 * 1024, this.onSynced});
+  /// The other businesses on this PC: their phones get an answer too,
+  /// whichever business is open on the screen.
+  final List<OfficeSync> Function()? others;
+  SyncServer(this.office, {this.maxBody = 20 * 1024 * 1024, this.onSynced, this.others});
+
+  /// The business a message is for. Anything unclear goes to the open one,
+  /// which checks it and refuses it as before.
+  OfficeSync _for(String path, Map<String, Object?> body) {
+    for (final o in others?.call() ?? const <OfficeSync>[]) {
+      if (path == '/zdm/pair' ? o.isPairing(body) : o.isFor(body)) return o;
+    }
+    return office;
+  }
 
   int? get port => _server?.port;
   bool get running => _server != null;
@@ -42,6 +54,7 @@ class SyncServer {
         if (chunks.length > maxBody) throw ValidationError('too_large', 'Sync data too large');
       }
       final body = (jsonDecode(utf8.decode(chunks)) as Map).cast<String, Object?>();
+      final office = _for(req.uri.path, body);
       final Object out = switch (req.uri.path) {
         '/zdm/pair' => await office.completePairing(body),
         '/zdm/sync' => await office.handle(body),

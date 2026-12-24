@@ -46,6 +46,15 @@ class OfficeSync {
     return (id: db.setting('sync_office_id')!, pub: db.setting('sync_office_pub')!);
   }
 
+  /// Is this message from a phone of this business?
+  bool isFor(Map<String, Object?> env) =>
+      env['to'] is String && env['to'] == db.setting('sync_office_id') &&
+      db.one('SELECT 1 FROM devices WHERE id = ?', ['${env['from']}']) != null;
+
+  /// Was this pairing code made in this business?
+  bool isPairing(Map<String, Object?> req) =>
+      req['code'] is String && db.setting('pairing:${req['code']}') != null;
+
   /// Starts pairing a device for a user (and vehicle). Returns the text
   /// to show as a QR code; it contains no secret key.
   Future<Map<String, Object?>> startPairing(Actor actor, {required String deviceName, required String userId,

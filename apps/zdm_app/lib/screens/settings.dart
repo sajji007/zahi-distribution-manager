@@ -5,6 +5,7 @@ import 'package:zdm_core/zdm_core.dart' hide Row;
 import '../i18n.dart';
 import '../state.dart';
 import 'cloud.dart';
+import 'sync.dart' show DevicePairScreen;
 import '../ui/zui.dart';
 import '../ui/documents.dart' show pickFile, pickDefaultPrinter, showDocument, BillPreview;
 import 'package:zdm_print/zdm_print.dart' show PrintLayout;
@@ -38,17 +39,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ListTile(
           leading: const Icon(Icons.person),
           title: Text(app.actor?.displayName ?? ''),
-          subtitle: Text(app.isFieldDevice ? 'Phone connected to ${company['business_name'] ?? 'office'}' : company['business_name'] ?? ''),
+          subtitle: Text(app.isFieldDevice ? 'Phone connected to ${app.businessName.isEmpty ? 'office' : app.businessName}' : company['business_name'] ?? ''),
           trailing: FilledButton.tonalIcon(onPressed: app.logout, icon: const Icon(Icons.logout), label: Text(context.tr('logout'))),
         ),
-        if (!app.isFieldDevice) ...[
+        if (!app.officeView) ...[
           _section(context, 'Businesses'),
           const Text('Each business has its own customers, products, stock, accounts and users.'),
           for (final b in app.businesses.list)
             ListTile(
               dense: true,
               leading: Icon(Icons.store, color: b['id'] == app.businesses.current ? Z.g2 : null),
-              title: Text(b['id'] == app.businesses.current ? (company['business_name'] ?? app.businesses.nameOf(b)) : app.businesses.nameOf(b)),
+              title: Text(b['id'] == app.businesses.current ? (app.businessName.isEmpty ? app.businesses.nameOf(b) : app.businessName) : app.businesses.nameOf(b)),
               trailing: b['id'] == app.businesses.current
                   ? const Text('Open now')
                   : OutlinedButton(
@@ -57,7 +58,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       child: const Text('Open'),
                     ),
             ),
-          if (app.can(Perm.setup))
+          if (app.isFieldDevice)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: OutlinedButton.icon(
+                key: const Key('pair_another'),
+                icon: const Icon(Icons.add_business),
+                label: Text(context.tr('pair_another')),
+                onPressed: () => DevicePairScreen.another(context),
+              ),
+            )
+          else if (app.can(Perm.setup))
             Align(
               alignment: AlignmentDirectional.centerStart,
               child: OutlinedButton.icon(

@@ -328,7 +328,7 @@ class _Sidebar extends StatelessWidget {
               const SizedBox(width: 10),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(app.db.setting('business_name') ?? context.tr('app_name'),
+                  Text(app.businessName.isEmpty ? context.tr('app_name') : app.businessName,
                       maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w800, fontSize: Z.compact ? 14 : 15.5, color: fg)),
                   Text('Zahi Distribution', style: TextStyle(color: fg.withValues(alpha: .65), fontSize: 11.5)),
                 ]),
@@ -565,7 +565,7 @@ class _MorePage extends StatelessWidget {
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(app.actor!.displayName, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 17)),
-                  Text('${app.actor!.roleName} • ${app.db.setting('business_name') ?? ''}',
+                  Text('${app.actor!.roleName} • ${app.businessName}',
                       maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 12.5)),
                 ]),
               ),

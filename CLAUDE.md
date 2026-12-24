@@ -94,12 +94,6 @@ Folders:
   after 1.4.17). Pictures sent: PC = products left, cart + payment + Save
   right; phone = product list with +/- and a fixed total bar, then Payment.
   Build only after he approves the picture.
-- Second business on the phone (his ask, after 1.4.17). Today a phone is
-  paired with one business file only, the login has no business choice on a
-  phone, and the PC answers phones only for the business open on it. Plan
-  told to him: pair the phone once per business, pick the business at login
-  (own data file each on the phone), PC answers phones of both businesses
-  whichever is open. Build only after his yes.
 - The public repo still contains the license signing seed and the Android
   keystore. Making the repo private again and/or rotating keys is undecided.
   Rotating the Android key would break in-place updates, so never do it
@@ -147,6 +141,11 @@ Design
 
 Businesses and data
 - Two businesses fully separate (own data file each, own products and stock).
+- Phones can have both businesses too (his ask, after 1.4.17): the phone joins
+  each one once with its own code ("Connect another business" on the login page
+  and in Settings), the business is picked at login, own data file each. The PC
+  answers phones of every business whichever is open, and the Office sync
+  switch is one for the whole PC.
 - Data and backups live on the install drive (e.g. `D:\ZDM Data` when
   installed off C:). Backups are encrypted with a recovery code: never ask
   him for that code.

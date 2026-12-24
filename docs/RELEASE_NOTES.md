@@ -24,6 +24,15 @@
   room while typing (the keyboard space was counted twice), the bottom menu
   hides while typing, and very big phone text no longer squeezes the pages
   (Settings > Text size still makes text bigger).
+- Second business on the phone: "Connect another business" on the phone's login
+  page and in Settings. On the PC open the other business, make its code in
+  Sync, scan it once. Then the business is picked at login. Each business keeps
+  its own data on the phone; if the scan fails nothing is changed.
+- The PC now answers the phones of every business, whichever one is open on it.
+  Switching Office sync off is for the whole PC.
+- Work left in the business that is not open on the phone is still sent.
+- Daily backup also for a business that is not open on the PC but has phones.
+- The phone shows the business name on the login, menu and home page.
 
 ## 1.4.17 (22 December 2026, main jobs in front, new PC look, unverified on devices)
 

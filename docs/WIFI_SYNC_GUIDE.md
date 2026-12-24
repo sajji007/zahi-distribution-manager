@@ -11,8 +11,9 @@ The office computer is the main copy of the data. Phones work offline all day an
 
 ## Pairing a phone
 1. Office: open **Sync** and turn on **Office sync** (the switch at the top). The screen shows the computer's address.
-2. Office: **Sync → Pair device**, choose the user and vehicle. A QR code and a one-time code appear. The code works once, for a few minutes.
+2. Office: **Sync → Pair a phone**, choose the user and vehicle. A QR code and a one-time code appear. The code works once, for a few minutes.
 3. Phone: open the app, **Connect to office**, scan the QR code.
+   For a second business on the same phone: open that business on the PC, make its code the same way, and on the phone tap **Connect another business** (login page or Settings).
 4. The phone downloads products, customers, prices and its vehicle stock.
 
 ## Daily use

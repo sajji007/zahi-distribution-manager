@@ -37,6 +37,15 @@ class AppState extends ChangeNotifier {
   bool _cloudBusy = false;
   int _cloudTicks = 0;
 
+  /// Office PC: the businesses not open on the screen, kept ready so their
+  /// phones sync too. Phone: see [_sendOthers].
+  final Map<String, OfficeSync> _others = {};
+  Set<String>? _unsent;
+  int _lanTicks = 0;
+
+  /// Port of the office Wi-Fi sync (tests use another one).
+  static int officePort = 47321;
+
   AppState(this.core, {required this.dataDir, required this.dbPath}) {
     _timer = Timer.periodic(const Duration(minutes: 1), (_) => _tick());
     _cloudTimer = Timer.periodic(const Duration(seconds: 30), (_) => unawaited(cloudTick()));
@@ -57,9 +66,10 @@ class AppState extends ChangeNotifier {
       throw ValidationError('no_office', 'Office address unknown: pair this phone again on the office Wi-Fi.');
     }
     final port = int.tryParse(db.setting('sync_office_port') ?? '') ?? 47321;
-    final msg = await device.buildMessage();
+    final d = device;
+    final msg = await d.buildMessage();
     final reply = await SyncClient(host, port, timeout: const Duration(seconds: 15)).post('/zdm/sync', msg);
-    await device.handleReply(reply);
+    await d.handleReply(reply);
     lanOnline = true;
     lanLastOk = DateTime.now();
     var office = false;
@@ -81,9 +91,12 @@ class AppState extends ChangeNotifier {
     _lanBusy = true;
     try {
       final port = int.tryParse(db.setting('sync_office_port') ?? '') ?? 47321;
-      final msg = await device.buildMessage();
+      final d = device; // another business may be opened while waiting
+      final msg = await d.buildMessage();
       final reply = await SyncClient(host, port, timeout: const Duration(seconds: 8)).post('/zdm/sync', msg);
-      await device.handleReply(reply);
+      if (!identical(d, _device)) return;
+      await d.handleReply(reply);
+      if (_lanTicks++ % 3 == 0) await _sendOthers();
       if (_officeCopyOld) unawaited(refreshOfficeView().catchError((_) => false));
       lanOnline = true;
       lanLastOk = DateTime.now();
@@ -95,6 +108,107 @@ class AppState extends ChangeNotifier {
       }
     } finally {
       _lanBusy = false;
+    }
+  }
+
+  /// Phone with more than one business: work left in a business that is not
+  /// open now still goes to the PC. Each one is looked at once after the
+  /// app starts or the business changes, and again until all of it is sent.
+  Future<void> _sendOthers() async {
+    if (dbPath == ':memory:' || officeView) return;
+    final b = businesses;
+    final todo = _unsent ??= {for (final x in b.list) x['id'] as String};
+    for (final id in todo.toList()) {
+      if (id == businesses.current) {
+        todo.remove(id);
+        continue;
+      }
+      final path = _fileOf(id);
+      if (!File(path).existsSync()) {
+        todo.remove(id);
+        continue;
+      }
+      final c = ZdmCore.open(ZdmDatabase.open(path), licensePublicKey: licensePublicKey);
+      try {
+        final d = DeviceSync(c);
+        final host = c.db.setting('sync_office_host') ?? '';
+        if (!d.paired || host.isEmpty || !d.pendingEvents().any((e) => e['status'] == 'pending' || e['status'] == 'sent')) {
+          todo.remove(id);
+          continue;
+        }
+        if (c.db.setting('lan_auto_sync') == 'off') continue;
+        final port = int.tryParse(c.db.setting('sync_office_port') ?? '') ?? 47321;
+        await d.handleReply(await SyncClient(host, port, timeout: const Duration(seconds: 8)).post('/zdm/sync', await d.buildMessage()));
+      } catch (_) {
+        // Tried again a little later.
+      } finally {
+        c.db.close();
+      }
+    }
+  }
+
+  String _fileOf(String id) => '$dataDir${Platform.pathSeparator}${businesses.fileOf(id)}';
+
+  /// Phone: joins one more business of the office. [pair] does the pairing
+  /// on the new, empty file. The businesses already on this phone are not
+  /// touched; if pairing fails, nothing is left behind.
+  Future<void> pairAnotherBusiness(Future<void> Function(ZdmCore core, DeviceSync device) pair) async {
+    final b = businesses;
+    final path = '$dataDir${Platform.pathSeparator}zdm_company_new.db';
+    void clean() {
+      for (final x in ['', '-wal', '-shm']) {
+        final f = File('$path$x');
+        if (f.existsSync()) f.deleteSync();
+      }
+    }
+
+    clean();
+    final c = ZdmCore.open(ZdmDatabase.open(path), licensePublicKey: licensePublicKey);
+    final String name;
+    try {
+      await pair(c, DeviceSync(c));
+      final office = c.db.setting('sync_office_id');
+      if (b.list.any((x) => _settingOf(x['id'] as String, 'sync_office_id') == office)) {
+        throw ValidationError('already_here', _alreadyHere);
+      }
+      // The look and the printer of this phone stay the same.
+      for (final k in const ['ui_lang', 'ui_theme', 'ui_palette', 'ui_text_scale', 'local_printer_name', 'local_printer_url', 'default_paper']) {
+        final v = db.setting(k);
+        if (v != null) c.db.setSetting(k, v);
+      }
+      name = c.db.setting('business_name') ?? c.db.setting('office_business_name') ?? '';
+      c.db.close();
+    } catch (_) {
+      try {
+        c.db.close();
+      } catch (_) {}
+      clean();
+      rethrow;
+    }
+    final id = b.add(name);
+    File(path).renameSync(_fileOf(id));
+    await _openBusiness(id);
+  }
+
+  static const _alreadyHere = 'This business is already on this phone. On the PC open the other business first, then make its code there.';
+
+  /// Stops early, before the code is used up, when the code is for a
+  /// business this phone already has.
+  void checkNewOffice(Object? officeId) {
+    if (officeId != null && businesses.list.any((x) => _settingOf(x['id'] as String, 'sync_office_id') == officeId)) {
+      throw ValidationError('already_here', _alreadyHere);
+    }
+  }
+
+  String? _settingOf(String id, String key) {
+    if (id == businesses.current) return db.setting(key);
+    final path = _fileOf(id);
+    if (!File(path).existsSync()) return null;
+    final other = ZdmDatabase.open(path);
+    try {
+      return other.setting(key);
+    } finally {
+      other.close();
     }
   }
 
@@ -113,7 +227,9 @@ class AppState extends ChangeNotifier {
 
   /// The office PC turns Wi-Fi sync back on by itself if it was on before.
   Future<void> resumeOfficeServer() async {
-    if (isFieldDevice || dbPath == ':memory:' || db.setting('office_sync_on') != '1' || server != null) return;
+    if (isFieldDevice || dbPath == ':memory:' || server != null) return;
+    // One switch for the whole PC: on in any business is on.
+    if (!businesses.list.any((x) => _settingOf(x['id'] as String, 'office_sync_on') == '1')) return;
     try {
       await startServer();
     } catch (_) {
@@ -188,6 +304,8 @@ class AppState extends ChangeNotifier {
 
   /// A phone paired with an office works through the sync outbox.
   bool get isFieldDevice => device.paired;
+  /// Name of the open business; on a phone it comes from the office.
+  String get businessName => db.setting('business_name') ?? db.setting('office_business_name') ?? '';
   bool get isSetUp => core.setup.isSetUp || isFieldDevice;
 
   String get lang => db.setting('ui_lang') ?? db.setting('language') ?? 'en';
@@ -277,7 +395,12 @@ class AppState extends ChangeNotifier {
   /// Set on the office copy: "logout" there just closes the copy.
   VoidCallback? onLogout;
 
-  String get officeViewPath => '$dataDir${Platform.pathSeparator}office_view.zdb';
+  /// Each business on the phone has its own copy.
+  String get officeViewPath {
+    final id = businesses.current;
+    return '$dataDir${Platform.pathSeparator}office_view${id == 'b1' ? '' : '_$id'}.zdb';
+  }
+
   DateTime? _officeViewTried;
   bool _officeFetching = false;
 
@@ -312,14 +435,16 @@ class AppState extends ChangeNotifier {
     final writes = view?.db.writeSeq;
     try {
     final port = int.tryParse(db.setting('sync_office_port') ?? '') ?? 47321;
-    final bytes = await device.fetchMirror(SyncClient(host, port, timeout: const Duration(seconds: 60)));
-    final tmp = File('$officeViewPath.part');
+    final d = device, path = officeViewPath;
+    final bytes = await d.fetchMirror(SyncClient(host, port, timeout: const Duration(seconds: 60)));
+    final tmp = File('$path.part');
     await tmp.writeAsBytes(bytes, flush: true);
-    await tmp.rename(officeViewPath);
+    await tmp.rename(path);
+    if (!identical(d, _device)) return false; // another business was opened meanwhile
     // Not when something was changed on the copy meanwhile: the next sync
     // brings data that has it.
     if (view != null && identical(view, _openView) && view._officePending == 0 && view.db.writeSeq == writes &&
-        await view.db.replaceWith(officeViewPath)) {
+        await view.db.replaceWith(path)) {
       view._freshData(db.setting('office_view_base'));
     }
     notifyListeners();
@@ -438,13 +563,27 @@ class AppState extends ChangeNotifier {
       logout();
     }
     // License is re-checked every hour (trial end, expiry, clock changes).
-    if (DateTime.now().minute == 0) unawaited(refreshLicense());
+    if (DateTime.now().minute == 0) {
+      unawaited(refreshLicense());
+      for (final o in _others.values) {
+        unawaited(o.core.refreshLicense());
+      }
+    }
     // An office PC is often left open for days: check the daily backup
     // every hour too, not only at login.
-    if (DateTime.now().minute == 30) unawaited(autoBackupIfDue());
+    if (DateTime.now().minute == 30) {
+      unawaited(autoBackupIfDue());
+      unawaited(backupOthersIfDue());
+    }
   }
 
-  Future<int> startServer() async {
+  Future<int>? _starting;
+
+  /// Two calls at the same moment (by itself and from the screen) start it once.
+  Future<int> startServer() => _starting ??= _startServer().whenComplete(() => _starting = null);
+
+  Future<int> _startServer() async {
+    if (serverPort != null) return serverPort!;
     // Phones sync every few seconds: the screens are redrawn only when
     // something new came (an order, a recovery), and then at once.
     var seen = office.officeBase;
@@ -452,17 +591,65 @@ class AppState extends ChangeNotifier {
       if (office.officeBase == seen) return;
       seen = office.officeBase;
       notifyListeners();
-    });
-    serverPort = await server!.start();
+    }, others: () => _others.values.toList());
+    serverPort = await server!.start(port: officePort);
     if (!isFieldDevice) db.setSetting('office_sync_on', '1');
+    await _openOthers();
     notifyListeners();
     return serverPort!;
   }
 
+  /// Office PC: opens the businesses that are not on the screen but have
+  /// phones, so those phones keep syncing.
+  Future<void> _openOthers() async {
+    if (isFieldDevice || dbPath == ':memory:') return;
+    _closeOthers();
+    final b = businesses, cur = b.current;
+    for (final x in b.list) {
+      final id = x['id'] as String;
+      if (id == cur || !File(_fileOf(id)).existsSync()) continue;
+      ZdmCore? c;
+      try {
+        c = ZdmCore.open(ZdmDatabase.open(_fileOf(id)), licensePublicKey: licensePublicKey);
+        if (!c.setup.isSetUp || c.db.intOf("SELECT COUNT(*) FROM devices WHERE status = 'active'") == 0) {
+          c.db.close();
+          continue;
+        }
+        await c.refreshLicense();
+        if (businesses.current != cur || server == null) {
+          c.db.close(); // switched or stopped while opening
+          return;
+        }
+        _others[id] = OfficeSync(c);
+      } catch (_) {
+        c?.db.close(); // that business is skipped; the open one goes on
+      }
+    }
+  }
+
+  void _closeOthers() {
+    for (final o in _others.values) {
+      o.db.close();
+    }
+    _others.clear();
+  }
+
   /// [remember] false when stopping only for a restore or reopen.
   Future<void> stopServer({bool remember = true}) async {
-    if (remember && !isFieldDevice) db.setSetting('office_sync_on', '0');
+    if (remember && !isFieldDevice) {
+      db.setSetting('office_sync_on', '0');
+      if (dbPath != ':memory:') {
+        for (final x in businesses.list) {
+          final path = _fileOf(x['id'] as String);
+          if (x['id'] == businesses.current || !File(path).existsSync()) continue;
+          final other = ZdmDatabase.open(path);
+          other.setSetting('office_sync_on', '0');
+          other.close();
+        }
+      }
+    }
     await server?.stop();
+    _closeOthers();
     serverPort = null;
     notifyListeners();
   }
@@ -581,9 +768,13 @@ class AppState extends ChangeNotifier {
   Future<void> _openBusiness(String id) async {
     final b = businesses;
     final file = b.fileOf(id);
-    final name = db.setting('business_name');
-    if (name != null && name.isNotEmpty) b.rename(b.current, name);
+    final name = businessName;
+    if (name.isNotEmpty) b.rename(b.current, name);
     b.setCurrent(id);
+    lanOnline = null;
+    lanLastOk = null;
+    _officeViewTried = null;
+    _unsent = null;
     dbPath = '$dataDir${Platform.pathSeparator}$file';
     await reopen();
     unawaited(resumeOfficeServer());
@@ -623,6 +814,9 @@ class AppState extends ChangeNotifier {
       } finally {
         other.raw.dispose();
       }
+    }
+    for (final o in _others.values) {
+      unawaited(o.core.refreshLicense());
     }
   }
 
@@ -666,11 +860,27 @@ class AppState extends ChangeNotifier {
     try {
       final dir = await backupDir();
       final r = await core.backups.create(actor!, dir, kind: 'auto');
-      await BackupService.prune(dir, keep: int.tryParse(db.setting('backup_keep') ?? '') ?? 30);
+      // The folder can hold backups of every business: keep that many of each.
+      await BackupService.prune(dir, keep: (int.tryParse(db.setting('backup_keep') ?? '') ?? 30) * businesses.list.length);
       await copyBackupOut(r.path);
       return r;
     } catch (_) {
       return null; // recorded in backup history by the core; shown on the Backup screen
+    }
+  }
+
+  /// Phones can now work in a business that is not open on the PC, so its
+  /// daily backup is made too (same folder, its own recovery code).
+  Future<void> backupOthersIfDue() async {
+    for (final o in _others.values.toList()) {
+      try {
+        if (o.db.setting('backup_auto') == 'off' || !o.core.backups.autoDue()) continue;
+        final custom = o.db.setting('backup_dir');
+        final r = await o.core.backups.create(Actor.system(), custom != null && custom.isNotEmpty ? custom : await backupDir(), kind: 'auto');
+        await copyBackupOut(r.path);
+      } catch (_) {
+        // Recorded in that business's own backup history.
+      }
     }
   }
 
@@ -684,7 +894,7 @@ class AppState extends ChangeNotifier {
       final d = Directory(out);
       await d.create(recursive: true);
       await File(path).copy('${d.path}${Platform.pathSeparator}${path.split(Platform.pathSeparator).last}');
-      await BackupService.prune(d.path, keep: 30);
+      await BackupService.prune(d.path, keep: 30 * businesses.list.length);
       db.setSetting('backup_copy_last', core.ctx.now());
     } catch (_) {
       db.setSetting('backup_copy_error', core.ctx.now());
@@ -740,6 +950,7 @@ class AppState extends ChangeNotifier {
     _timer?.cancel();
     _cloudTimer?.cancel();
     _lanTimer?.cancel();
+    _closeOthers();
     super.dispose();
   }
 }

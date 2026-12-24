@@ -5,6 +5,7 @@ import '../state.dart';
 import '../ui/auth_frame.dart';
 import '../ui/widgets.dart';
 import '../ui/zui.dart';
+import 'sync.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -32,7 +33,7 @@ class _LoginScreenState extends State<LoginScreen> {
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     final lic = app.license;
-    final company = app.db.setting('business_name') ?? '';
+    final company = app.businessName;
     return AuthFrame(
       topActions: [
         _LangPill(label: 'English', on: app.lang != 'ur', onTap: () => app.setLang('en'), light: MediaQuery.sizeOf(context).width < 900),
@@ -46,7 +47,7 @@ class _LoginScreenState extends State<LoginScreen> {
           Text(context.tr('welcome_back'), style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
           const SizedBox(height: 2),
           Text(company.isNotEmpty ? company : context.tr('login_hint'), style: TextStyle(color: Z.sub(context), fontWeight: FontWeight.w500)),
-          if (!app.isFieldDevice && app.businesses.list.length > 1) ...[
+          if (app.businesses.list.length > 1) ...[
             const SizedBox(height: 10),
             DropdownButtonFormField<String>(
               key: const Key('login_business'),
@@ -119,6 +120,15 @@ class _LoginScreenState extends State<LoginScreen> {
             icon: Icons.login_rounded,
             onPressed: _go,
           ),
+          if (app.isFieldDevice) ...[
+            const SizedBox(height: 8),
+            TextButton.icon(
+              key: const Key('pair_another'),
+              onPressed: () => DevicePairScreen.another(context),
+              icon: const Icon(Icons.add_business_rounded, size: 20),
+              label: Text(context.tr('pair_another')),
+            ),
+          ],
           const SizedBox(height: 14),
           Text('Zahi Distribution Manager • Zahi Tech', textAlign: TextAlign.center, style: TextStyle(color: Z.sub(context), fontSize: 12)),
         ]),

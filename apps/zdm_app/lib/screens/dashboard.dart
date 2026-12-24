@@ -96,7 +96,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('${_greeting(context)}, ${app.actor!.displayName} 👋',
               maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Z.sub(context), fontSize: 13.5, fontWeight: FontWeight.w500)),
-          Text(app.db.setting('business_name') ?? context.tr('dashboard'),
+          Text(app.businessName.isEmpty ? context.tr('dashboard') : app.businessName,
               maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontSize: Z.compact ? 18 : 22, fontWeight: FontWeight.w800)),
         ]),
       ),

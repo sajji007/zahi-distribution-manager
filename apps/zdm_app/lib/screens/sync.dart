@@ -263,7 +263,7 @@ class _OfficeSyncViewState extends State<_OfficeSyncView> {
             Container(color: Colors.white, padding: const EdgeInsets.all(8), child: QrImageView(data: text, size: 260)),
             const SizedBox(height: 12),
             SelectableText('Code: ${qr['code']}', style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold, letterSpacing: 2)),
-            const Text('On the phone: open Zahi Distribution Manager, choose "Connect to office", and scan this. The code works once, for a few minutes.'),
+            const Text('On the phone: open Zahi Distribution Manager, choose "Connect to office" (or "Connect another business" on the login page), and scan this. The code works once, for a few minutes.'),
             if (qr['cloud_code'] != null) ...[
               const SizedBox(height: 8),
               Text('${context.tr('over_internet')}: ${context.tr('company_code')} ${qr['cloud_code']} • ${context.tr('pair_code')} ${qr['code']}',
@@ -368,7 +368,7 @@ class _DeviceSyncViewState extends State<_DeviceSyncView> {
         Card(
           child: ListTile(
             leading: const Icon(Icons.business),
-            title: Text(app.db.setting('business_name') ?? 'Office'),
+            title: Text(app.businessName.isEmpty ? 'Office' : app.businessName),
             subtitle: Text('Office: ${(app.db.setting('sync_office_host') ?? '').isEmpty ? (app.deviceCloud.ready ? 'internet' : '-') : app.db.setting('sync_office_host')}'
                 '${app.deviceCloud.ready ? ' + internet' : ''} • Last sync: ${app.db.setting('sync_last_ok') ?? 'never'}'),
           ),
@@ -458,7 +458,13 @@ class _DeviceSyncViewState extends State<_DeviceSyncView> {
 
 /// First-time pairing of a phone with the office (from the setup screen).
 class DevicePairScreen extends StatefulWidget {
-  const DevicePairScreen({super.key});
+  /// One more business on a phone that already has one.
+  final bool more;
+  const DevicePairScreen({super.key, this.more = false});
+
+  static void another(BuildContext context) =>
+      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const DevicePairScreen(more: true)));
+
   @override
   State<DevicePairScreen> createState() => _DevicePairScreenState();
 }
@@ -471,6 +477,10 @@ class _DevicePairScreenState extends State<DevicePairScreen> {
   final pairCode = TextEditingController();
   bool scanning = false;
   bool busy = false;
+
+  /// Runs [pair] on this phone's own file, or on a new one for one more business.
+  Future<void> _on(AppState app, Future<void> Function(ZdmCore core, DeviceSync device) pair) =>
+      widget.more ? app.pairAnotherBusiness(pair) : pair(app.core, app.device);
 
   Future<void> _pair(String text) async {
     final app = AppScope.read(context);
@@ -489,13 +499,16 @@ class _DevicePairScreenState extends State<DevicePairScreen> {
     }
     setState(() => busy = true);
     final ok = await guardedAsync(context, () async {
+      if (widget.more) app.checkNewOffice(qr['office']);
       if (qr['host'] != null) {
         try {
-          final req = await app.device.pairingRequest(qr);
-          final resp = await SyncClient(qr['host'] as String, (qr['port'] as int?) ?? 47321).post('/zdm/pair', req);
-          await app.device.finishPairing(qr, resp);
-          app.db.setSetting('sync_office_host', qr['host'] as String);
-          app.db.setSetting('sync_office_port', '${qr['port'] ?? 47321}');
+          await _on(app, (core, device) async {
+            final req = await device.pairingRequest(qr);
+            final resp = await SyncClient(qr['host'] as String, (qr['port'] as int?) ?? 47321).post('/zdm/pair', req);
+            await device.finishPairing(qr, resp);
+            core.db.setSetting('sync_office_host', qr['host'] as String);
+            core.db.setSetting('sync_office_port', '${qr['port'] ?? 47321}');
+          });
           return true;
         } on ZdmException catch (e) {
           // Only "can't reach the office" falls back to the internet.
@@ -505,7 +518,8 @@ class _DevicePairScreenState extends State<DevicePairScreen> {
         }
       }
       // Not on the office Wi-Fi: pair over the internet with ZDM Cloud.
-      await app.deviceCloud.pairByCode(cloudUrl: qr['cloud_url'] as String, companyCode: qr['cloud_code'] as String, pairCode: qr['code'] as String);
+      await _on(app, (core, device) => DeviceCloud(core, device)
+          .pairByCode(cloudUrl: qr['cloud_url'] as String, companyCode: qr['cloud_code'] as String, pairCode: qr['code'] as String));
       return true;
     });
     if (!mounted) return;
@@ -520,9 +534,14 @@ class _DevicePairScreenState extends State<DevicePairScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Connect to office')),
+      appBar: AppBar(title: Text(widget.more ? context.tr('pair_another') : 'Connect to office')),
       body: ListView(padding: const EdgeInsets.all(16), children: [
-        const Text('On the office computer open Sync → Pair device. Then scan the QR code here. '
+        if (widget.more) ...[
+          const Text('On the office computer open the other business first, then make its code there. '
+              'The business already on this phone stays as it is.', style: TextStyle(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 8),
+        ],
+        const Text('On the office computer open Sync → Pair a phone. Then scan the QR code here. '
             'The phone and computer must be on the same Wi-Fi for the first connection.'),
         const SizedBox(height: 12),
         if (isPhone && !scanning)
@@ -566,7 +585,8 @@ class _DevicePairScreenState extends State<DevicePairScreen> {
                   final app = AppScope.read(context);
                   setState(() => busy = true);
                   final ok = await guardedAsync(context, () async {
-                    await app.deviceCloud.pairByCode(cloudUrl: cloudUrl.text, companyCode: companyCode.text, pairCode: pairCode.text);
+                    await _on(app, (core, device) => DeviceCloud(core, device)
+                        .pairByCode(cloudUrl: cloudUrl.text, companyCode: companyCode.text, pairCode: pairCode.text));
                     return true;
                   });
                   if (!mounted) return;
