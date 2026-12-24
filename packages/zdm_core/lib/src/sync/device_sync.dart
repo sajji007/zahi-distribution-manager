@@ -128,11 +128,11 @@ class DeviceSync {
   /// Van sale on the phone. Checks vehicle stock and credit limit the same
   /// way the office will, then queues the invoice.
   ({String id, String invoiceNo, int total}) sell(Actor actor, {required String customerId, required List<SaleLineInput> lines,
-      List<PaymentInput> payments = const [], Map<String, int> empties = const {}, String? notes, String? id,
+      List<PaymentInput> payments = const [], Map<String, int> empties = const {}, String? notes, String? id, int invoiceDiscount = 0,
       List<AttachmentInput> attachments = const [], double? lat, double? lng}) {
     actor.require(Perm.salesCreate);
     final c = _customer(actor, customerId);
-    final draft = core.sales.price(actor, customerId: customerId, lines: lines);
+    final draft = core.sales.price(actor, customerId: customerId, lines: lines, invoiceDiscount: invoiceDiscount);
     final need = <String, int>{};
     for (final l in draft.lines) {
       need[l.input.productId] = (need[l.input.productId] ?? 0) + l.baseQty + l.freeBaseQty;
@@ -159,7 +159,7 @@ class DeviceSync {
       'id': id ?? Ids.newId(), 'customer_id': customerId, 'kind': vehicleId == null ? 'counter' : 'van', 'vehicle_id': vehicleId,
       if (vehicleId == null && db.setting('sync_stock_location_id') != null) 'location_id': db.setting('sync_stock_location_id'),
       'lines': lines.map((l) => l.toJson()).toList(), 'payments': payments.map((p) => p.toJson()).toList(),
-      'empties': empties, 'notes': notes, 'date': core.ctx.today(), 'invoice_no': no,
+      'empties': empties, 'notes': notes, if (invoiceDiscount > 0) 'invoice_discount': invoiceDiscount, 'date': core.ctx.today(), 'invoice_no': no,
       if (attachments.isNotEmpty) 'attachments': [for (final a in attachments) a.toJson()],
       if (lat != null && lng != null) 'lat': lat, if (lat != null && lng != null) 'lng': lng,
     }, effect: {

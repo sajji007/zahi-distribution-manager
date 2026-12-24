@@ -51,13 +51,13 @@ void main() {
     final inv = sell(10);
     final bill = c.customers.balance(shop);
     w.clock.advance(const Duration(minutes: 1));
-    c.stock.resetStockAndProfit(w.owner);
+    c.stock.freshStart(w.owner);
     w.clock.advance(const Duration(minutes: 1));
     int profit() => c.ledger.profitLoss(from: c.ctx.today(), to: c.ctx.today()).netProfit;
-    final before = profit();
+    final before = profit(), stock = c.stock.onHand(p, w.warehouse);
     back(inv, 5);
     expect(profit(), before);
     expect(c.customers.balance(shop), bill ~/ 2);
-    expect(c.stock.onHand(p, w.warehouse), 5);
+    expect(c.stock.onHand(p, w.warehouse), stock + 5);
   });
 }

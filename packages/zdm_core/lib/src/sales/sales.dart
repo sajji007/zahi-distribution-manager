@@ -467,7 +467,10 @@ class SalesService {
         require(r.baseQty > 0 && r.baseQty <= left, 'return_exceeds', 'Return is more than sold quantity ($left left)');
         final base = il['base_qty'] as int;
         final amt = Money.mulDiv(il['line_total'] as int, r.baseQty, base);
-        final c = Money.mulDiv(il['cogs'] as int, r.baseQty, base);
+        // Goods of a bill from before the fresh start come back at today's cost.
+        final c = ledger.beforeProfitStart(inv['date'] as String, inv['created_at'] as String?)
+            ? stock.costOf(il['product_id'] as String, r.baseQty)
+            : Money.mulDiv(il['cogs'] as int, r.baseQty, base);
         final tx = Money.mulDiv(il['tax'] as int, r.baseQty, base);
         amount += amt;
         cost += c;

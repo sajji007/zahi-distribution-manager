@@ -45,6 +45,14 @@ class Ctx {
   }
 
   String now() => clock.nowIso();
+
+  /// SQL condition that leaves out rows of [alias] made before the last fresh
+  /// start (1.4.18). Empty when there was none.
+  String sinceFreshStart(String alias, [String key = 'sales_from_at']) {
+    final at = db.setting(key);
+    return at == null ? '' : " AND $alias.created_at >= '${at.replaceAll("'", '')}'";
+  }
+
   String today() => clock.today();
 
   bool settingBool(String key, {bool def = false}) {

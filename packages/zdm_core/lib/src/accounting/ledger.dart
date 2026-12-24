@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import '../context.dart';
 import '../db/database.dart';
 import '../security/permissions.dart';
@@ -227,27 +229,73 @@ class Ledger {
         ],
       );
       db.exec('UPDATE journal_entries SET reversed_by = ? WHERE id = ?', [rid, entryId]);
-      if (beforeMoneyReset(entryId)) _keepMoney(entryId, 'old_money_kept', date, createdBy: createdBy);
+      final cleared = _clearedSince(entryId);
+      if (cleared.isNotEmpty) _keepMoney(entryId, 'old_money_kept', date, cleared, createdBy: createdBy);
       return rid;
     });
   }
 
-  /// True when cash and supplier khata were set to 0 (fresh start) after
-  /// this entry was made: its money is already out of today's figures.
-  bool beforeMoneyReset(String entryId) =>
-      db.one("SELECT 1 FROM journal_entries e JOIN journal_entries b ON b.source_type = 'balances_reset' "
-          'AND b.created_at > e.created_at WHERE e.id = ?', [entryId]) != null ||
+  /// What a fresh start can set to 0, by account.
+  static String moneyGroup(String code) => switch (code) {
+        Acc.receivable => 'udhaar',
+        Acc.payable || Acc.supplierAdvance => 'supplier',
+        Acc.staffPayable || Acc.staffAdvances => 'staff',
+        _ => 'cash',
+      };
+
+  /// Which of cash, supplier, staff and udhaar a fresh start set to 0 after
+  /// this entry was made: that money is already out of today's figures.
+  Set<String> _clearedSince(String entryId) {
+    final made = db.scalar<String>('SELECT created_at FROM journal_entries WHERE id = ?', [entryId]) ?? '';
+    return {
+      // Up to 1.4.17 a fresh start cleared everything but udhaar.
+      if (db.one("SELECT 1 FROM journal_entries WHERE source_type = 'balances_reset' AND source_id IS NULL AND created_at > ?", [made]) != null)
+        ...const ['cash', 'supplier', 'staff'],
+      for (final r in _resets())
+        if ((r['at'] as String).compareTo(made) > 0) ...(r['groups'] as List).cast<String>(),
       // The corrected copy of such an entry (see [remake]).
-      db.one('SELECT 1 FROM journal_entries WHERE source_key = ?', ['old_money_new:$entryId']) != null;
+      for (final l in db.query('SELECT a.code FROM journal_entries e JOIN journal_lines l ON l.entry_id = e.id '
+          'JOIN accounts a ON a.id = l.account_id WHERE e.source_key = ? AND a.code <> ?', ['old_money_new:$entryId', Acc.openingEquity]))
+        moneyGroup(l['code'] as String),
+    };
+  }
+
+  List<Map> _resets() => (jsonDecode(db.setting('fresh_resets') ?? '[]') as List).cast<Map>();
+
+  /// Fresh start: sets the balances of [groups] to 0 against opening equity.
+  /// Returns how many balances were cleared.
+  int clearBalances(Set<String> groups, {required String date, required String at, String? createdBy}) {
+    if (groups.isEmpty) return 0;
+    final bals = db.query(
+        'SELECT l.account_id acc, a.code, l.party_type pt, l.party_id pid, SUM(l.debit - l.credit) n FROM journal_lines l '
+        "JOIN accounts a ON a.id = l.account_id WHERE a.type IN ('asset','liability') AND a.code <> ? "
+        'GROUP BY l.account_id, l.party_type, l.party_id HAVING n <> 0',
+        [Acc.inventory]).where((b) => groups.contains(moneyGroup(b['code'] as String))).toList();
+    if (bals.isNotEmpty) {
+      final lines = [
+        for (final b in bals)
+          (b['n'] as int) > 0
+              ? JLine.cr(b['acc'] as String, b['n'] as int, partyType: b['pt'] as String?, partyId: b['pid'] as String?)
+              : JLine.dr(b['acc'] as String, -(b['n'] as int), partyType: b['pt'] as String?, partyId: b['pid'] as String?),
+      ];
+      final net = lines.fold<int>(0, (a, l) => a + l.debit - l.credit);
+      if (net > 0) lines.add(JLine.cr(Acc.openingEquity, net));
+      if (net < 0) lines.add(JLine.dr(Acc.openingEquity, -net));
+      post(date: date, sourceType: 'balances_reset', sourceId: groups.join(','), sourceKey: 'balances_reset:$at',
+          memo: 'Set to 0 (fresh start)', createdBy: createdBy, lines: lines);
+    }
+    db.setSetting('fresh_resets', jsonEncode([..._resets(), {'at': at, 'groups': groups.toList()}]));
+    return bals.length;
+  }
 
   /// Books the cash, bank and supplier lines of an old entry against opening
   /// equity, so deleting or editing it does not bring old money back.
-  /// Customers' udhaar still changes, as the fresh start kept it.
-  void _keepMoney(String entryId, String type, String date, {String? createdBy, bool opposite = false}) {
+  /// Only the [groups] the fresh start cleared; the rest still changes.
+  void _keepMoney(String entryId, String type, String date, Set<String> groups, {String? createdBy, bool opposite = false}) {
     final lines = db.query(
-        'SELECT l.* FROM journal_lines l JOIN accounts a ON a.id = l.account_id '
-        "WHERE l.entry_id = ? AND a.type IN ('asset','liability') AND a.code NOT IN (?, ?)",
-        [entryId, Acc.receivable, Acc.inventory]);
+        'SELECT l.*, a.code FROM journal_lines l JOIN accounts a ON a.id = l.account_id '
+        "WHERE l.entry_id = ? AND a.type IN ('asset','liability') AND a.code <> ?",
+        [entryId, Acc.inventory]).where((l) => groups.contains(moneyGroup(l['code'] as String))).toList();
     if (lines.isEmpty) return;
     final jl = [
       for (final l in lines)
@@ -266,12 +314,13 @@ class Ledger {
   /// Runs [make] (the corrected copy of [oldEntryId]). When the old entry is
   /// from before the fresh start, the new one leaves today's cash alone too.
   void remake(String oldEntryId, void Function() make, {String? createdBy}) {
-    if (!beforeMoneyReset(oldEntryId)) return make();
+    final cleared = _clearedSince(oldEntryId);
+    if (cleared.isEmpty) return make();
     db.tx(() {
       final had = {for (final r in db.query('SELECT id FROM journal_entries')) r['id']};
       make();
       for (final r in db.query('SELECT id, date FROM journal_entries')) {
-        if (!had.contains(r['id'])) _keepMoney(r['id'] as String, 'old_money_new', r['date'] as String, createdBy: createdBy, opposite: true);
+        if (!had.contains(r['id'])) _keepMoney(r['id'] as String, 'old_money_new', r['date'] as String, cleared, createdBy: createdBy, opposite: true);
       }
     });
   }
@@ -281,13 +330,13 @@ class Ledger {
   int repairOldMoney() {
     final rows = db.query(
         'SELECT e.id, r.date FROM journal_entries e JOIN journal_entries r ON r.id = e.reversed_by '
-        "WHERE EXISTS (SELECT 1 FROM journal_entries b WHERE b.source_type = 'balances_reset' "
+        "WHERE EXISTS (SELECT 1 FROM journal_entries b WHERE b.source_type = 'balances_reset' AND b.source_id IS NULL "
         'AND b.created_at > e.created_at AND b.created_at < r.created_at) '
         // A later fresh start already set everything to 0 again.
         "AND NOT EXISTS (SELECT 1 FROM journal_entries b WHERE b.source_type = 'balances_reset' AND b.created_at >= r.created_at) "
         "AND NOT EXISTS (SELECT 1 FROM journal_entries k WHERE k.source_key = 'old_money_kept:' || e.id)");
     for (final r in rows) {
-      _keepMoney(r['id'] as String, 'old_money_kept', r['date'] as String);
+      _keepMoney(r['id'] as String, 'old_money_kept', r['date'] as String, const {'cash', 'supplier', 'staff'});
     }
     return rows.length;
   }

@@ -402,16 +402,19 @@ class PageFrame extends StatelessWidget {
   final List<Widget> actions;
   final Widget? fab;
   final PreferredSizeWidget? bottom;
-  const PageFrame({super.key, required this.title, required this.body, this.actions = const [], this.fab, this.bottom});
+  /// Back arrow for a second step inside the same page.
+  final VoidCallback? onBack;
+  const PageFrame({super.key, required this.title, required this.body, this.actions = const [], this.fab, this.bottom, this.onBack});
   @override
   Widget build(BuildContext context) {
     final nav = Navigator.of(context);
     final menu = ShellMenu.of(context);
     Widget? leading;
-    if (nav.canPop()) {
+    if (onBack != null || nav.canPop()) {
+      final back = onBack ?? () => nav.maybePop();
       leading = Z.compact
-          ? IconButton(icon: const Icon(Icons.arrow_back, size: 22), tooltip: 'Back', onPressed: () => nav.maybePop())
-          : Padding(padding: const EdgeInsets.all(7), child: SquareIconButton(icon: Icons.arrow_back, tooltip: 'Back', onTap: () => nav.maybePop()));
+          ? IconButton(icon: const Icon(Icons.arrow_back, size: 22), tooltip: 'Back', onPressed: back)
+          : Padding(padding: const EdgeInsets.all(7), child: SquareIconButton(icon: Icons.arrow_back, tooltip: 'Back', onTap: back));
     } else if (menu != null) {
       leading = Z.compact
           ? IconButton(icon: const Icon(Icons.menu, size: 22), tooltip: 'Menu', onPressed: menu)

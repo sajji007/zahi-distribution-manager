@@ -281,7 +281,8 @@ class PurchaseService {
     require(db.one('SELECT 1 FROM purchase_returns WHERE purchase_id = ?1 UNION ALL '
             'SELECT 1 FROM purchase_lines WHERE purchase_id = ?1 AND returned_base_qty > 0', [purchaseId]) == null,
         'has_returns', 'Goods of this bill were returned to the supplier, so it cannot be changed');
-    require(!ledger.beforeProfitStart(p['date'] as String, p['created_at'] as String?), 'before_fresh_start',
+    require(!ledger.beforeProfitStart(p['date'] as String, p['created_at'] as String?) &&
+        (p['created_at'] as String).compareTo(db.setting('fresh_at') ?? '') >= 0, 'before_fresh_start',
         'This bill is from before the fresh start and cannot be changed');
     return p;
   }

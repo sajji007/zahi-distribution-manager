@@ -229,8 +229,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
           _printerPanel(context),
           SwitchListTile(
             key: const Key('sale_tiles_switch'),
-            title: const Text('Product pictures in New Sale (small boxes)'),
-            subtitle: const Text('Off: add items by typing in the product box'),
+            title: const Text('Product pictures in New Sale'),
+            subtitle: const Text('Off: product boxes without pictures'),
             value: core.db.setting('sale_tiles') == '1',
             onChanged: (v) {
               guarded(context, () {
@@ -329,48 +329,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
         ],
-        // 1.4.13 (his ask): stock, profit and expenses to 0; customers and udhaar stay.
+        // Fresh start with ticks (his ask, 1.4.18): only what is ticked is cleared.
         // Owner only, on the PC only, with the owner's password, a typed word and a backup first.
-        if (app.can(Perm.licenseManage) && !app.isFieldDevice) ...[
-          const SizedBox(height: 18),
-          const Text('Fresh start: keep customers and udhaar', style: TextStyle(fontWeight: FontWeight.w700)),
-          const SizedBox(height: 4),
-          const Text('Stays as it is: customers and their udhaar, products and their rates, supplier names, old bills (as record).\n'
-              'Goes to zero: stock, cash and bank, every supplier khata, profit and expenses up to today.\n'
-              'Then add your stock again with Add purchase at the right purchase rate; profit counts from then. A backup is saved first.'),
-          if (app.db.setting('profit_from') != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 4),
-              child: Text('Profit is counted from ${app.db.setting('profit_from')}.', style: TextStyle(color: Z.sub(context), fontSize: 12.5)),
-            ),
-          const SizedBox(height: 8),
-          Align(
-            alignment: AlignmentDirectional.centerStart,
-            child: OutlinedButton.icon(
-              key: const Key('reset_stock_profit'),
-              style: OutlinedButton.styleFrom(foregroundColor: Colors.red),
-              icon: const Icon(Icons.restart_alt_rounded),
-              label: const Text('Fresh start: keep customers and udhaar'),
-              onPressed: () async {
-                final owner = await askApproval(context, perm: Perm.licenseManage,
-                    what: 'Owner only. Stock, cash, bank, supplier khata, profit and expenses go to zero. Customers, udhaar and products stay.');
-                if (owner == null || !context.mounted) return;
-                final typed = await _ask(context, 'Type ZERO to start fresh (customers and udhaar stay)', '');
-                if (typed?.trim().toUpperCase() != 'ZERO' || !context.mounted) return;
-                String? saved;
-                final r = await guardedAsync(context, () async {
-                  saved = (await core.backups.create(Actor.system(), await app.backupDir(), kind: 'auto')).path;
-                  return core.stock.resetStockAndProfit(owner);
-                });
-                if (r != null && context.mounted) {
-                  toast(context, 'Done. Customers and udhaar are as before. Now add your stock with Add purchase. Backup from just before: '
-                      '${(saved ?? '').split(Platform.pathSeparator).last} (Backup > Restore brings it back).');
-                  setState(() {});
-                }
-              },
-            ),
-          ),
-        ],
+        if (app.can(Perm.licenseManage) && !app.isFieldDevice) const FreshStartBox(),
         _section(context, 'About'),
         const ListTile(
           leading: Icon(Icons.info_outline),
@@ -609,22 +570,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ]),
       ]);
     });
-  }
-
-
-  Future<String?> _ask(BuildContext context, String title, String initial) {
-    final t = TextEditingController(text: initial);
-    return showDialog<String>(
-      context: context,
-      builder: (c) => ZDialog(
-        title: Text(title),
-        content: TextField(controller: t, autofocus: true),
-        actions: [
-          OutlinedButton(onPressed: () => Navigator.pop(c), child: Text(context.tr('cancel'))),
-          FilledButton(onPressed: () => Navigator.pop(c, t.text.trim()), child: Text(context.tr('save'))),
-        ],
-      ),
-    );
   }
 
 
@@ -1167,4 +1112,102 @@ class _SecTile extends StatelessWidget {
           ),
         ),
       );
+}
+
+/// Settings > Fresh start: ticks for what goes to zero.
+class FreshStartBox extends StatefulWidget {
+  const FreshStartBox({super.key});
+  @override
+  State<FreshStartBox> createState() => _FreshStartBoxState();
+}
+
+class _FreshStartBoxState extends State<FreshStartBox> {
+  static const _options = [
+    ('sales', 'Sales, profit and expenses', 'Totals up to now go to zero. Old bills stay only in the customer khata.'),
+    ('supplier', 'Supplier khata and payments', 'Every supplier starts from zero. Supplier names stay.'),
+    ('cash', 'Cash, bank and wallets', 'Cash in hand, bank, JazzCash and EasyPaisa go to zero.'),
+    ('staff', 'Staff khata', 'Money given to staff and salary due go to zero. Staff names stay.'),
+    ('stock', 'Stock', 'Stock goes to zero. Without a tick the stock stays with its cost, and its profit shows when it is sold.'),
+    ('udhaar', 'Customer udhaar', 'Every customer khata goes to zero. Without a tick udhaar stays exactly the same.'),
+    ('customers', 'Customer list', 'Customers are taken off the list. Works only with Customer udhaar ticked.'),
+  ];
+  final ticks = <String>{'sales', 'supplier', 'cash', 'staff'};
+
+  @override
+  Widget build(BuildContext context) {
+    final app = AppScope.of(context);
+    final from = app.db.setting('profit_from');
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      const SizedBox(height: 18),
+      const Text('Fresh start: choose what to clear', style: TextStyle(fontWeight: FontWeight.w700)),
+      const SizedBox(height: 4),
+      const Text('Only what you tick goes to zero. What you leave without a tick stays exactly as it is. '
+          'Products and their rates always stay. A backup is saved first.'),
+      for (final o in _options)
+        CheckboxListTile(
+          key: Key('fresh_${o.$1}'),
+          dense: true,
+          contentPadding: EdgeInsets.zero,
+          controlAffinity: ListTileControlAffinity.leading,
+          title: Text(o.$2, style: const TextStyle(fontWeight: FontWeight.w600)),
+          subtitle: Text(o.$3),
+          value: ticks.contains(o.$1),
+          onChanged: (v) => setState(() {
+            v == true ? ticks.add(o.$1) : ticks.remove(o.$1);
+            // The list can only go together with the udhaar.
+            if (o.$1 == 'customers' && v == true) ticks.add('udhaar');
+            if (o.$1 == 'udhaar' && v != true) ticks.remove('customers');
+          }),
+        ),
+      if (from != null) Text('Profit is counted from $from.', style: TextStyle(color: Z.sub(context), fontSize: 12.5)),
+      const SizedBox(height: 8),
+      Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: OutlinedButton.icon(
+          key: const Key('reset_stock_profit'),
+          style: OutlinedButton.styleFrom(foregroundColor: Colors.red),
+          icon: const Icon(Icons.restart_alt_rounded),
+          label: const Text('Fresh start'),
+          onPressed: ticks.isEmpty ? null : () => _run(app),
+        ),
+      ),
+    ]);
+  }
+
+  Future<void> _run(AppState app) async {
+    String names(bool on) => [for (final o in _options) if (ticks.contains(o.$1) == on) o.$2].join(', ');
+    final keeps = names(false);
+    final owner = await askApproval(context, perm: Perm.licenseManage,
+        what: 'Owner only.\nGoes to zero: ${names(true)}.\nStays the same: ${keeps.isEmpty ? '' : '$keeps, '}Products and rates.');
+    if (owner == null || !mounted) return;
+    final typed = await _ask(context, 'Type ZERO to clear: ${names(true)}', '');
+    if (typed?.trim().toUpperCase() != 'ZERO' || !mounted) return;
+    String? saved;
+    final r = await guardedAsync(context, () async {
+      saved = (await app.core.backups.create(Actor.system(), await app.backupDir(), kind: 'auto')).path;
+      return app.core.stock.freshStart(owner,
+          sales: ticks.contains('sales'), supplier: ticks.contains('supplier'), cash: ticks.contains('cash'), staff: ticks.contains('staff'),
+          stock: ticks.contains('stock'), udhaar: ticks.contains('udhaar'), customers: ticks.contains('customers'));
+    });
+    if (r != null && mounted) {
+      toast(context, 'Done. Everything without a tick is as before. Backup from just before: '
+          '${(saved ?? '').split(Platform.pathSeparator).last} (Backup > Restore brings it back).');
+      setState(() {});
+    }
+  }
+}
+
+Future<String?> _ask(BuildContext context, String title, String initial) {
+  final t = TextEditingController(text: initial);
+  return showDialog<String>(
+    context: context,
+    builder: (c) => ZDialog(
+      title: Text(title),
+      content: TextField(controller: t, autofocus: true),
+      actions: [
+        OutlinedButton(onPressed: () => Navigator.pop(c), child: Text(context.tr('cancel'))),
+        FilledButton(onPressed: () => Navigator.pop(c, t.text.trim()), child: Text(context.tr('save'))),
+      ],
+    ),
+  );
 }

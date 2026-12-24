@@ -330,7 +330,7 @@ void main() {
     expect(c.ledger.balance(Acc.bank), 0);
   });
 
-  test('1.4.13: stock, profit and expenses to zero keeps udhaar; new stock gives real profit; old bill cancel keeps today', () {
+  test('1.4.13: profit and expenses to zero keeps udhaar and stock; new stock gives real profit; old bill cancel keeps today', () {
     final p = w.product('Feed bag', costRs: 0, priceRs: 3400);
     w.opening(p, 50, costRs: 0); // stock came in with no purchase rate
     final cust = w.customer('Mahar Bashir');
@@ -346,15 +346,16 @@ void main() {
 
     final mill = c.suppliers.create(w.owner, name: 'Old mill', openingBalance: w.rs(5000));
     c.suppliers.pay(w.owner, supplierId: mill, amount: w.rs(2000), method: 'cash');
-    final r = c.stock.resetStockAndProfit(w.owner);
+    final r = c.stock.freshStart(w.owner);
     w.clock.advance(const Duration(minutes: 5));
     expect(r['days'], 1);
     expect(c.suppliers.balance(mill), 0);
     expect(c.ledger.balance(Acc.cash), 0);
     expect(c.ledger.profitLoss(from: d, to: d).netProfit, 0);
     expect(c.ledger.customerBalance(cust), udhaar);
-    expect(c.stock.available(p, w.warehouse), 0);
-    expect(c.ledger.balance(Acc.inventory), 0);
+    // 40 bags are still there, at the purchase rate on file.
+    expect(c.stock.available(p, w.warehouse), 40);
+    expect(c.ledger.balance(Acc.inventory), w.rs(40 * 3200));
 
     // New stock at the real rate, then a sale: profit 200 a bag.
     final sup = c.suppliers.create(w.owner, name: 'Mill');

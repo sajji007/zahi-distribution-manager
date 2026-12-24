@@ -67,7 +67,7 @@ void main() {
     final shop = w.customer('Ali', openingRs: 700);
     final sup = c.suppliers.create(w.owner, name: 'Pepsi Co', openingBalance: w.rs(900));
     give(4000);
-    c.stock.resetStockAndProfit(w.owner);
+    c.stock.freshStart(w.owner);
     w.clock.advance(const Duration(minutes: 1));
     expect((staff.khataBalance(id), c.suppliers.balance(sup), bal(Acc.cash)), (0, 0, 0));
     expect(c.customers.balance(shop), w.rs(700));

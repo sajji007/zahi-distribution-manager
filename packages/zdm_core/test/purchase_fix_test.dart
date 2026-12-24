@@ -112,7 +112,7 @@ void main() {
     expect(() => c.purchases.cancelPurchase(w.owner, a, 'mistake'), throwsA(isA<ValidationError>()));
     final b = buy(5, 100, no: 'B-2');
     expect(() => c.purchases.cancelPurchase(w.role('Warehouse Keeper'), b, 'mistake'), throwsA(isA<PermissionDenied>()));
-    c.stock.resetStockAndProfit(w.owner);
+    c.stock.freshStart(w.owner);
     later();
     expect(() => c.purchases.cancelPurchase(w.owner, b, 'mistake'), throwsA(isA<ValidationError>()));
   });

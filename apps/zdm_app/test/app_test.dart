@@ -593,7 +593,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Piece (1)'), findsOneWidget); // the piece barcode picked the piece, not the carton
 
-    await tester.ensureVisible(find.byKey(const Key('proof_signature')));
+    await tester.tap(find.byKey(const Key('sale_more')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('proof_signature')));
     await tester.pumpAndSettle();
     final pad = tester.getCenter(find.byKey(const Key('signature_pad')));
@@ -603,6 +604,8 @@ void main() {
     await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 300)));
     await tester.pumpAndSettle();
     expect(find.text('Signed'), findsOneWidget);
+    await tester.tap(find.byKey(const Key('sale_more_done')));
+    await tester.pumpAndSettle();
     await tester.ensureVisible(find.byKey(const Key('save_sale')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const Key('save_sale')));

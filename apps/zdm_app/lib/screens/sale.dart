@@ -18,14 +18,24 @@ class _Line {
   int _qty;
   int? price; // null = price list
   final qtyText = TextEditingController();
+  final rateText = TextEditingController();
+  final rateFocus = FocusNode();
   _Line(this.product, this.unit, this._qty) {
     qtyText.text = '$_qty';
   }
   int get qty => _qty;
+  /// While typing: an empty or wrong number leaves the old quantity.
+  void typeQty(String v) => _qty = (int.tryParse(v.trim()) ?? 0) > 0 ? int.parse(v.trim()) : _qty;
   set qty(int v) {
     _qty = v;
     if (qtyText.text != '$v') qtyText.text = '$v';
   }
+  void dispose() {
+    qtyText.dispose();
+    rateText.dispose();
+    rateFocus.dispose();
+  }
+
   SaleLineInput get input => SaleLineInput(productId: product['id'] as String, unitId: unit['id'] as String, qty: qty, price: price);
 }
 
@@ -46,6 +56,9 @@ class _SaleScreenState extends State<SaleScreen> {
   void dispose() {
     proof.dispose();
     _prodFocus.dispose();
+    for (final l in lines) {
+      l.dispose();
+    }
     super.dispose();
   }
 
@@ -201,7 +214,7 @@ class _SaleScreenState extends State<SaleScreen> {
       }
       if (app.isFieldDevice) {
         final r = guarded(context, () => app.device.sell(app.actor!, customerId: cid, lines: ls, payments: payments, empties: emp,
-            notes: notes.text.trim().isEmpty ? null : notes.text.trim(), attachments: proof.attachments, lat: proof.lat, lng: proof.lng));
+            invoiceDiscount: paisa(discount), notes: notes.text.trim().isEmpty ? null : notes.text.trim(), attachments: proof.attachments, lat: proof.lat, lng: proof.lng));
         if (r == null) return;
         await _afterSale(c, invoiceNo: r.invoiceNo, total: r.total, paid: payments.fold(0, (a, p) => a + p.amount));
       } else {
@@ -236,13 +249,14 @@ class _SaleScreenState extends State<SaleScreen> {
         e.clear();
       }
       if (widget.customerId == null) customer = null;
+      _paying = false;
     });
   }
 
   Future<void> _afterSale(DbRow c, {String? invoiceId, required String invoiceNo, required int total, required int paid}) async {
     final app = AppScope.read(context);
     final balance = customerBalance(app, c['id'] as String);
-    final snapshot = [for (final l in lines) l];
+    final snapshot = [for (final l in lines) _Line(l.product, l.unit, l.qty)..price = l.price];
     _reset();
     if (!mounted) return;
     await showModalBottomSheet<void>(
@@ -321,167 +335,636 @@ class _SaleScreenState extends State<SaleScreen> {
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     final d = draft(app);
-    final containerTypes = !widget.orderMode && app.moduleOn('containers') ? app.core.containers.types() : const <DbRow>[];
-    for (final t in containerTypes) {
+    _lastDraft = d;
+    _containerTypes = !widget.orderMode && app.moduleOn('containers') ? app.core.containers.types() : const <DbRow>[];
+    for (final t in _containerTypes) {
       empties.putIfAbsent(t['id'] as String, TextEditingController.new);
     }
-    final bal = customer == null ? 0 : customerBalance(app, customer!['id'] as String);
-    _bal = bal;
-    final title = widget.orderMode ? context.tr('book_order') : context.tr('new_sale');
-    final width = MediaQuery.sizeOf(context).width;
-    // Windows: products on the left like a shop, the cart on the right.
-    final split = width >= 900 && !app.isFieldDevice;
-
-    final cart = <Widget>[
-      _customerCard(app, bal),
-      if (!app.isFieldDevice && !widget.orderMode) ...[const SizedBox(height: 12), _sourcePicker(app)],
-      const SizedBox(height: 6),
-      SectionTitle('${context.tr('cart')} (${lines.length})'),
-      for (var i = 0; i < lines.length; i++) _lineTile(app, i, d),
-      _AddButton(key: const Key('add_line'), label: context.tr('add_line'), onTap: addLine),
-      if (!widget.orderMode) ...[
-        SectionTitle(context.tr('paid')),
-        _payment(app, d),
-        for (final t in containerTypes) ...[
-          const SizedBox(height: 12),
-          IntField(controller: empties[t['id']]!, label: '${context.tr('empties_back')}: ${t['name']}'),
-        ],
-      ],
-      const SizedBox(height: 12),
-      TextField(controller: notes, decoration: InputDecoration(labelText: context.tr('notes'), prefixIcon: const Icon(Icons.sticky_note_2_outlined))),
-      if (!widget.orderMode) ...[
-        const SizedBox(height: 10),
-        ProofSection(proof: proof),
-      ],
-      const SizedBox(height: 14),
-      if (d != null) _totals(context, d, bal),
-      const SizedBox(height: 16),
-    ];
-    final saveBar = _SaveBar(
-      total: d?.total ?? 0,
-      count: lines.length,
-      label: widget.orderMode ? context.tr('book_order') : context.tr('save_sale'),
-      hint: split ? 'F10' : null,
-      onSave: saving ? null : save,
-    );
-
-    final Widget body;
-    if (split) {
-      // PC, top to bottom: customer, product box, cart; payment and totals on the right.
-      final right = <Widget>[
-        if (!widget.orderMode) ...[_sourcePicker(app), const SizedBox(height: 6)],
-        if (!widget.orderMode) ...[
-          SectionTitle(context.tr('paid')),
-          _payment(app, d),
-          for (final t in containerTypes) ...[
-            const SizedBox(height: 12),
-            IntField(controller: empties[t['id']]!, label: '${context.tr('empties_back')}: ${t['name']}'),
+    _bal = customer == null ? 0 : customerBalance(app, customer!['id'] as String);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _syncRates());
+    // One screen, nothing to scroll for (his ask, 1.4.18). PC: products left,
+    // cart and payment right. Phone: products first, then the payment page.
+    final pc = MediaQuery.sizeOf(context).width >= 900 && !app.isFieldDevice;
+    final paying = !pc && _paying;
+    final title = widget.orderMode ? context.tr('book_order') : context.tr(paying ? 'payment_page' : 'new_sale');
+    return CallbackShortcuts(
+      bindings: {const SingleActivator(LogicalKeyboardKey.f10): () => saving ? null : save()},
+      child: PopScope(
+        canPop: !paying,
+        onPopInvokedWithResult: (popped, _) {
+          if (!popped) setState(() => _paying = false);
+        },
+        child: PageFrame(
+          title: title,
+          onBack: paying ? () => setState(() => _paying = false) : null,
+          actions: [
+            if (!widget.orderMode && !app.isFieldDevice && !paying && app.can(Perm.salesReturn))
+              TextButton.icon(
+                key: const Key('sale_return'),
+                icon: const Icon(Icons.assignment_return_rounded, size: 19),
+                label: Text(context.tr('return_sale')),
+                onPressed: () async {
+                  await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => AppScope(state: app, child: const SalesReturnScreen())));
+                  if (mounted) setState(() {});
+                },
+              ),
+            if (lines.isNotEmpty && !paying)
+              IconButton(tooltip: 'Clear', icon: const Icon(Icons.remove_shopping_cart_outlined), onPressed: () => setState(lines.clear)),
           ],
-        ],
-        const SizedBox(height: 12),
-        TextField(controller: notes, decoration: InputDecoration(labelText: context.tr('notes'), prefixIcon: const Icon(Icons.sticky_note_2_outlined))),
-        if (!widget.orderMode) ...[const SizedBox(height: 10), ProofSection(proof: proof)],
-        const SizedBox(height: 14),
-        if (d != null) _totals(context, d, bal),
-      ];
-      body = Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Expanded(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 12, 16),
+          body: pc ? _pcBody(app, d) : (paying ? _phonePay(app, d) : _phoneProducts(app, d)),
+        ),
+      ),
+    );
+  }
+
+  bool _paying = false;
+  List<DbRow> _containerTypes = const [];
+
+  /// Shows the price-list rate in each rate box until another one is typed.
+  void _syncRates() {
+    final d = _lastDraft;
+    if (!mounted || d == null) return;
+    for (var i = 0; i < lines.length && i < d.lines.length; i++) {
+      final l = lines[i];
+      if (l.price != null || l.rateFocus.hasFocus) continue;
+      final t = Money.format(d.lines[i].price, symbol: false);
+      if (l.rateText.text != t) l.rateText.text = t;
+    }
+  }
+
+  // ---------- PC ----------
+  Widget _pcBody(AppState app, InvoiceDraft? d) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              _customerCard(app, bal),
+              SizedBox(height: 66, child: _customerCard(app, _bal)),
               const SizedBox(height: 10),
-              _productSearch(app),
-              const SizedBox(height: 10),
-              // 1.4.12 (his ask): with product boxes on, an empty cart stays small
-              // so the boxes get the screen; it grows once items are added.
-              _cartBox(
-                tiles: app.db.setting('sale_tiles') == '1',
-                empty: lines.isEmpty,
+              Expanded(
                 child: ZCard(
-                  padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                  padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     Row(children: [
-                      Text('${context.tr('cart')} (${lines.length})', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
-                      const Spacer(),
-                      TextButton.icon(key: const Key('add_line'), onPressed: addLine, icon: const Icon(Icons.list_alt_rounded, size: 18),
-                          label: const Text('All products')),
+                      Text(context.tr('products'), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                      const SizedBox(width: 10),
+                      Expanded(child: Align(alignment: AlignmentDirectional.centerEnd, child: _sourcePicker(app))),
+                      IconButton(key: const Key('add_line'), tooltip: 'All products', onPressed: addLine, icon: const Icon(Icons.list_alt_rounded, size: 20)),
                     ]),
-                    if (lines.isEmpty && app.db.setting('sale_tiles') == '1')
-                      Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 6),
-                        child: Text('Tap a product below, or type its name or item code above and press Enter', style: TextStyle(color: Z.sub(context))),
-                      )
-                    else
-                      Expanded(
-                        child: lines.isEmpty
-                            ? Center(child: Text('Type a product name or item code above and press Enter', style: TextStyle(color: Z.sub(context))))
-                            : ListView(children: [for (var i = 0; i < lines.length; i++) _lineTile(app, i, d)]),
-                      ),
+                    Expanded(child: _catalog(app)),
                   ]),
                 ),
               ),
-              // Small product picture boxes, only when switched on in Settings.
-              if (app.db.setting('sale_tiles') == '1') ...[const SizedBox(height: 10), Expanded(flex: 3, child: _catalog(app, withSearch: false))],
+            ]),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              SizedBox(height: 66, child: _productSearch(app)),
+              const SizedBox(height: 10),
+              Expanded(
+                child: ZCard(
+                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 12),
+                  child: LayoutBuilder(
+                    builder: (context, c) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      Text('${context.tr('cart')} (${lines.length})', style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                      Expanded(
+                        child: lines.isEmpty
+                            ? Center(
+                                child: Text('Tap a product, or type its name or item code above and press Enter',
+                                    textAlign: TextAlign.center, style: TextStyle(color: Z.sub(context))))
+                            : ListView(children: [for (var i = 0; i < lines.length; i++) _cartRow(app, i, d)]),
+                      ),
+                      const Divider(height: 14),
+                      // On a very low window the payment part scrolls by itself.
+                      ConstrainedBox(
+                        constraints: BoxConstraints(maxHeight: (c.maxHeight - 160).clamp(90, 600)),
+                        child: SingleChildScrollView(child: _pcPay(app, d)),
+                      ),
+                      const SizedBox(height: 10),
+                      _saveButton(d, amount: true, hint: 'F10'),
+                    ]),
+                  ),
+                ),
+              ),
+            ]),
+          ),
+        ]),
+      );
+
+  Widget _pcPay(AppState app, InvoiceDraft? d) => Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (!widget.orderMode) ...[
+          const SizedBox(height: 6),
+          Row(children: [
+            Expanded(child: _cashField()),
+            const SizedBox(width: 8),
+            Expanded(child: _digitalField(app)),
+            const SizedBox(width: 8),
+            Expanded(child: _discountField(app)),
+          ]),
+          if (_containerTypes.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Row(children: [
+              for (final t in _containerTypes)
+                Expanded(child: Padding(padding: const EdgeInsetsDirectional.only(end: 8), child: _emptiesField(t))),
+            ]),
+          ],
+        ],
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          ..._cashPills(d),
+          ZPill(widget.orderMode ? context.tr('notes') : 'Notes / Photo', key: const Key('sale_more'), selected: _hasMore, onTap: _more),
+        ]),
+        if (d != null) ...[const SizedBox(height: 8), _totalStrip(d)],
+      ]);
+
+  /// Total, previous balance, paid and balance after, side by side.
+  Widget _totalStrip(InvoiceDraft d) {
+    final cells = _figures(d);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(color: Z.bgOf(context), borderRadius: BorderRadius.circular(10)),
+      child: Row(children: [
+        for (final f in cells)
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(f.$1, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Z.sub(context), fontSize: 11.5)),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(rs(f.$2), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5, color: f.$3)),
+              ),
+            ]),
+          ),
+      ]),
+    );
+  }
+
+  /// One cart line on one row: name, quantity, rate, amount.
+  Widget _cartRow(AppState app, int i, InvoiceDraft? d) {
+    final l = lines[i];
+    final pid = l.product['id'] as String;
+    final units = app.core.products.units(pid);
+    final priced = d != null && i < d.lines.length ? d.lines[i] : null;
+    final short = _shortText(app, l);
+    final name = Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+      Text(_name(app, l.product), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5, height: 1.15)),
+      if (units.length > 1)
+        _unitPick(units, l)
+      else
+        Text('${l.unit['name']}', style: TextStyle(color: Z.sub(context), fontSize: 11.5)),
+      if (priced != null && priced.freeBaseQty > 0)
+        Text('Free: ${app.core.products.describeQty(pid, priced.freeBaseQty)}', style: TextStyle(color: Z.accent(context), fontSize: 11.5, fontWeight: FontWeight.w600)),
+      if (short != null) Text(short, style: const TextStyle(color: Z.red, fontWeight: FontWeight.w600, fontSize: 11.5)),
+    ]);
+    final tools = <Widget>[
+      _stepper(i, removeAtOne: false),
+      const SizedBox(width: 6),
+      SizedBox(
+        width: 74,
+        child: app.can(Perm.priceOverride)
+            ? TextField(
+                key: Key('rate_$i'),
+                controller: l.rateText,
+                focusNode: l.rateFocus,
+                textAlign: TextAlign.center,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                style: const TextStyle(fontSize: 13.5),
+                decoration: const InputDecoration(isDense: true, contentPadding: EdgeInsets.symmetric(horizontal: 4, vertical: 9)),
+                onTap: () => l.rateText.selection = TextSelection(baseOffset: 0, extentOffset: l.rateText.text.length),
+                onChanged: (v) => setState(() => l.price = v.trim().isEmpty ? null : Money.parse(v)),
+              )
+            : Text(priced == null ? '' : Money.format(priced.price, symbol: false), textAlign: TextAlign.center),
+      ),
+      SizedBox(
+        width: 78,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: AlignmentDirectional.centerEnd,
+          child: Text(priced == null ? '' : Money.format(priced.net, symbol: false),
+              style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14, color: Z.accent(context))),
+        ),
+      ),
+      IconButton(
+        key: Key('del_$i'),
+        tooltip: 'Remove',
+        visualDensity: VisualDensity.compact,
+        icon: Icon(Icons.close_rounded, size: 18, color: Z.sub(context)),
+        onPressed: () => setState(() => lines.removeAt(i)),
+      ),
+    ];
+    return Container(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      decoration: BoxDecoration(border: Border(bottom: BorderSide(color: Z.lineOf(context)))),
+      child: LayoutBuilder(
+        builder: (context, c) => c.maxWidth >= 440
+            ? Row(children: [Expanded(child: name), ...tools])
+            : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                name,
+                const SizedBox(height: 4),
+                SingleChildScrollView(scrollDirection: Axis.horizontal, reverse: true, child: Row(children: tools)),
+              ]),
+      ),
+    );
+  }
+
+  // ---------- phone ----------
+  Widget _phoneProducts(AppState app, InvoiceDraft? d) {
+    _photos ??= ProductPhotos(app.core);
+    final rows = _q.trim().isEmpty ? app.core.products.all(activeOnly: true) : app.core.products.search(_q.trim(), limit: 300);
+    return Column(children: [
+      Padding(padding: const EdgeInsets.fromLTRB(10, 8, 10, 0), child: _customerCard(app, _bal)),
+      if (!app.isFieldDevice) Padding(padding: const EdgeInsets.fromLTRB(10, 8, 10, 0), child: _sourcePicker(app)),
+      Padding(
+        padding: const EdgeInsets.fromLTRB(10, 8, 10, 4),
+        child: TextField(
+          key: const Key('sale_search'),
+          controller: _search,
+          focusNode: _prodFocus,
+          decoration: InputDecoration(
+            isDense: true,
+            prefixIcon: const Icon(Icons.search_rounded),
+            hintText: 'Product name or code',
+            suffixIcon: _q.isEmpty
+                ? IconButton(
+                    key: const Key('add_line'), tooltip: 'Scan or pick', icon: const Icon(Icons.qr_code_scanner_rounded, size: 20), onPressed: addLine)
+                : IconButton(tooltip: 'Clear', icon: const Icon(Icons.close_rounded, size: 20), onPressed: () => setState(() => _q = _search.text = '')),
+          ),
+          onChanged: (v) => setState(() => _q = v),
+          onSubmitted: (v) {
+            final hit = _exact(app, v.trim());
+            if (hit == null) return;
+            setState(() => _q = _search.text = '');
+            _askQty(app, hit);
+          },
+        ),
+      ),
+      Expanded(
+        child: rows.isEmpty
+            ? EmptyState(context.tr('no_data'))
+            : ListView.builder(
+                padding: const EdgeInsets.fromLTRB(10, 2, 10, 10),
+                keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+                itemCount: rows.length,
+                itemBuilder: (context, n) => _phoneRow(app, rows[n], d),
+              ),
+      ),
+      _bar(Row(children: [
+        Expanded(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('${lines.length} ${context.tr('items')}', style: TextStyle(color: Z.sub(context), fontSize: 12)),
+            FittedBox(fit: BoxFit.scaleDown, child: Text(rs(d?.total ?? 0), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 19))),
+          ]),
+        ),
+        const SizedBox(width: 12),
+        FilledButton.icon(
+          key: const Key('sale_next'),
+          style: FilledButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 13)),
+          iconAlignment: IconAlignment.end,
+          icon: const Icon(Icons.arrow_forward_rounded, size: 19),
+          label: Text(context.tr(widget.orderMode ? 'next' : 'payment_page')),
+          onPressed: () {
+            if (customer == null || lines.isEmpty) {
+              toast(context, 'Choose a customer and add at least one product', error: true);
+              return;
+            }
+            FocusScope.of(context).unfocus();
+            setState(() => _paying = true);
+          },
+        ),
+      ])),
+    ]);
+  }
+
+  Widget _phoneRow(AppState app, DbRow p, InvoiceDraft? d) {
+    final id = p['id'] as String;
+    final at = lines.lastIndexWhere((l) => l.product['id'] == id);
+    final priced = d != null && at >= 0 && at < d.lines.length ? d.lines[at] : null;
+    final avail = availableBase(app, id);
+    final short = at < 0 ? null : _shortText(app, lines[at]);
+    final photo = _photos!.of(id);
+    return ZCard(
+      key: Key('cat_${p['sku']}'),
+      margin: const EdgeInsets.only(bottom: 7),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      borderColor: at >= 0 ? Z.g1 : null,
+      onTap: () => at >= 0 ? _editLine(app, lines[at]) : _askQty(app, p),
+      child: Row(children: [
+        if (photo != null) ...[ProductThumb(name: p['name'] as String, photo: photo, size: 40, radius: 8), const SizedBox(width: 8)],
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(_name(app, p), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, height: 1.15)),
+            const SizedBox(height: 2),
+            Text(
+                priced == null
+                    ? '${rs(p['retail_price'])} • ${app.core.products.describeQty(id, avail)}'
+                    : '${rs(priced.price)} / ${priced.unit['name']} • ${app.core.products.describeQty(id, avail)}',
+                style: TextStyle(color: avail > 0 ? Z.sub(context) : Z.red, fontSize: 12)),
+            if (short != null) Text(short, style: const TextStyle(color: Z.red, fontWeight: FontWeight.w600, fontSize: 12)),
+          ]),
+        ),
+        const SizedBox(width: 8),
+        if (at >= 0)
+          _stepper(at, removeAtOne: true)
+        else
+          InkWell(
+            key: Key('add_${p['sku']}'),
+            borderRadius: BorderRadius.circular(10),
+            onTap: () => _addProduct(app, p),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+              decoration: BoxDecoration(color: Z.softOf(context), borderRadius: BorderRadius.circular(10)),
+              child: Text('+ Add', style: TextStyle(color: Z.accent(context), fontWeight: FontWeight.w700)),
+            ),
+          ),
+      ]),
+    );
+  }
+
+  Widget _phonePay(AppState app, InvoiceDraft? d) => Column(children: [
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              ZCard(
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+                child: Column(children: [
+                  for (var i = 0; i < lines.length; i++) _payRow(app, i, d),
+                ]),
+              ),
+              if (!widget.orderMode) ...[
+                const SizedBox(height: 10),
+                _cashField(),
+                const SizedBox(height: 8),
+                Wrap(spacing: 8, runSpacing: 8, children: _cashPills(d)),
+                const SizedBox(height: 8),
+                Row(children: [
+                  Expanded(child: _digitalField(app)),
+                  const SizedBox(width: 8),
+                  Expanded(child: _discountField(app)),
+                ]),
+                for (final t in _containerTypes) ...[const SizedBox(height: 8), _emptiesField(t)],
+              ],
+              const SizedBox(height: 8),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: ZPill(widget.orderMode ? context.tr('notes') : 'Notes / Signature / Photo',
+                    key: const Key('sale_more'), selected: _hasMore, onTap: _more),
+              ),
+              const SizedBox(height: 10),
+              if (d != null)
+                ZCard(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                  child: Column(children: [
+                    for (final f in _figures(d))
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 3),
+                        child: Row(children: [
+                          Expanded(child: Text(f.$1, style: TextStyle(fontWeight: FontWeight.w700, color: f.$3))),
+                          Text(rs(f.$2), style: TextStyle(fontWeight: FontWeight.w800, color: f.$3)),
+                        ]),
+                      ),
+                  ]),
+                ),
             ]),
           ),
         ),
-        Container(
-          width: 420,
-          margin: const EdgeInsets.fromLTRB(0, 0, 16, 16),
-          decoration: BoxDecoration(color: Z.card(context), borderRadius: BorderRadius.circular(18), boxShadow: Z.shadow(context)),
-          clipBehavior: Clip.antiAlias,
-          child: Column(children: [
-            Expanded(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: right),
-              ),
-            ),
-            Padding(padding: const EdgeInsets.all(14), child: saveBar),
-          ]),
-        ),
+        _bar(_saveButton(d)),
       ]);
-    } else {
-      body = Column(children: [
-        Expanded(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: cart),
+
+  /// Item on the payment page; a tap changes quantity, unit or rate.
+  Widget _payRow(AppState app, int i, InvoiceDraft? d) {
+    final l = lines[i];
+    final priced = d != null && i < d.lines.length ? d.lines[i] : null;
+    return InkWell(
+      key: Key('pay_line_$i'),
+      onTap: () => _editLine(app, l),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 7),
+        decoration: BoxDecoration(border: i == lines.length - 1 ? null : Border(bottom: BorderSide(color: Z.lineOf(context)))),
+        child: Row(children: [
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(_name(app, l.product), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
+              Text([
+                '${l.unit['name']}',
+                if (priced != null && priced.freeBaseQty > 0) 'Free: ${app.core.products.describeQty(l.product['id'] as String, priced.freeBaseQty)}',
+              ].join(' • '), style: TextStyle(color: Z.sub(context), fontSize: 11.5)),
+            ]),
           ),
-        ),
-        Container(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
-          decoration: BoxDecoration(
-            color: Z.card(context),
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
-            boxShadow: Z.shadow(context, strength: 1.2),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+            decoration: BoxDecoration(border: Border.all(color: Z.lineOf(context)), borderRadius: BorderRadius.circular(8)),
+            child: Text('${l.qty} × ${priced == null ? '-' : Money.format(priced.price, symbol: false)}'),
           ),
-          child: saveBar,
-        ),
-      ]);
-    }
-    return CallbackShortcuts(
-      bindings: {const SingleActivator(LogicalKeyboardKey.f10): () => saving ? null : save()},
-      child: PageFrame(
-        title: title,
-        actions: [
-          if (!widget.orderMode && !app.isFieldDevice && app.can(Perm.salesReturn))
-            TextButton.icon(
-              key: const Key('sale_return'),
-              icon: const Icon(Icons.assignment_return_rounded, size: 19),
-              label: Text(context.tr('return_sale')),
-              onPressed: () async {
-                await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => AppScope(state: app, child: const SalesReturnScreen())));
-                if (mounted) setState(() {});
-              },
-            ),
-          if (lines.isNotEmpty)
-            IconButton(tooltip: 'Clear', icon: const Icon(Icons.remove_shopping_cart_outlined), onPressed: () => setState(lines.clear)),
-        ],
-        body: body,
+          const SizedBox(width: 10),
+          Text(priced == null ? '' : Money.format(priced.net, symbol: false), style: TextStyle(fontWeight: FontWeight.w800, color: Z.accent(context))),
+        ]),
       ),
     );
+  }
+
+  /// White bar that stays at the bottom of the phone page.
+  Widget _bar(Widget child) => Container(
+        padding: const EdgeInsets.fromLTRB(14, 9, 14, 9),
+        decoration: BoxDecoration(color: Z.card(context), border: Border(top: BorderSide(color: Z.lineOf(context)))),
+        child: SafeArea(top: false, child: child),
+      );
+
+  /// Quantity, unit and rate of one item, or take it out.
+  Future<void> _editLine(AppState app, _Line l) async {
+    final units = app.core.products.units(l.product['id'] as String);
+    await showDialog<void>(
+      context: context,
+      builder: (c) => StatefulBuilder(builder: (c, set) {
+        void change(VoidCallback f) {
+          setState(f);
+          set(() {});
+        }
+
+        return ZDialog(
+          title: Text(_name(app, l.product)),
+          content: SizedBox(
+            width: 320,
+            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              TextField(
+                key: const Key('line_qty'),
+                controller: l.qtyText,
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(labelText: 'Quantity (${l.unit['name']})'),
+                onChanged: (v) => change(() => l.typeQty(v)),
+              ),
+              if (units.length > 1) ...[
+                const SizedBox(height: 10),
+                Wrap(spacing: 8, runSpacing: 8, children: [
+                  for (final u in units)
+                    ZPill('${u['name']} (${u['factor']})', selected: u['id'] == l.unit['id'], onTap: () => change(() => l.unit = u)),
+                ]),
+              ],
+              if (app.can(Perm.priceOverride)) ...[
+                const SizedBox(height: 10),
+                TextField(
+                  key: const Key('line_rate'),
+                  controller: l.rateText,
+                  focusNode: l.rateFocus,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: InputDecoration(labelText: context.tr('rate'), prefixText: 'Rs '),
+                  onChanged: (v) => change(() => l.price = v.trim().isEmpty ? null : Money.parse(v)),
+                ),
+              ],
+            ]),
+          ),
+          actions: [
+            TextButton(
+              key: const Key('line_remove'),
+              onPressed: () {
+                Navigator.pop(c);
+                setState(() => lines.remove(l));
+              },
+              child: const Text('Remove', style: TextStyle(color: Z.red)),
+            ),
+            FilledButton(key: const Key('line_done'), onPressed: () => Navigator.pop(c), child: const Text('Done')),
+          ],
+        );
+      }),
+    );
+    if (mounted && lines.isEmpty) setState(() => _paying = false);
+  }
+
+  // ---------- shared parts ----------
+  String _name(AppState app, DbRow p) => app.lang == 'ur' && (p['name_ur'] as String? ?? '').isNotEmpty ? p['name_ur'] as String : p['name'] as String;
+
+  String? _shortText(AppState app, _Line l) {
+    if (widget.orderMode) return null;
+    final pid = l.product['id'] as String;
+    final avail = availableBase(app, pid);
+    return l.qty * (l.unit['factor'] as int) > avail ? 'Not enough stock here (${app.core.products.describeQty(pid, avail)})' : null;
+  }
+
+  Widget _unitPick(List<DbRow> units, _Line l) => DropdownButtonHideUnderline(
+        child: DropdownButton<String>(
+          isDense: true,
+          value: l.unit['id'] as String,
+          borderRadius: BorderRadius.circular(10),
+          style: TextStyle(color: Z.sub(context), fontSize: 12, fontWeight: FontWeight.w600),
+          items: [for (final u in units) DropdownMenuItem(value: u['id'] as String, child: Text('${u['name']} (${u['factor']})'))],
+          onChanged: (v) => setState(() => l.unit = units.firstWhere((u) => u['id'] == v)),
+        ),
+      );
+
+  Widget _stepper(int i, {required bool removeAtOne}) {
+    final l = lines[i];
+    return QtyStepper(
+      qty: l.qty,
+      onMinus: l.qty > 1 ? () => setState(() => l.qty--) : (removeAtOne ? () => setState(() => lines.removeAt(i)) : null),
+      onPlus: () => setState(() => l.qty++),
+      middle: SizedBox(
+        width: 40,
+        child: TextField(
+          key: Key('qty_$i'),
+          controller: l.qtyText,
+          textAlign: TextAlign.center,
+          keyboardType: TextInputType.number,
+          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+          decoration: const InputDecoration(
+              isDense: true, filled: false, contentPadding: EdgeInsets.symmetric(vertical: 6), border: InputBorder.none,
+              enabledBorder: InputBorder.none, focusedBorder: InputBorder.none),
+          onTap: () => l.qtyText.selection = TextSelection(baseOffset: 0, extentOffset: l.qtyText.text.length),
+          onChanged: (v) => setState(() => l.typeQty(v)),
+        ),
+      ),
+    );
+  }
+
+  Widget _saveButton(InvoiceDraft? d, {bool amount = false, String? hint}) => GradientButton(
+        key: const Key('save_sale'),
+        label: '${widget.orderMode ? context.tr('book_order') : context.tr('save_sale')}${amount && d != null ? '   ${rs(d.total)}' : ''}',
+        icon: Icons.check_circle_rounded,
+        colors: Z.orange,
+        height: 48,
+        onPressed: saving ? null : save,
+        trailing: hint == null ? null : KeyHint(hint, color: Colors.white),
+      );
+
+  Widget _cashField() => MoneyField(key: const Key('sale_cash'), controller: cash, label: context.tr('cash'), onChanged: (_) => setState(() {}));
+
+  /// JazzCash, EasyPaisa, bank or cheque: the arrow in the box changes it.
+  Widget _digitalField(AppState app) => TextFormField(
+        key: const Key('sale_digital'),
+        controller: digital,
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        decoration: InputDecoration(
+          labelText: PrintLabels.of(digitalMethod, app.lang),
+          prefixText: 'Rs ',
+          suffixIcon: PopupMenuButton<String>(
+            key: const Key('sale_method'),
+            tooltip: 'JazzCash, EasyPaisa, bank, cheque',
+            icon: const Icon(Icons.arrow_drop_down_rounded),
+            onSelected: (m) => setState(() => digitalMethod = m),
+            itemBuilder: (_) => [
+              for (final m in ['jazzcash', 'easypaisa', 'bank', 'cheque']) PopupMenuItem(value: m, child: Text(PrintLabels.of(m, app.lang))),
+            ],
+          ),
+        ),
+        onChanged: (_) => setState(() {}),
+      );
+
+  Widget _discountField(AppState app) =>
+      MoneyField(key: const Key('sale_discount'), controller: discount, label: 'Discount', onChanged: (_) => setState(() {}));
+
+  Widget _emptiesField(DbRow t) => IntField(controller: empties[t['id']]!, label: '${context.tr('empties_back')}: ${t['name']}');
+
+  List<Widget> _cashPills(InvoiceDraft? d) => [
+        if (d != null && !widget.orderMode) ...[
+          ZPill('Full cash', onTap: () => setState(() => cash.text = Money.format(d.total - paisa(digital), symbol: false))),
+          if (_bal > 0)
+            ZPill('Bill + old balance',
+                key: const Key('full_payment'), onTap: () => setState(() => cash.text = Money.format(_owed(d) - paisa(digital), symbol: false))),
+        ],
+      ];
+
+  bool get _hasMore => notes.text.trim().isNotEmpty || !proof.isEmpty;
+
+  /// Notes, and for a sale the signature, photo and location.
+  Future<void> _more() async {
+    await showDialog<void>(
+      context: context,
+      builder: (c) => ZDialog(
+        title: Text(context.tr('notes')),
+        content: SizedBox(
+          width: 420,
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            TextField(
+              key: const Key('sale_notes'),
+              controller: notes,
+              minLines: 1,
+              maxLines: 3,
+              decoration: InputDecoration(labelText: context.tr('notes'), prefixIcon: const Icon(Icons.sticky_note_2_outlined)),
+            ),
+            if (!widget.orderMode) ...[const SizedBox(height: 12), ProofSection(proof: proof)],
+          ]),
+        ),
+        actions: [FilledButton(key: const Key('sale_more_done'), onPressed: () => Navigator.pop(c), child: const Text('Done'))],
+      ),
+    );
+    if (mounted) setState(() {});
+  }
+
+  /// What the bill comes to: label, amount, colour.
+  List<(String, int, Color?)> _figures(InvoiceDraft d) {
+    final taken = _cashTaken(d);
+    final change = paisa(cash) - taken;
+    final paid = taken + paisa(digital);
+    final after = _bal + d.total - paid;
+    return [
+      if (d.discount > 0) ('Discount', -d.discount, Z.red),
+      if (d.taxExclusive > 0) ('Tax', d.taxExclusive, null),
+      (context.tr('total'), d.total, null),
+      if (!widget.orderMode) ...[
+        if (_bal != 0) ('Previous balance', _bal, null),
+        (context.tr('paid'), paid, null),
+        if (change > 0) ('Change to give back', change, Z.red),
+        ('${context.tr('balance')} (after)', after, after > 0 ? Z.o2 : null),
+      ],
+    ];
   }
 
   Widget _customerCard(AppState app, int bal) {
@@ -582,32 +1065,29 @@ class _SaleScreenState extends State<SaleScreen> {
   }
 
 
+  /// Which warehouse or vehicle the goods leave; hidden when there is only one.
   Widget _sourcePicker(AppState app) {
-    return Wrap(spacing: 10, runSpacing: 10, crossAxisAlignment: WrapCrossAlignment.center, children: [
-      SegmentedButton<String>(
-        segments: [
-          ButtonSegment(value: 'counter', label: Text(context.tr('warehouse')), icon: const Icon(Icons.store_rounded)),
-          ButtonSegment(value: 'van', label: Text(context.tr('vehicle')), icon: const Icon(Icons.local_shipping_rounded)),
-        ],
-        selected: {source},
-        onSelectionChanged: (s) => setState(() => source = s.first),
-      ),
-      if (source == 'counter')
-        _drop(warehouseId, context.tr('warehouse'),
-            [for (final w in app.core.stock.warehouses()) DropdownMenuItem(value: w['id'] as String, child: Text(w['name'] as String))],
-            (v) => setState(() => warehouseId = v)),
-      if (source == 'van')
-        _drop(vehicleId, context.tr('vehicle'),
-            [for (final v in app.core.vehicles.all()) DropdownMenuItem(value: v['id'] as String, child: Text(v['number'] as String))],
-            (v) => setState(() => vehicleId = v)),
-    ]);
+    final ws = app.core.stock.warehouses(), vs = app.moduleOn('vehicles') ? app.core.vehicles.all() : const <DbRow>[];
+    if (widget.orderMode || ws.length + vs.length < 2) return const SizedBox.shrink();
+    final value = source == 'van' && vehicleId != null ? 'v:$vehicleId' : (warehouseId == null ? null : 'w:$warehouseId');
+    return _drop(value, context.tr('warehouse'), [
+      for (final w in ws) DropdownMenuItem(value: 'w:${w['id']}', child: Text(w['name'] as String, overflow: TextOverflow.ellipsis)),
+      for (final v in vs) DropdownMenuItem(value: 'v:${v['id']}', child: Text('${context.tr('vehicle')} ${v['number']}', overflow: TextOverflow.ellipsis)),
+    ], (v) => setState(() {
+          source = v!.startsWith('v:') ? 'van' : 'counter';
+          if (source == 'van') {
+            vehicleId = v.substring(2);
+          } else {
+            warehouseId = v.substring(2);
+          }
+        }));
   }
 
   Widget _drop(String? value, String hint, List<DropdownMenuItem<String>> items, ValueChanged<String?> on) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        decoration: BoxDecoration(color: Z.card(context), borderRadius: BorderRadius.circular(14), border: Border.all(color: Z.lineOf(context), width: 1.5)),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        decoration: BoxDecoration(color: Z.card(context), borderRadius: BorderRadius.circular(10), border: Border.all(color: Z.lineOf(context), width: 1.5)),
         child: DropdownButtonHideUnderline(
-          child: DropdownButton<String>(value: value, hint: Text(hint), items: items, onChanged: on, borderRadius: BorderRadius.circular(14)),
+          child: DropdownButton<String>(key: const Key('sale_source'), isDense: true, value: value, hint: Text(hint), items: items, onChanged: on, borderRadius: BorderRadius.circular(14)),
         ),
       );
 
@@ -623,44 +1103,11 @@ class _SaleScreenState extends State<SaleScreen> {
     return maxCash <= 0 ? (c < d.total - paisa(digital) ? c : 0) : (c > maxCash ? maxCash : c);
   }
 
-  Widget _payment(AppState app, InvoiceDraft? d) {
-    _lastDraft = d;
-    return ZCard(
-      padding: const EdgeInsets.all(14),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        // Cash box gets the full width; quick-fill buttons sit under it.
-        MoneyField(key: const Key('sale_cash'), controller: cash, label: context.tr('cash'), onChanged: (_) => setState(() {})),
-        if (d != null) const SizedBox(height: 8),
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          if (d != null) ...[
-            ZPill('Full cash',
-                leading: Icon(Icons.bolt_rounded, size: 16, color: Z.o2),
-                onTap: () => setState(() {
-                      cash.text = Money.format(d.total - paisa(digital)).replaceAll('Rs ', '');
-                    })),
-            if (_bal > 0 && !widget.orderMode) ...[
-              ZPill('Bill + old balance',
-                  key: const Key('full_payment'),
-                  leading: Icon(Icons.done_all_rounded, size: 16, color: Z.g2),
-                  onTap: () => setState(() {
-                        cash.text = Money.format(_owed(d) - paisa(digital)).replaceAll('Rs ', '');
-                      })),
-            ],
-          ],
-        ]),
-        const SizedBox(height: 12),
-        Wrap(spacing: 8, runSpacing: 8, children: [
-          for (final m in ['jazzcash', 'easypaisa', 'bank', 'cheque'])
-            ZPill(PrintLabels.of(m, app.lang), selected: digitalMethod == m, onTap: () => setState(() => digitalMethod = m)),
-        ]),
-        const SizedBox(height: 12),
-        MoneyField(controller: digital, label: PrintLabels.of(digitalMethod, app.lang), onChanged: (_) => setState(() {})),
-        const SizedBox(height: 12),
-        MoneyField(controller: discount, label: 'Discount', onChanged: (_) => setState(() {})),
-      ]),
-    );
-  }
-
+  /// The product of a scanned barcode or an exact item code.
+  DbRow? _exact(AppState app, String code) => code.isEmpty
+      ? null
+      : productScan(app.core)(code) ??
+          app.core.products.search(code, limit: 50).where((p) => '${p['sku']}'.toLowerCase() == code.toLowerCase()).firstOrNull;
 
   /// Product box: type a name or item code, pick from the list (Enter takes
   /// the first), then the quantity box opens.
@@ -688,12 +1135,10 @@ class _SaleScreenState extends State<SaleScreen> {
               hintText: 'Product name, item code or barcode, then Enter',
               border: InputBorder.none,
             ),
-            onChanged: (v) => setState(() => _q = v),
             onSubmitted: (v) {
               final code = v.trim();
               if (code.isEmpty) return;
-              final hit = productScan(app.core)(code) ??
-                  app.core.products.search(code, limit: 50).where((p) => '${p['sku']}'.toLowerCase() == code.toLowerCase()).firstOrNull;
+              final hit = _exact(app, code);
               if (hit != null) {
                 setState(() => _q = _search.text = '');
                 _askQty(app, hit);
@@ -725,43 +1170,18 @@ class _SaleScreenState extends State<SaleScreen> {
         ),
       );
 
-  /// Cart area on the PC: small when empty and product boxes are on.
-  Widget _cartBox({required bool tiles, required bool empty, required Widget child}) =>
-      tiles && empty ? child : Expanded(flex: tiles ? 2 : 3, child: child);
-
-  Widget _catalog(AppState app, {bool withSearch = true}) {
+  /// Product boxes on the PC; pictures only when switched on in Settings.
+  Widget _catalog(AppState app) {
     _photos ??= ProductPhotos(app.core);
-    final all = _q.isEmpty ? app.core.products.all(activeOnly: true) : app.core.products.search(_q, limit: 300);
-    final cats = {for (final p in app.core.products.all(activeOnly: true)) if ((p['category'] as String? ?? '').isNotEmpty) p['category'] as String}.toList()..sort();
+    final photos = app.db.setting('sale_tiles') == '1';
+    final all = app.core.products.all(activeOnly: true);
+    final cats = {for (final p in all) if ((p['category'] as String? ?? '').isNotEmpty) p['category'] as String}.toList()..sort();
     final rows = _cat == null ? all : all.where((p) => p['category'] == _cat).toList();
     return Column(children: [
-      if (withSearch) Padding(
-        padding: const EdgeInsets.fromLTRB(20, 0, 16, 8),
-        child: TextField(
-          key: const Key('sale_search'),
-          controller: _search,
-          focusNode: _prodFocus,
-          decoration: InputDecoration(prefixIcon: const Icon(Icons.search_rounded), hintText: 'Product name, item code or barcode'),
-          onChanged: (v) => setState(() => _q = v),
-          onSubmitted: (v) {
-            final code = v.trim();
-            final hit = code.isEmpty ? null : productScan(app.core)(code);
-            // Exact item code first, then the first match.
-            final exact = rows.where((p) => '${p['sku']}'.toLowerCase() == code.toLowerCase()).firstOrNull;
-            final pick = hit ?? exact ?? (code.isNotEmpty && rows.isNotEmpty ? rows.first : null);
-            if (pick != null) {
-              setState(() => _q = _search.text = '');
-              _askQty(app, pick);
-            } else {
-              _prodFocus.requestFocus();
-            }
-          },
-        ),
-      ),
-      if (cats.isNotEmpty)
+      if (cats.length > 1)
         SizedBox(
-          height: 50,
-          child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.fromLTRB(20, 4, 16, 8), children: [
+          height: 42,
+          child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.only(bottom: 6), children: [
             ZPill(context.tr('all'), selected: _cat == null, onTap: () => setState(() => _cat = null)),
             for (final c in cats) Padding(padding: const EdgeInsetsDirectional.only(start: 8), child: ZPill(c, selected: _cat == c, onTap: () => setState(() => _cat = c))),
           ]),
@@ -770,53 +1190,54 @@ class _SaleScreenState extends State<SaleScreen> {
         child: rows.isEmpty
             ? EmptyState(context.tr('no_data'))
             : LayoutBuilder(builder: (context, c) {
-                final cols = (c.maxWidth / 150).floor().clamp(2, 10);
-                // A picture box only for products that have a photo; otherwise
-                // smaller boxes with the name on top (1.4.12).
-                final anyPhoto = rows.any((p) => _photos!.of(p['id'] as String) != null);
+                final cols = (c.maxWidth / 145).floor().clamp(2, 8);
+                final anyPhoto = photos && rows.any((p) => _photos!.of(p['id'] as String) != null);
                 return GridView.builder(
-                  padding: const EdgeInsets.fromLTRB(20, 6, 16, 20),
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: cols, mainAxisSpacing: 8, crossAxisSpacing: 8, mainAxisExtent: anyPhoto ? 150 : 106),
+                  padding: const EdgeInsets.only(bottom: 12),
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: cols, mainAxisSpacing: 8, crossAxisSpacing: 8, mainAxisExtent: anyPhoto ? 156 : 108),
                   itemCount: rows.length,
                   itemBuilder: (c, i) {
                     final p = rows[i];
                     final id = p['id'] as String;
                     final avail = availableBase(app, id);
                     final inCart = lines.where((l) => l.product['id'] == id).fold<int>(0, (a, l) => a + l.qty);
+                    final photo = anyPhoto ? _photos!.of(id) : null;
                     return ZCard(
                       key: Key('cat_${p['sku']}'),
-                      padding: const EdgeInsets.all(7),
+                      padding: const EdgeInsets.all(9),
                       borderColor: inCart > 0 ? Z.g1 : null,
                       onTap: () => _addProduct(app, p),
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        if (_photos!.of(id) != null) ...[
-                          Stack(children: [
-                            ProductThumb(name: p['name'] as String, category: p['category'] as String?, photo: _photos!.of(id), size: double.infinity, height: 48),
-                            if (inCart > 0) PositionedDirectional(top: 6, end: 6, child: StatusBadge('× $inCart', color: Z.o2, solid: true)),
-                          ]),
+                        if (photo != null) ...[
+                          ProductThumb(name: p['name'] as String, category: p['category'] as String?, photo: photo, size: double.infinity, height: 46),
                           const SizedBox(height: 4),
                         ],
-                        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                        Text(_name(app, p),
+                            maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5, height: 1.15)),
+                        const SizedBox(height: 2),
+                        Row(children: [
                           Expanded(
-                            child: Text(app.lang == 'ur' && (p['name_ur'] as String? ?? '').isNotEmpty ? p['name_ur'] as String : p['name'] as String,
-                                maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5, height: 1.15)),
+                            child: Text(app.core.products.describeQty(id, avail),
+                                maxLines: 1, overflow: TextOverflow.ellipsis,
+                                style: TextStyle(color: avail > 0 ? Z.sub(context) : Z.red, fontSize: 11.5, fontWeight: FontWeight.w600)),
                           ),
-                          if (inCart > 0 && _photos!.of(id) == null) StatusBadge('× $inCart', color: Z.o2, solid: true),
+                          if (inCart > 0) StatusBadge('× $inCart', color: Z.o2, solid: true),
                         ]),
                         const Spacer(),
-                        Text(app.core.products.describeQty(id, avail),
-                            maxLines: 1, overflow: TextOverflow.ellipsis,
-                            style: TextStyle(color: avail > 0 ? Z.sub(context) : Z.red, fontSize: 11.5, fontWeight: FontWeight.w600)),
-                        const SizedBox(height: 4),
                         Row(children: [
                           Expanded(
                             child: FittedBox(
                               fit: BoxFit.scaleDown,
                               alignment: AlignmentDirectional.centerStart,
-                              child: Text(rs(p['retail_price']), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: Z.accent(context))),
+                              child: Text(rs(p['retail_price']), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5, color: Z.accent(context))),
                             ),
                           ),
-                          const Chip3D(icon: Icons.add_rounded, size: 24, radius: 8, iconSize: 16),
+                          Container(
+                            width: 26,
+                            height: 26,
+                            decoration: BoxDecoration(color: Z.softOf(context), borderRadius: BorderRadius.circular(8)),
+                            child: Icon(Icons.add_rounded, size: 17, color: Z.accent(context)),
+                          ),
                         ]),
                       ]),
                     );
@@ -826,186 +1247,4 @@ class _SaleScreenState extends State<SaleScreen> {
       ),
     ]);
   }
-
-  Widget _totals(BuildContext context, InvoiceDraft d, int bal) {
-    final taken = _cashTaken(d);
-    final change = paisa(cash) - taken;
-    final paid = taken + paisa(digital);
-    Widget row(String k, int v, {bool bold = false, Color? color}) => Padding(
-          padding: const EdgeInsets.symmetric(vertical: 3),
-          child: Row(children: [
-            Expanded(child: Text(k, style: TextStyle(color: bold ? null : Z.sub(context), fontWeight: bold ? FontWeight.w700 : FontWeight.w500))),
-            Text(rs(v), style: TextStyle(fontWeight: bold ? FontWeight.w800 : FontWeight.w600, fontSize: bold ? 17 : 14, color: color)),
-          ]),
-        );
-    final after = bal + d.total - paid;
-    return ZCard(
-      padding: const EdgeInsets.all(16),
-      child: Column(children: [
-        row('Subtotal', d.subtotal),
-        if (d.discount > 0) row('Discount', -d.discount, color: Z.red),
-        if (d.taxExclusive > 0) row('Tax', d.taxExclusive),
-        const Padding(padding: EdgeInsets.symmetric(vertical: 6), child: Divider()),
-        row(context.tr('total'), d.total, bold: true, color: Z.accent(context)),
-        if (!widget.orderMode) ...[
-          if (bal != 0) row('Previous balance', bal),
-          if (bal != 0) row('Total due', bal + d.total, bold: true),
-          row(context.tr('paid'), paid),
-          if (change > 0) row('Change to give back', change, bold: true, color: Z.red),
-          row('${context.tr('balance')} (after)', after, bold: true, color: after > 0 ? Z.o2 : null),
-        ],
-      ]),
-    );
-  }
-
-  Widget _lineTile(AppState app, int i, InvoiceDraft? d) {
-    final l = lines[i];
-    final pid = l.product['id'] as String;
-    final units = app.core.products.units(pid);
-    final priced = d != null && i < d.lines.length ? d.lines[i] : null;
-    final avail = availableBase(app, pid);
-    final need = l.qty * (l.unit['factor'] as int);
-    _photos ??= ProductPhotos(app.core);
-    return ZCard(
-      margin: const EdgeInsets.only(bottom: 10),
-      padding: const EdgeInsets.all(10),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          ProductThumb(name: l.product['name'] as String, category: l.product['category'] as String?, photo: _photos!.of(pid), size: 58, radius: 16),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(l.product['name'] as String, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5)),
-              const SizedBox(height: 2),
-              Text(
-                [
-                  if (priced != null) '${rs(priced.price)} / ${l.unit['name']}',
-                  if (priced != null && priced.freeBaseQty > 0) 'Free: ${app.core.products.describeQty(pid, priced.freeBaseQty)}',
-                ].join(' • '),
-                style: TextStyle(color: Z.sub(context), fontSize: 12.5),
-              ),
-              Text('${context.tr('stock')}: ${app.core.products.describeQty(pid, avail)}', style: TextStyle(color: Z.sub(context), fontSize: 12)),
-            ]),
-          ),
-          InkWell(
-            borderRadius: BorderRadius.circular(10),
-            onTap: () => setState(() => lines.removeAt(i)),
-            child: Padding(padding: const EdgeInsets.all(4), child: Icon(Icons.close_rounded, size: 20, color: Z.sub(context))),
-          ),
-        ]),
-        const SizedBox(height: 8),
-        Row(children: [
-          QtyStepper(
-            qty: l.qty,
-            onMinus: l.qty > 1 ? () => setState(() => l.qty--) : null,
-            onPlus: () => setState(() => l.qty++),
-            middle: SizedBox(
-              width: 46,
-              child: TextFormField(
-                key: Key('qty_$i'),
-                controller: l.qtyText,
-                textAlign: TextAlign.center,
-                keyboardType: TextInputType.number,
-                style: const TextStyle(fontWeight: FontWeight.w800),
-                decoration: const InputDecoration(
-                    isDense: true, filled: false, contentPadding: EdgeInsets.symmetric(vertical: 6), border: InputBorder.none,
-                    enabledBorder: InputBorder.none, focusedBorder: InputBorder.none),
-                onChanged: (v) => setState(() => l.qty = int.tryParse(v) ?? l.qty),
-              ),
-            ),
-          ),
-          const SizedBox(width: 8),
-          Flexible(
-            child: units.length < 2
-                ? Text('${l.unit['name']}', style: TextStyle(color: Z.sub(context), fontWeight: FontWeight.w600))
-                : DropdownButtonHideUnderline(
-                    child: DropdownButton<String>(
-                      isDense: true,
-                      isExpanded: true,
-                      value: l.unit['id'] as String,
-                      borderRadius: BorderRadius.circular(14),
-                      items: [for (final u in units) DropdownMenuItem(value: u['id'] as String, child: Text('${u['name']} (${u['factor']})', overflow: TextOverflow.ellipsis))],
-                      onChanged: (v) => setState(() => l.unit = units.firstWhere((u) => u['id'] == v)),
-                    ),
-                  ),
-          ),
-          const SizedBox(width: 6),
-          if (priced != null) Text(rs(priced.net), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: Z.accent(context))),
-        ]),
-        if (app.can(Perm.priceOverride))
-          Padding(
-            padding: const EdgeInsets.only(top: 8),
-            child: SizedBox(
-              width: 160,
-              child: TextFormField(
-                decoration: InputDecoration(labelText: context.tr('rate'), prefixText: 'Rs ', isDense: true),
-                initialValue: l.price == null ? '' : Money.format(l.price!).replaceAll('Rs ', ''),
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                onChanged: (v) => setState(() => l.price = v.trim().isEmpty ? null : Money.parse(v)),
-              ),
-            ),
-          ),
-        if (!widget.orderMode && need > avail)
-          Padding(
-            padding: const EdgeInsets.only(top: 6),
-            child: Text('Not enough stock here (${app.core.products.describeQty(pid, avail)})',
-                style: const TextStyle(color: Z.red, fontWeight: FontWeight.w600, fontSize: 12.5)),
-          ),
-      ]),
-    );
-  }
-}
-
-class _AddButton extends StatelessWidget {
-  final String label;
-  final VoidCallback onTap;
-  const _AddButton({super.key, required this.label, required this.onTap});
-  @override
-  Widget build(BuildContext context) => InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(18),
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 14),
-          decoration: BoxDecoration(
-            color: Z.softOf(context).withValues(alpha: .6),
-            borderRadius: BorderRadius.circular(18),
-            border: Border.all(color: Z.g1.withValues(alpha: .7), width: 1.5),
-          ),
-          child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Icon(Icons.add_circle_rounded, color: Z.accent(context)),
-            const SizedBox(width: 8),
-            Text(label, style: TextStyle(color: Z.accent(context), fontWeight: FontWeight.w700)),
-          ]),
-        ),
-      );
-}
-
-class _SaveBar extends StatelessWidget {
-  final int total;
-  final int count;
-  final String label;
-  final String? hint;
-  final VoidCallback? onSave;
-  const _SaveBar({required this.total, required this.count, required this.label, this.hint, this.onSave});
-  @override
-  Widget build(BuildContext context) => SafeArea(
-        top: false,
-        child: Row(children: [
-          Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text('${context.tr('total')} • $count ${context.tr('items')}', style: TextStyle(color: Z.sub(context), fontSize: 12)),
-            Text(rs(total), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 20)),
-          ]),
-          const SizedBox(width: 14),
-          Expanded(
-            child: GradientButton(
-              key: const Key('save_sale'),
-              label: label,
-              icon: Icons.check_circle_rounded,
-              colors: Z.orange,
-              onPressed: onSave,
-              trailing: hint == null ? null : KeyHint(hint!, color: Colors.white),
-            ),
-          ),
-        ]),
-      );
 }

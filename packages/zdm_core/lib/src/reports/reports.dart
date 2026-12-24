@@ -20,6 +20,10 @@ class ReportService {
   ReportService(this.ctx, this.ledger, this.stock, this.customers, this.commissions);
   ZdmDatabase get db => ctx.db;
 
+  /// Sales, recovery and expenses from before the last fresh start are left
+  /// out of the totals (his ask, 1.4.18); the customer's khata keeps them.
+  String _new(String alias) => ctx.sinceFreshStart(alias);
+
   /// Owner dashboard for one day. Financial figures need reportsFinancial.
   Map<String, Object?> dashboard(Actor actor, {String? date}) {
     actor.require(Perm.reportsView);
@@ -28,13 +32,13 @@ class ReportService {
     int q(String sql, [List<Object?> a = const []]) => db.intOf(sql, a);
     final out = <String, Object?>{
       'date': d,
-      'sales_today': q("SELECT COALESCE(SUM(total),0) FROM invoices WHERE date = ? AND status = 'posted'", [d]),
-      'invoices_today': q("SELECT COUNT(*) FROM invoices WHERE date = ? AND status = 'posted'", [d]),
-      'cash_sales_today': q("SELECT COALESCE(SUM(amount),0) FROM receipts WHERE date = ? AND kind = 'sale_payment' AND method = 'cash' AND status = 'posted'", [d]),
-      'credit_sales_today': q("SELECT COALESCE(SUM(total - paid_at_sale),0) FROM invoices WHERE date = ? AND status = 'posted'", [d]),
-      'recovery_today': q("SELECT COALESCE(SUM(amount),0) FROM receipts WHERE date = ? AND kind = 'recovery' AND status = 'posted'", [d]),
-      'expenses_today': q("SELECT COALESCE(SUM(amount),0) FROM expenses WHERE date = ? AND status = 'posted'", [d]),
-      'sales_month': q("SELECT COALESCE(SUM(total),0) FROM invoices WHERE substr(date,1,7) = ? AND status = 'posted'", [month]),
+      'sales_today': q("SELECT COALESCE(SUM(total),0) FROM invoices WHERE date = ? AND status = 'posted'${_new('invoices')}", [d]),
+      'invoices_today': q("SELECT COUNT(*) FROM invoices WHERE date = ? AND status = 'posted'${_new('invoices')}", [d]),
+      'cash_sales_today': q("SELECT COALESCE(SUM(amount),0) FROM receipts WHERE date = ? AND kind = 'sale_payment' AND method = 'cash' AND status = 'posted'${_new('receipts')}", [d]),
+      'credit_sales_today': q("SELECT COALESCE(SUM(total - paid_at_sale),0) FROM invoices WHERE date = ? AND status = 'posted'${_new('invoices')}", [d]),
+      'recovery_today': q("SELECT COALESCE(SUM(amount),0) FROM receipts WHERE date = ? AND kind = 'recovery' AND status = 'posted'${_new('receipts')}", [d]),
+      'expenses_today': q("SELECT COALESCE(SUM(amount),0) FROM expenses WHERE date = ? AND status = 'posted'${_new('expenses')}", [d]),
+      'sales_month': q("SELECT COALESCE(SUM(total),0) FROM invoices WHERE substr(date,1,7) = ? AND status = 'posted'${_new('invoices')}", [month]),
       'orders_pending': q("SELECT COUNT(*) FROM orders WHERE status IN ('booked','approved','packed','loaded','out_for_delivery')"),
       // 1.4.8: orders still not delivered two days or more after booking.
       'orders_late': q("SELECT COUNT(*) FROM orders WHERE status IN ('booked','approved','packed','loaded','out_for_delivery') AND date <= ?",
@@ -53,12 +57,12 @@ class ReportService {
       'expiring_items': stock.expiring().length,
       'sync_conflicts': q("SELECT COUNT(*) FROM sync_conflicts WHERE status = 'open'"),
       'below_cost_today': q("SELECT COUNT(*) FROM invoice_lines l JOIN invoices i ON i.id = l.invoice_id "
-          "WHERE i.date = ? AND i.status = 'posted' AND l.line_total < l.cogs", [d]),
+          "WHERE i.date = ? AND i.status = 'posted'${_new('i')} AND l.line_total < l.cogs", [d]),
       'customers_active': q('SELECT COUNT(*) FROM customers WHERE archived = 0'),
       'containers_with_customers': q("SELECT COALESCE(SUM(qty),0) FROM container_balances WHERE holder_type = 'customer'"),
       'top_products_today': db.query(
           "SELECT p.name, p.name_ur, SUM(l.base_qty) qty, SUM(l.line_total) amount FROM invoice_lines l JOIN invoices i ON i.id = l.invoice_id "
-          "JOIN products p ON p.id = l.product_id WHERE i.date = ? AND i.status = 'posted' GROUP BY p.id ORDER BY amount DESC LIMIT 5", [d]),
+          "JOIN products p ON p.id = l.product_id WHERE i.date = ? AND i.status = 'posted'${_new('i')} GROUP BY p.id ORDER BY amount DESC LIMIT 5", [d]),
     };
     if (actor.can(Perm.reportsFinancial)) {
       if (actor.can(Perm.totalsView)) out['receivables'] = ledger.balance(Acc.receivable);
@@ -90,7 +94,7 @@ class ReportService {
           "SELECT $col grp, SUM(l.base_qty) qty, SUM(l.free_base_qty) free_qty, SUM(l.returned_base_qty) returned_qty, "
           "SUM(l.line_total) amount ${actor.can(Perm.pricesView) ? ', SUM(l.cogs) cost, SUM(l.line_total - l.cogs) margin' : ''} "
           "FROM invoice_lines l JOIN invoices i ON i.id = l.invoice_id JOIN products p ON p.id = l.product_id "
-          "WHERE i.status = 'posted' AND i.date BETWEEN ? AND ? GROUP BY $col ORDER BY amount DESC",
+          "WHERE i.status = 'posted'${_new('i')} AND i.date BETWEEN ? AND ? GROUP BY $col ORDER BY amount DESC",
           [from, to]);
     }
     return db.query(
@@ -99,7 +103,7 @@ class ReportService {
         "FROM invoices i JOIN customers c ON c.id = i.customer_id "
         "JOIN (SELECT invoice_id, SUM(cogs + free_cost) cost FROM invoice_lines GROUP BY invoice_id) ic ON ic.invoice_id = i.id "
         "LEFT JOIN staff s ON s.id = i.salesman_id LEFT JOIN routes r ON r.id = i.route_id LEFT JOIN vehicles v ON v.id = i.vehicle_id "
-        "WHERE i.status = 'posted' AND i.date BETWEEN ? AND ? GROUP BY $col ORDER BY amount DESC",
+        "WHERE i.status = 'posted'${_new('i')} AND i.date BETWEEN ? AND ? GROUP BY $col ORDER BY amount DESC",
         [from, to]);
   }
 
@@ -113,7 +117,7 @@ class ReportService {
         "SELECT p.name product, SUM(l.base_qty) sold, SUM(l.free_base_qty) free, SUM(l.line_total) sale, "
         "SUM(l.cogs) cost, SUM(l.free_cost) free_cost, p.purchase_price, p.id pid "
         "FROM invoice_lines l JOIN invoices i ON i.id = l.invoice_id JOIN products p ON p.id = l.product_id "
-        "WHERE i.status = 'posted' AND i.date BETWEEN ? AND ? AND i.created_at >= ? GROUP BY p.id ORDER BY sale DESC",
+        "WHERE i.status = 'posted'${_new('i')} AND i.date BETWEEN ? AND ? AND i.created_at >= ? GROUP BY p.id ORDER BY sale DESC",
         [from, to, db.setting('profit_from_at') ?? '']);
     return [
       for (final r in rows)
@@ -142,7 +146,7 @@ class ReportService {
         "COALESCE((SELECT SUM(qty) FROM stock_balances s JOIN locations lo ON lo.id = s.location_id "
         "WHERE s.product_id = p.id AND lo.type IN ('warehouse','vehicle')),0) in_stock "
         "FROM products p LEFT JOIN invoice_lines l ON l.product_id = p.id AND l.invoice_id IN "
-        "(SELECT id FROM invoices WHERE status = 'posted' AND date BETWEEN ? AND ?) "
+        "(SELECT id FROM invoices WHERE status = 'posted'${_new('invoices')} AND date BETWEEN ? AND ?) "
         "WHERE p.active = 1 GROUP BY p.id ORDER BY amount ${slow ? 'ASC' : 'DESC'}, qty ${slow ? 'ASC' : 'DESC'}, p.name LIMIT ?",
         [from, to, limit]);
   }
@@ -154,8 +158,8 @@ class ReportService {
     return [
       for (final r in db.query(
           "SELECT c.id, c.name customer, COUNT(i.id) bills, COALESCE(SUM(i.total),0) amount, "
-          "(SELECT COALESCE(SUM(amount),0) FROM receipts r WHERE r.customer_id = c.id AND r.status = 'posted' AND r.date BETWEEN ? AND ?) paid "
-          "FROM customers c JOIN invoices i ON i.customer_id = c.id AND i.status = 'posted' AND i.date BETWEEN ? AND ? "
+          "(SELECT COALESCE(SUM(amount),0) FROM receipts r WHERE r.customer_id = c.id AND r.status = 'posted'${_new('r')} AND r.date BETWEEN ? AND ?) paid "
+          "FROM customers c JOIN invoices i ON i.customer_id = c.id AND i.status = 'posted'${_new('i')} AND i.date BETWEEN ? AND ? "
           "GROUP BY c.id ORDER BY amount DESC LIMIT ?",
           [from, to, from, to, limit]))
         {...r, 'balance': customers.balance(r['id'] as String)}..remove('id'),
@@ -168,7 +172,7 @@ class ReportService {
     return db.query(
         "SELECT c.name customer, COUNT(*) payments, SUM(r.amount) amount, "
         "SUM(CASE WHEN r.method = 'cash' THEN r.amount ELSE 0 END) cash, SUM(CASE WHEN r.method <> 'cash' THEN r.amount ELSE 0 END) other "
-        "FROM receipts r JOIN customers c ON c.id = r.customer_id WHERE r.status = 'posted' AND r.date BETWEEN ? AND ? "
+        "FROM receipts r JOIN customers c ON c.id = r.customer_id WHERE r.status = 'posted'${_new('r')} AND r.date BETWEEN ? AND ? "
         "GROUP BY c.id ORDER BY amount DESC LIMIT ?",
         [from, to, limit]);
   }
@@ -177,7 +181,7 @@ class ReportService {
   List<Row> paymentsByMethod(Actor actor, {required String from, required String to}) {
     actor.require(Perm.reportsView);
     return db.query(
-        "SELECT method, COUNT(*) payments, SUM(amount) amount FROM receipts WHERE status = 'posted' AND date BETWEEN ? AND ? "
+        "SELECT method, COUNT(*) payments, SUM(amount) amount FROM receipts WHERE status = 'posted'${_new('receipts')} AND date BETWEEN ? AND ? "
         "GROUP BY method ORDER BY amount DESC", [from, to]);
   }
 
@@ -193,7 +197,7 @@ class ReportService {
     final to = ctx.today();
     final from = Clock.dateKey(DateTime.parse(to).subtract(Duration(days: days - 1)));
     final got = {
-      for (final r in db.query("SELECT date, SUM(total) amount, COUNT(*) n FROM invoices WHERE status = 'posted' AND date BETWEEN ? AND ? GROUP BY date",
+      for (final r in db.query("SELECT date, SUM(total) amount, COUNT(*) n FROM invoices WHERE status = 'posted'${_new('invoices')} AND date BETWEEN ? AND ? GROUP BY date",
           [from, to]))
         r['date']: r,
     };
@@ -225,7 +229,7 @@ class ReportService {
     return db.query(
         "SELECT $col grp, COUNT(*) n, SUM(r.amount) amount FROM receipts r JOIN customers c ON c.id = r.customer_id "
         "LEFT JOIN staff s ON s.id = r.salesman_id LEFT JOIN vehicles v ON v.id = r.vehicle_id "
-        "WHERE r.kind = 'recovery' AND r.status = 'posted' AND r.date BETWEEN ? AND ? GROUP BY $col ORDER BY amount DESC",
+        "WHERE r.kind = 'recovery' AND r.status = 'posted'${_new('r')} AND r.date BETWEEN ? AND ? GROUP BY $col ORDER BY amount DESC",
         [from, to]);
   }
 
@@ -293,7 +297,7 @@ class ReportService {
         "SELECT i.date, i.invoice_no, c.name customer, s.name salesman, p.name product, l.base_qty qty, l.line_total sold, "
         "l.cogs cost, l.cogs - l.line_total loss FROM invoice_lines l JOIN invoices i ON i.id = l.invoice_id "
         "JOIN customers c ON c.id = i.customer_id JOIN products p ON p.id = l.product_id LEFT JOIN staff s ON s.id = i.salesman_id "
-        "WHERE i.status = 'posted' AND i.date BETWEEN ? AND ? AND l.line_total < l.cogs ORDER BY i.date DESC, loss DESC", [from, to]);
+        "WHERE i.status = 'posted'${_new('i')} AND i.date BETWEEN ? AND ? AND l.line_total < l.cogs ORDER BY i.date DESC, loss DESC", [from, to]);
   }
 
   /// Who changed which product rate, and when.
@@ -412,13 +416,13 @@ class ReportService {
     for (final r in db.query(
         "SELECT i.date, i.invoice_no no, c.name customer, s.name salesman, i.total amount, i.lat, i.lng, c.lat clat, c.lng clng "
         "FROM invoices i JOIN customers c ON c.id = i.customer_id LEFT JOIN staff s ON s.id = i.salesman_id "
-        "WHERE i.status = 'posted' AND i.date BETWEEN ? AND ? AND i.lat IS NOT NULL AND c.lat IS NOT NULL", [from, to])) {
+        "WHERE i.status = 'posted'${_new('i')} AND i.date BETWEEN ? AND ? AND i.lat IS NOT NULL AND c.lat IS NOT NULL", [from, to])) {
       add('sale', r);
     }
     for (final r in db.query(
         "SELECT r.date, r.receipt_no no, c.name customer, s.name salesman, r.amount, r.lat, r.lng, c.lat clat, c.lng clng "
         "FROM receipts r JOIN customers c ON c.id = r.customer_id LEFT JOIN staff s ON s.id = r.salesman_id "
-        "WHERE r.status = 'posted' AND r.kind = 'recovery' AND r.date BETWEEN ? AND ? AND r.lat IS NOT NULL AND c.lat IS NOT NULL", [from, to])) {
+        "WHERE r.status = 'posted'${_new('r')} AND r.kind = 'recovery' AND r.date BETWEEN ? AND ? AND r.lat IS NOT NULL AND c.lat IS NOT NULL", [from, to])) {
       add('recovery', r);
     }
     rows.sort((a, b) => (b['date'] as String).compareTo(a['date'] as String));

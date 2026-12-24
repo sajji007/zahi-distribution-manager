@@ -252,7 +252,7 @@ class CustomerService {
     final invs = db.query(
         "SELECT i.*, COALESCE((SELECT SUM(amount) FROM receipt_allocations a WHERE a.invoice_id = i.id),0) allocated, "
         "COALESCE((SELECT SUM(total) FROM sales_returns r WHERE r.invoice_id = i.id AND r.settlement = 'credit_note'),0) returned "
-        "FROM invoices i WHERE i.customer_id = ? AND i.status = 'posted' ORDER BY i.date, i.invoice_no",
+        "FROM invoices i WHERE i.customer_id = ? AND i.status = 'posted'${ctx.sinceFreshStart('i', 'udhaar_from_at')} ORDER BY i.date, i.invoice_no",
         [customerId]);
     return invs
         .map((i) => {...i, 'due': (i['total'] as int) - (i['allocated'] as int) - (i['returned'] as int)})
@@ -370,6 +370,7 @@ class SupplierService {
   int balance(String id) => ledger.supplierBalance(id);
 
   List<Row> statement(String supplierId) {
+    final freshAt = db.setting('supplier_from_at');
     final lines = db.query(
         'SELECT e.date, e.entry_no, e.memo, e.source_type, e.source_id, l.debit, l.credit FROM journal_lines l JOIN journal_entries e ON e.id = l.entry_id '
         "JOIN accounts a ON a.id = l.account_id WHERE l.party_type = 'supplier' AND l.party_id = ? AND a.code IN (?, ?) "
@@ -377,6 +378,8 @@ class SupplierService {
         "AND e.source_type NOT IN ('old_money_kept','old_money_new') "
         "AND NOT EXISTS (SELECT 1 FROM journal_entries k WHERE k.source_id = CASE e.source_type WHEN 'reversal' THEN e.source_id ELSE e.id END "
         "AND k.source_type = CASE e.source_type WHEN 'reversal' THEN 'old_money_kept' ELSE 'old_money_new' END) "
+        // After a fresh start the khata starts empty (1.4.18).
+        "${ctx.sinceFreshStart('e', 'supplier_from_at')} ${freshAt == null ? '' : "AND NOT (e.source_type = 'balances_reset' AND e.created_at = '$freshAt') "}"
         'ORDER BY e.date, e.created_at',
         [supplierId, Acc.payable, Acc.supplierAdvance]);
     var run = 0;
@@ -416,7 +419,7 @@ class SupplierService {
       "SELECT p.*, s.name supplier, CASE WHEN e.reversed_by IS NULL THEN '' ELSE 'cancelled' END status, u.display_name by_name "
       'FROM supplier_payments p JOIN suppliers s ON s.id = p.supplier_id LEFT JOIN journal_entries e ON e.id = p.journal_id '
       'LEFT JOIN users u ON u.id = p.created_by '
-      "${supplierId == null ? '' : 'WHERE p.supplier_id = ? '}ORDER BY p.date DESC, p.created_at DESC LIMIT ?",
+      "WHERE 1=1${ctx.sinceFreshStart('p', 'supplier_from_at')} ${supplierId == null ? '' : 'AND p.supplier_id = ? '}ORDER BY p.date DESC, p.created_at DESC LIMIT ?",
       [?supplierId, limit]);
 
   /// Cancels a supplier payment by a reversal entry; the record stays as cancelled.

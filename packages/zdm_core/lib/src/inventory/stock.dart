@@ -139,72 +139,93 @@ class StockService {
     return out;
   }
 
-  /// 1.4.13/1.4.15 (his ask): stock, cash, bank, supplier khata, profit and
-  /// expenses to zero; customers and their udhaar, supplier names, bills
-  /// and products stay. The stock
-  /// value goes to opening equity. Then new purchases bring stock back at
-  /// their real rates, and profit counts from today. Back up first.
-  Map<String, int> resetStockAndProfit(Actor actor) {
+  /// Fresh start with a choice of what goes to zero (his ask, 1.4.18).
+  /// Products always stay. [customers] hides the customer list (the old
+  /// bills keep their names). Unless [stock] is ticked
+  /// the stock on hand stays with its cost, so its profit shows when it is
+  /// sold; unless [udhaar] is ticked every shop still owes the same.
+  /// [sales] clears sale totals, profit and expenses; old bills stay in the
+  /// customer's khata. Back up first.
+  Map<String, int> freshStart(Actor actor, {bool sales = true, bool supplier = true, bool cash = true, bool staff = true,
+      bool stock = false, bool udhaar = false, bool customers = false}) {
     actor.require(Perm.licenseManage); // owner only
     ctx.guardWrite();
+    require(sales || supplier || cash || staff || stock || udhaar, 'nothing_ticked', 'Tick at least one thing to clear');
+    require(!customers || udhaar, 'udhaar_first', 'To clear the customer list, tick customer udhaar too');
     final out = <String, int>{'products': 0, 'stock_value': 0, 'days': 0, 'balances': 0};
     db.tx(() {
       final now = ctx.now(), today = ctx.today();
-      // Old sale lines show no profit in reports (sale = cost).
-      db.exec("UPDATE invoice_lines SET cogs = MAX(line_total - free_cost, 0) "
-          "WHERE invoice_id IN (SELECT id FROM invoices WHERE status = 'posted')");
-      // Every stock place to 0, with a movement for the history.
-      for (final b in db.query('SELECT * FROM stock_balances WHERE qty <> 0')) {
-        final q = b['qty'] as int;
-        db.insert('stock_movements', {
-          'id': Ids.newId(), 'txn_id': 'stock_reset:$now', 'txn_type': 'stock_reset', 'date': today,
-          'product_id': b['product_id'], 'batch_id': b['batch_id'],
-          'from_location_id': q > 0 ? b['location_id'] : null, 'to_location_id': q > 0 ? null : b['location_id'],
-          'qty': q.abs(), 'value': 0, 'reason': 'Stock set to 0 (fresh start of stock and profit)',
-          'created_by': actor.userId, 'created_at': now,
-        });
+      if (!stock) {
+        // Stock that came in with no purchase rate takes the rate on file now.
+        for (final p in db.query('SELECT c.product_id id, c.qty, p.purchase_price rate FROM product_costs c '
+            'JOIN products p ON p.id = c.product_id WHERE c.qty > 0 AND c.value = 0 AND p.purchase_price > 0')) {
+          final rate = p['rate'] as int, q = p['qty'] as int;
+          setCost(p['id'] as String, qty: q, value: q * rate, lastMilli: rate * 1000);
+        }
       }
-      db.exec('UPDATE stock_balances SET qty = 0');
-      out['products'] = db.intOf('SELECT COUNT(*) FROM product_costs WHERE qty <> 0 OR value <> 0');
-      // Cost pools empty; a sale before the next purchase uses the purchase rate.
-      db.exec('UPDATE product_costs SET qty = 0, value = 0, '
-          'last_unit_cost_milli = COALESCE((SELECT purchase_price * 1000 FROM products p WHERE p.id = product_costs.product_id), 0)');
-      final inv = ledger.balance(Acc.inventory);
-      if (inv != 0) {
-        ledger.post(date: today, sourceType: 'stock_reset', sourceKey: 'stock_reset:$now', memo: 'Stock set to 0 (fresh start)',
+      _restartStock(now, today, actor.userId, keep: !stock);
+      if (stock) {
+        db.exec('UPDATE stock_balances SET qty = 0');
+        // Cost pools empty; a sale before the next purchase uses the purchase rate.
+        db.exec('UPDATE product_costs SET qty = 0, value = 0, '
+            'last_unit_cost_milli = COALESCE((SELECT purchase_price * 1000 FROM products p WHERE p.id = product_costs.product_id), 0)');
+      }
+      out['products'] = db.intOf('SELECT COUNT(*) FROM product_costs WHERE qty > 0');
+      out['stock_value'] = inventoryValue();
+      // The books show the same stock value.
+      final diff = inventoryValue() - ledger.balance(Acc.inventory);
+      if (diff != 0) {
+        ledger.post(date: today, sourceType: 'stock_reset', sourceKey: 'stock_reset:$now', memo: 'Stock value at the fresh start',
             createdBy: actor.userId,
-            lines: inv > 0
-                ? [JLine.dr(Acc.openingEquity, inv), JLine.cr(Acc.inventory, inv)]
-                : [JLine.dr(Acc.inventory, -inv), JLine.cr(Acc.openingEquity, -inv)]);
+            lines: diff > 0
+                ? [JLine.dr(Acc.inventory, diff), JLine.cr(Acc.openingEquity, diff)]
+                : [JLine.dr(Acc.openingEquity, -diff), JLine.cr(Acc.inventory, -diff)]);
       }
-      out['stock_value'] = inv;
-      // 1.4.15 (his ask): cash, bank, wallets and every supplier khata to 0 too.
-      // Only customers' udhaar (receivable) stays as it is.
-      final bals = db.query(
-          "SELECT l.account_id acc, l.party_type pt, l.party_id pid, SUM(l.debit - l.credit) n FROM journal_lines l "
-          "JOIN accounts a ON a.id = l.account_id WHERE a.type IN ('asset','liability') AND a.code NOT IN (?, ?) "
-          'GROUP BY l.account_id, l.party_type, l.party_id HAVING n <> 0',
-          [Acc.receivable, Acc.inventory]);
-      if (bals.isNotEmpty) {
-        final lines = [
-          for (final b in bals)
-            (b['n'] as int) > 0
-                ? JLine.cr(b['acc'] as String, b['n'] as int, partyType: b['pt'] as String?, partyId: b['pid'] as String?)
-                : JLine.dr(b['acc'] as String, -(b['n'] as int), partyType: b['pt'] as String?, partyId: b['pid'] as String?),
-        ];
-        final net = lines.fold<int>(0, (a, l) => a + l.debit - l.credit);
-        if (net > 0) lines.add(JLine.cr(Acc.openingEquity, net));
-        if (net < 0) lines.add(JLine.dr(Acc.openingEquity, -net));
-        ledger.post(date: today, sourceType: 'balances_reset', sourceKey: 'balances_reset:$now',
-            memo: 'Cash, bank and supplier khata set to 0 (fresh start)', createdBy: actor.userId, lines: lines);
+      out['balances'] = ledger.clearBalances({
+        if (supplier) 'supplier', if (cash) 'cash', if (staff) 'staff', if (udhaar) 'udhaar',
+      }, date: today, at: now, createdBy: actor.userId);
+      if (sales) {
+        out['days'] = ledger.closeProfitUpTo(today, createdBy: actor.userId, key: now);
+        db.setSetting('profit_from', today);
+        db.setSetting('profit_from_at', now);
+        db.setSetting('sales_from_at', now);
       }
-      out['balances'] = bals.length;
-      out['days'] = ledger.closeProfitUpTo(today, createdBy: actor.userId, key: now);
-      db.setSetting('profit_from', today);
-      db.setSetting('profit_from_at', now);
-      ctx.audit(actor, 'stock_profit.reset', details: out);
+      if (supplier) db.setSetting('supplier_from_at', now);
+      if (udhaar) db.setSetting('udhaar_from_at', now);
+      if (customers) db.exec('UPDATE customers SET archived = 1, rev = rev + 1 WHERE archived = 0');
+      db.setSetting('fresh_at', now);
+      ctx.audit(actor, 'fresh_start.choose', details: {
+        ...out, 'cleared': [if (sales) 'sales', if (supplier) 'supplier', if (cash) 'cash', if (staff) 'staff', if (stock) 'stock', if (udhaar) 'udhaar', if (customers) 'customers'],
+      });
     });
     return out;
+  }
+
+  /// Writes the stock on hand as taken out and, with [keep], put back at its
+  /// cost, so the cost history starts here.
+  void _restartStock(String now, String today, String by, {required bool keep}) {
+    void move(Row b, String type, bool into, int value) => db.insert('stock_movements', {
+          'id': Ids.newId(), 'txn_id': 'stock_reset:$now', 'txn_type': type, 'date': today,
+          'product_id': b['product_id'], 'batch_id': b['batch_id'],
+          'from_location_id': into ? null : b['location_id'], 'to_location_id': into ? b['location_id'] : null,
+          'qty': (b['qty'] as int).abs(), 'value': value, 'reason': keep ? 'Stock kept with its cost (fresh start)' : 'Stock set to 0 (fresh start)',
+          'created_by': by, 'created_at': now,
+        });
+    final byProduct = <String, List<Row>>{};
+    for (final b in db.query('SELECT * FROM stock_balances WHERE qty <> 0 ORDER BY qty DESC')) {
+      byProduct.putIfAbsent(b['product_id'] as String, () => []).add(b);
+    }
+    for (final e in byProduct.entries) {
+      final pool = cost(e.key);
+      for (final b in e.value) {
+        move(b, 'stock_reset', (b['qty'] as int) < 0, 0);
+      }
+      if (!keep) continue;
+      for (final b in e.value) {
+        final q = b['qty'] as int;
+        move(b, 'stock_kept', q > 0, pool.qty > 0 ? Money.mulDiv(pool.value, q.abs(), pool.qty) : 0);
+      }
+    }
   }
 
   /// Set by the core: mirrors stock movements of container-linked products

@@ -281,7 +281,7 @@ SELECT y.*, us.display_name by_name FROM (
   UNION ALL
   SELECT 'supplier_payment', x.id, x.payment_no, x.date, s.name, x.amount, CASE WHEN je.reversed_by IS NULL THEN 'posted' ELSE 'cancelled' END,
     x.created_by, x.created_at FROM supplier_payments x JOIN suppliers s ON s.id = x.supplier_id LEFT JOIN journal_entries je ON je.id = x.journal_id
-    WHERE x.date BETWEEN ? AND ?$u
+    WHERE x.date BETWEEN ? AND ?${ctx.sinceFreshStart('x', 'supplier_from_at')}$u
   UNION ALL
   SELECT 'bank_transfer', je.id, je.entry_no, je.date, je.memo, (SELECT SUM(debit) FROM journal_lines l WHERE l.entry_id = je.id),
     CASE WHEN je.reversed_by IS NULL THEN 'posted' ELSE 'cancelled' END, je.created_by, je.created_at FROM journal_entries je

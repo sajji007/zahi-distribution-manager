@@ -21,13 +21,12 @@ void main() {
     final a = c.suppliers.pay(w.owner, supplierId: sup, amount: w.rs(3000), method: 'cash');
     final b = c.suppliers.pay(w.owner, supplierId: sup, amount: w.rs(1000), method: 'cash');
     tick();
-    c.stock.resetStockAndProfit(w.owner);
+    c.stock.freshStart(w.owner);
     tick();
     expect((owed(), cash()), (0, 0));
     c.suppliers.cancelPayment(w.owner, a, 'wrong');
     expect((owed(), cash()), (0, 0));
-    expect(c.suppliers.statement(sup).last['balance'], 0);
-    expect(c.suppliers.statement(sup).where((r) => r['source_type'] == 'reversal'), isEmpty);
+    expect(c.suppliers.statement(sup), isEmpty);
 
     final j = c.db.one('SELECT journal_id FROM supplier_payments WHERE id = ?', [b])!['journal_id'] as String;
     late String n;
@@ -36,12 +35,12 @@ void main() {
     expect((owed(), cash()), (0, 0));
     c.suppliers.cancelPayment(w.owner, n, 'wrong');
     expect((owed(), cash()), (0, 0));
-    expect(c.suppliers.statement(sup).last['balance'], 0);
+    expect(c.suppliers.statement(sup), isEmpty);
   });
 
   test('a payment made after the fresh start still goes back to the khata when deleted', () {
     tick();
-    c.stock.resetStockAndProfit(w.owner);
+    c.stock.freshStart(w.owner);
     tick();
     final a = c.suppliers.pay(w.owner, supplierId: sup, amount: w.rs(300), method: 'cash');
     expect((owed(), cash()), (-w.rs(300), -w.rs(300)));
@@ -54,7 +53,7 @@ void main() {
     final shop = w.customer('Ali', openingRs: 1000);
     final r = c.sales.recordReceipt(w.owner, customerId: shop, amount: w.rs(400), method: 'cash');
     tick();
-    c.stock.resetStockAndProfit(w.owner);
+    c.stock.freshStart(w.owner);
     tick();
     expect((c.customers.balance(shop), cash()), (w.rs(600), 0));
     c.sales.cancelReceipt(w.owner, r, 'wrong');
@@ -64,8 +63,11 @@ void main() {
   test('the update puts right payments deleted in 1.4.17, once only', () {
     final a = c.suppliers.pay(w.owner, supplierId: sup, amount: w.rs(3000), method: 'cash');
     tick();
-    c.stock.resetStockAndProfit(w.owner);
+    c.stock.freshStart(w.owner);
     tick();
+    // A fresh start as 1.4.17 wrote it.
+    c.db.exec("UPDATE journal_entries SET source_id = NULL WHERE source_type = 'balances_reset'");
+    c.db.exec("DELETE FROM settings WHERE key = 'fresh_resets'");
     // As 1.4.17 did it: a plain reversal, nothing else.
     final j = c.db.one('SELECT journal_id FROM supplier_payments WHERE id = ?', [a])!['journal_id'] as String;
     final r = c.ledger.post(date: c.ctx.today(), sourceType: 'reversal', sourceId: j, sourceKey: 'reversal:$j', reversalOf: j, lines: [
@@ -86,11 +88,11 @@ void main() {
   test('no repair when a second fresh start already cleared it', () {
     final a = c.suppliers.pay(w.owner, supplierId: sup, amount: w.rs(3000), method: 'cash');
     tick();
-    c.stock.resetStockAndProfit(w.owner);
+    c.stock.freshStart(w.owner);
     tick();
     c.suppliers.cancelPayment(w.owner, a, 'wrong');
     tick();
-    c.stock.resetStockAndProfit(w.owner);
+    c.stock.freshStart(w.owner);
     tick();
     expect(c.ledger.repairOldMoney(), 0);
     expect((owed(), cash()), (0, 0));

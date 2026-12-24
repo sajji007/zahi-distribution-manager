@@ -452,7 +452,7 @@ class PrintService {
     final banked = q("SELECT COALESCE(SUM(l.debit),0) FROM journal_lines l JOIN journal_entries e ON e.id = l.entry_id "
         "JOIN accounts a ON a.id = l.account_id WHERE e.date = ? AND e.source_type = 'manual' AND e.memo LIKE 'Cash to bank%' "
         "AND e.reversed_by IS NULL AND a.code = '1100'");
-    final credit = q("SELECT COALESCE(SUM(total - paid_at_sale),0) FROM invoices WHERE date = ? AND status = 'posted'");
+    final credit = q("SELECT COALESCE(SUM(total - paid_at_sale),0) FROM invoices WHERE date = ? AND status = 'posted'${ctx.sinceFreshStart('invoices')}");
     final (bn, bl) = _business();
     return PrintDoc(
       lang: lang, businessName: bn, businessLines: bl, logo: companyLogo(db),
