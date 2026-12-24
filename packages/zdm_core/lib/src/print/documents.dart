@@ -29,7 +29,7 @@ class PrintKV {
 /// format shows the same figures.
 /// The logo saved in Settings, or null.
 Uint8List? companyLogo(ZdmDatabase db) {
-  final b = db.setting('company_logo');
+  final b = db.setting('company_logo') ?? db.setting('office_company_logo');
   if (b == null || b.isEmpty) return null;
   try {
     return base64Decode(b);
@@ -40,7 +40,7 @@ Uint8List? companyLogo(ZdmDatabase db) {
 
 /// The payment QR picture saved in Printer settings, or null.
 Uint8List? printQr(ZdmDatabase db) {
-  final b = db.setting('print_qr');
+  final b = db.setting('print_qr') ?? db.setting('office_print_qr');
   if (b == null || b.isEmpty) return null;
   try {
     return base64Decode(b);
@@ -188,6 +188,8 @@ class PrintService {
   /// A bill setting. A phone has the office's own, brought by the sync.
   String? _set(String k) => db.setting(k) ?? db.setting('office_$k');
 
+  String _qrLabel(String lang) => (_set('print_qr_label') ?? '').isNotEmpty ? _set('print_qr_label')! : _l('scan_to_pay', lang);
+
   (String, List<String>) _business() {
     String? s(String k) => _set(k);
     final lines = <String>[
@@ -217,13 +219,27 @@ class PrintService {
           PrintKV('${_l('containers', lang)} (${_name(r, lang)})', '${r['qty']}'),
       ];
 
-  PrintDoc invoice(Actor actor, String invoiceId, {String lang = 'en'}) {
-    actor.require(Perm.salesCreate);
-    final inv = db.one('SELECT i.*, c.name cname, c.code ccode, c.mobile cmobile, c.business, s.name sname FROM invoices i '
-        'JOIN customers c ON c.id = i.customer_id LEFT JOIN staff s ON s.id = i.salesman_id WHERE i.id = ?', [invoiceId]);
-    if (inv == null) throw ValidationError('not_found', 'Invoice not found');
-    var (bn, bl) = _business();
-    if (inv['business'] == 2 && (db.setting('business2_name') ?? '').isNotEmpty) bn = db.setting('business2_name')!;
+  /// A posted bill in short, for the phones ([phoneBill] prints it there).
+  Map<String, Object?> billFor(String invoiceId) {
+    final i = db.one('SELECT i.*, s.name sname FROM invoices i LEFT JOIN staff s ON s.id = i.salesman_id WHERE i.id = ?', [invoiceId])!;
+    int back(String how) => db.intOf('SELECT COALESCE(SUM(total),0) FROM sales_returns WHERE invoice_id = ? AND settlement = ?', [invoiceId, how]);
+    final credited = back('credit_note');
+    return {
+      'c': i['customer_id'], 'no': i['invoice_no'], 'd': i['date'], 's': i['subtotal'], 'dis': i['discount'], 'x': i['tax'],
+      't': i['total'], 'p': i['paid_at_sale'], 'cr': credited, 'rf': back('cash_refund'), 'm': i['sname'],
+      'b': _before(i) + (i['total'] as int) - credited - (i['paid_at_sale'] as int),
+      'l': [for (final l in _billLines(invoiceId, 'en')) [l.name, l.qty, l.rate, l.amount]],
+    };
+  }
+
+  /// Old bill on a phone, from the office's [billFor].
+  PrintDoc phoneBill(Map<String, Object?> b, {required String customer, String lang = 'en'}) => phoneInvoice(
+      no: b['no'] as String, customer: customer, date: b['d'] as String, salesman: b['m'] as String?, lang: lang,
+      lines: [for (final l in (b['l'] as List)) PrintLine('${(l as List)[0]}', '${l[1]}', '${l[2]}', '${l[3]}')],
+      subtotal: b['s'] as int, discount: b['dis'] as int, tax: b['x'] as int, total: b['t'] as int, paid: b['p'] as int,
+      credited: b['cr'] as int, refunded: b['rf'] as int, balance: b['b'] as int);
+
+  List<PrintLine> _billLines(String invoiceId, String lang) {
     final lines = <PrintLine>[];
     for (final l in db.query(
         'SELECT l.*, p.name, p.name_ur, p.base_unit FROM invoice_lines l JOIN products p ON p.id = l.product_id WHERE l.invoice_id = ? ORDER BY l.rowid',
@@ -241,14 +257,27 @@ class PrintService {
           Money.format(l['price'] as int, symbol: false),
           Money.format(l['line_total'] as int, symbol: false)));
     }
+    return lines;
+  }
+
+  /// Customer's balance before this bill (also right on a reprint months later).
+  int _before(Row inv) => db.intOf(
+      'SELECT COALESCE(SUM(l.debit - l.credit),0) FROM journal_lines l JOIN journal_entries e ON e.id = l.entry_id '
+      "JOIN accounts a ON a.id = l.account_id WHERE a.code = ? AND l.party_type = 'customer' AND l.party_id = ? "
+      'AND e.rowid < (SELECT rowid FROM journal_entries WHERE id = ?)',
+      [Acc.receivable, inv['customer_id'], inv['journal_id']]);
+
+  PrintDoc invoice(Actor actor, String invoiceId, {String lang = 'en'}) {
+    actor.require(Perm.salesCreate);
+    final inv = db.one('SELECT i.*, c.name cname, c.code ccode, c.mobile cmobile, c.business, s.name sname FROM invoices i '
+        'JOIN customers c ON c.id = i.customer_id LEFT JOIN staff s ON s.id = i.salesman_id WHERE i.id = ?', [invoiceId]);
+    if (inv == null) throw ValidationError('not_found', 'Invoice not found');
+    var (bn, bl) = _business();
+    if (inv['business'] == 2 && (db.setting('business2_name') ?? '').isNotEmpty) bn = db.setting('business2_name')!;
+    final lines = _billLines(invoiceId, lang);
     final total = inv['total'] as int;
     final paid = inv['paid_at_sale'] as int;
-    // Balance before this bill (also right on a reprint months later).
-    final previous = db.intOf(
-        'SELECT COALESCE(SUM(l.debit - l.credit),0) FROM journal_lines l JOIN journal_entries e ON e.id = l.entry_id '
-        "JOIN accounts a ON a.id = l.account_id WHERE a.code = ? AND l.party_type = 'customer' AND l.party_id = ? "
-        'AND e.rowid < (SELECT rowid FROM journal_entries WHERE id = ?)',
-        [Acc.receivable, inv['customer_id'], inv['journal_id']]);
+    final previous = _before(inv);
     int returned(String how) => db.intOf('SELECT COALESCE(SUM(total),0) FROM sales_returns WHERE invoice_id = ? AND settlement = ?', [invoiceId, how]);
     final credited = returned('credit_note'), refunded = returned('cash_refund');
     final bal = previous + total - credited - paid;
@@ -259,7 +288,7 @@ class PrintService {
       businessLines: bl,
       logo: show('logo') ? companyLogo(db) : null,
       qr: show('qr') ? printQr(db) : null,
-      qrLabel: (db.setting('print_qr_label') ?? '').isNotEmpty ? db.setting('print_qr_label') : _l('scan_to_pay', lang),
+      qrLabel: _qrLabel(lang),
       title: _l(cash ? 'cash_memo' : 'invoice', lang),
       bill: true,
       meta: [
@@ -297,7 +326,7 @@ class PrintService {
     final last = db.one("SELECT id FROM invoices WHERE status = 'posted' ORDER BY created_at DESC LIMIT 1");
     if (last != null) return invoice(actor, last['id'] as String, lang: lang);
     final (bn, bl) = _business();
-    final qrLabel = (db.setting('print_qr_label') ?? '').isNotEmpty ? db.setting('print_qr_label') : _l('scan_to_pay', lang);
+    final qrLabel = _qrLabel(lang);
     return PrintDoc(
       lang: lang, businessName: bn, businessLines: bl,
       logo: show('logo') ? companyLogo(db) : null,
@@ -557,16 +586,18 @@ class PrintService {
   /// Bill made on a phone just now, before the office posts it. Same look
   /// as the office bill: the business on top, the Zahi Tech line at the end.
   PrintDoc phoneInvoice({required String no, required String customer, required List<PrintLine> lines, required int subtotal,
-      int discount = 0, required int total, required int paid, required int balance, String? salesman, String lang = 'en'}) {
+      int discount = 0, int tax = 0, required int total, required int paid, required int balance, String? salesman, String? date,
+      int credited = 0, int refunded = 0, String lang = 'en'}) {
     final (bn, bl) = _business();
-    final previous = balance - total + paid;
+    final previous = balance - total + credited + paid, back = credited + refunded;
     return PrintDoc(
       lang: lang, businessName: bn, businessLines: bl,
+      logo: show('logo') ? companyLogo(db) : null, qr: show('qr') ? printQr(db) : null, qrLabel: _qrLabel(lang),
       title: _l(paid >= total ? 'cash_memo' : 'invoice', lang),
       bill: true,
       meta: [
         PrintKV(_l('no', lang), no),
-        PrintKV(_l('date', lang), ctx.today()),
+        PrintKV(_l('date', lang), date ?? ctx.today()),
         PrintKV(_l('customer', lang), customer),
         if (show('salesman') && salesman != null) PrintKV(_l('salesman', lang), salesman),
       ],
@@ -575,10 +606,14 @@ class PrintService {
       totals: [
         PrintKV(_l('subtotal', lang), _m(subtotal)),
         if (discount != 0) PrintKV(_l('discount', lang), _m(discount)),
+        if (tax != 0) PrintKV(_l('tax', lang), _m(tax)),
         PrintKV(_l('total', lang), _m(total), strong: true),
+        if (back > 0) PrintKV(_l('returned', lang), _m(-back)),
+        if (back > 0) PrintKV(_l('after_return', lang), _m(total - back), strong: true),
         if (show('previous')) PrintKV(_l('previous', lang), _m(previous)),
-        if (show('previous')) PrintKV(_l('total_due', lang), _m(previous + total), strong: true),
+        if (show('previous')) PrintKV(_l('total_due', lang), _m(previous + total - back), strong: true),
         if (show('paid')) PrintKV(_l('paid', lang), _m(paid)),
+        if (refunded > 0) PrintKV(_l('refunded', lang), _m(refunded)),
         if (show('paid') && show('previous')) PrintKV(_l('balance', lang), _m(balance), strong: true),
       ],
       footer: _footer('invoice_footer', lang),
@@ -589,7 +624,7 @@ class PrintService {
   PrintDoc phoneReceipt({required String customer, required int amount, required String method, String? ref, required int balance, String lang = 'en'}) {
     final (bn, bl) = _business();
     return PrintDoc(
-      lang: lang, businessName: bn, businessLines: bl,
+      lang: lang, businessName: bn, businessLines: bl, logo: companyLogo(db),
       title: _l('receipt', lang),
       meta: [
         PrintKV(_l('date', lang), ctx.today()),

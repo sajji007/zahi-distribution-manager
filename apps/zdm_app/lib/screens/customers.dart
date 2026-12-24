@@ -581,6 +581,7 @@ class _CustomerDetailState extends State<CustomerDetail> {
               ),
           ]);
         }),
+        if (app.isFieldDevice && app.can(Perm.salesCreate)) OldBills(customerId: widget.customerId),
         if (!app.isFieldDevice) ...[
           ProofList(customerId: widget.customerId),
           SectionTitle('Statement'),
@@ -860,4 +861,72 @@ String routeLabel(AppState app, Map<String, Object?> c) {
   final n = app.db.one('SELECT name FROM routes WHERE id = ?', [c['route_id']])?['name'];
   final seq = c['visit_seq'] as int? ?? 0;
   return 'Route ${n ?? '-'}${seq > 0 ? ' #$seq' : ''}';
+}
+
+/// Phone: the shop's last bills from the office. A tap sends one again as a
+/// receipt picture on WhatsApp, or prints it (his ask, 1.4.18).
+class OldBills extends StatelessWidget {
+  final String customerId;
+  const OldBills({super.key, required this.customerId});
+
+  @override
+  Widget build(BuildContext context) {
+    final app = AppScope.of(context);
+    final bills = app.device.oldBills(customerId);
+    final c = app.core.customers.get(customerId);
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      SectionTitle(context.tr('old_bills')),
+      if (bills.isEmpty)
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Text('No bills yet. They come from the office PC at the next sync.', style: TextStyle(color: Z.sub(context))),
+        ),
+      for (final b in bills)
+        ZCard(
+          key: Key('old_bill_${b['no']}'),
+          margin: const EdgeInsets.only(bottom: 7),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          onTap: () {
+            PrintDoc doc(String l) => app.core.printing.phoneBill(b, customer: c['name'] as String, lang: l);
+            showModalBottomSheet<void>(
+              context: context,
+              builder: (s) => SafeArea(
+                child: Wrap(children: [
+                  ListTile(title: Text('${b['no']} • ${b['d']}', style: const TextStyle(fontWeight: FontWeight.w700)), subtitle: Text(rs(b['t']))),
+                  ListTile(
+                    key: const Key('old_bill_wa'),
+                    leading: const Icon(Icons.receipt_long),
+                    title: Text(context.tr('wa_receipt')),
+                    onTap: () {
+                      Navigator.pop(s);
+                      sendDocOnWhatsApp(context, phone: c['whatsapp'] as String? ?? c['mobile'] as String?, build: doc, fileName: '${b['no']}');
+                    },
+                  ),
+                  ListTile(
+                    key: const Key('old_bill_print'),
+                    leading: const Icon(Icons.print),
+                    title: Text(context.tr('print')),
+                    onTap: () {
+                      Navigator.pop(s);
+                      showDocument(context, doc, fileName: '${b['no']}');
+                    },
+                  ),
+                ]),
+              ),
+            );
+          },
+          child: Row(children: [
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('${b['no']}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                Text('${b['d']}', style: TextStyle(color: Z.sub(context), fontSize: 12)),
+              ]),
+            ),
+            Text(rs(b['t']), style: const TextStyle(fontWeight: FontWeight.w800)),
+            const SizedBox(width: 8),
+            Icon(Icons.receipt_long, size: 20, color: Z.accent(context)),
+          ]),
+        ),
+    ]);
+  }
 }

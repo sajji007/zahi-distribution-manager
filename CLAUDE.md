@@ -2,7 +2,7 @@
 
 This file is the handover for any new Claude session working on this repo.
 Everything below was agreed with the owner, Sajjad (Zahi Tech), during the
-work up to version 1.4.17 (22 Dec 2026). Keep it current: when he decides
+work up to version 1.4.18 (24 Dec 2026). Keep it current: when he decides
 something new, add it here in the same commit as the change.
 
 ## Most important rules
@@ -63,14 +63,14 @@ Folders:
   - `ZDM-<v>-phone.apk` (about 43 MB, 64-bit phones, the usual one)
   - `ZDM-<v>.apk` (about 92 MB, all phones)
 - Download links look like
-  `https://github.com/sajji007/zahi-distribution-manager/releases/download/v1.4.17/ZDM-Setup-1.4.17.exe`.
+  `https://github.com/sajji007/zahi-distribution-manager/releases/download/v1.4.18/ZDM-Setup-1.4.18.exe`.
 - The repo is public at the moment (his choice, because private Actions
   stopped on GitHub billing). Public runs skip the License Generator. Before
   each push to main, confirm the repo visibility hasn't changed in a way that
   matters for this.
 - Version bump touches 4 places:
   1. `apps/zdm_app/pubspec.yaml` `version: X+N` (N = versionCode, always +1;
-     1.4.17 is versionCode 22)
+     1.4.18 is versionCode 23)
   2. `installer/zdm_setup.iss` `#define AppVersion "X"`
   3. The About text `'Zahi Distribution Manager X'` in
      `apps/zdm_app/lib/screens/settings.dart`
@@ -90,10 +90,6 @@ Folders:
 
 ## Open decisions (ask him, don't decide)
 
-- New Sale on one screen, no scrolling up and down to add items (his ask,
-  after 1.4.17). Pictures sent: PC = products left, cart + payment + Save
-  right; phone = product list with +/- and a fixed total bar, then Payment.
-  Build only after he approves the picture.
 - The public repo still contains the license signing seed and the Android
   keystore. Making the repo private again and/or rotating keys is undecided.
   Rotating the Android key would break in-place updates, so never do it
@@ -186,10 +182,11 @@ Money, profit and fresh start
 - Profit counts only from the profit start (`profit_from` /
   `profit_from_at`); cancelling an older bill must not change today's profit.
 - Settings > Fresh start, owner only, PC only, owner password, typed ZERO,
-  automatic backup first, hard to press by mistake. "Fresh start: keep
-  customers and udhaar" keeps customers and their credit balance, products
-  (rates) and supplier names; sets stock, purchasing, supplier khata,
-  cash/bank, profit and expenses to zero. It is never run automatically by
+  automatic backup first, hard to press by mistake. Each thing has its
+  own tick (his ask, 1.4.18): sales/profit/expenses, supplier khata, cash/bank,
+  staff khata, stock, customer udhaar, customer list. Only ticked things are
+  cleared; what has no tick stays exactly the same. Products and rates always
+  stay. Stock kept keeps its cost, so its profit shows when sold. It is never run automatically by
   an update (updates go to other customers too).
 - Deleting or editing money entries from before the fresh start must not
   change today's cash, bank or supplier khata (after 1.4.17). Deleted
@@ -198,6 +195,13 @@ Money, profit and fresh start
 - Return sale (his ask, after 1.4.17): customer name or bill number on top,
   pick the bill, enter the return. Khata goes down, good stock comes back,
   and the bill prints the return and the bill total after it.
+- New Sale is one screen (he approved the picture, 1.4.18): PC = products left,
+  cart + payment + Save right, all visible at once; phone = product list with
+  +/- and a fixed total bar, then the Payment page.
+- Phone bills carry the shop's logo and payment QR. A customer's last bills can
+  be sent again from the phone (own route's shops only). On the PC the receipt
+  picture is copied, he presses Ctrl+V in WhatsApp (1.4.18). The bigger things
+  (logo, QR, old bills) are sent to phones only when they changed.
 - Activity has previous/next day and a date picker. Tapping a bill in a
   customer's khata reprints it or sends it on WhatsApp.
 

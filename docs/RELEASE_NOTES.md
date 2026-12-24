@@ -1,6 +1,6 @@
 # Release notes
 
-## Next update (not built yet)
+## 1.4.18 (24 December 2026, New Sale on one screen, Fresh start with ticks, return sale, unverified on devices)
 
 - Deleting or editing a payment, recovery, expense or bank transfer from
   before the fresh start no longer brings old cash or old supplier udhaar
@@ -40,6 +40,27 @@
 - Bills and receipts made on a phone carry the shop's own name, address and
   phone on top, in the office's bill design, and the Zahi Tech line at the end
   (before: the software's name on top and a "Provisional" line).
+- New Sale on one screen. PC: products on the left; cart, payment, totals and
+  Save on the right, all showing at once. Phone: product list with + and -, a
+  fixed total bar, then the Payment page. Notes, signature and photo open from
+  one button.
+- A discount given on the phone now reaches the office bill (before, the phone
+  showed it but did not send it). The discount box shows only to staff who may
+  give one.
+- Fresh start has a tick for each thing: sales/profit/expenses, supplier khata,
+  cash and bank, staff khata, stock, customer udhaar, customer list. Only what
+  is ticked goes to zero. Stock without a tick keeps its cost, so its profit
+  shows when it is sold. Owner password, typed ZERO and a backup first, as before.
+- After a fresh start, a purchase bill from before it cannot be edited or
+  cancelled.
+- The shop's logo and payment QR also print on bills made on the phone. They
+  reach the phone at a sync, only when they changed.
+- Phone, customer page: "Old bills", the shop's last 5 bills of the last 60
+  days, to send again as a receipt picture on WhatsApp or to print. A salesman
+  gets only the shops of the own route.
+- PC: the WhatsApp receipt picture is copied by itself; in the chat press
+  Ctrl+V and Send. If copying fails, its folder opens as before.
+- Update the PC first, then the phones.
 
 ## 1.4.17 (22 December 2026, main jobs in front, new PC look, unverified on devices)
 

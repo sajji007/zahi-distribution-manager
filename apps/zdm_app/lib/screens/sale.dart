@@ -392,13 +392,16 @@ class _SaleScreenState extends State<SaleScreen> {
     }
   }
 
+  /// A height that grows with the text size chosen in Settings.
+  double _big(double h) => h * MediaQuery.textScalerOf(context).scale(10) / 10;
+
   // ---------- PC ----------
   Widget _pcBody(AppState app, InvoiceDraft? d) => Padding(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
         child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              SizedBox(height: 66, child: _customerCard(app, _bal)),
+              SizedBox(height: _big(66), child: _customerCard(app, _bal)),
               const SizedBox(height: 10),
               Expanded(
                 child: ZCard(
@@ -419,7 +422,7 @@ class _SaleScreenState extends State<SaleScreen> {
           const SizedBox(width: 14),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              SizedBox(height: 66, child: _productSearch(app)),
+              SizedBox(height: _big(66), child: _productSearch(app)),
               const SizedBox(height: 10),
               Expanded(
                 child: ZCard(
@@ -458,8 +461,7 @@ class _SaleScreenState extends State<SaleScreen> {
             Expanded(child: _cashField()),
             const SizedBox(width: 8),
             Expanded(child: _digitalField(app)),
-            const SizedBox(width: 8),
-            Expanded(child: _discountField(app)),
+            if (app.can(Perm.salesDiscount)) ...[const SizedBox(width: 8), Expanded(child: _discountField(app))],
           ]),
           if (_containerTypes.isNotEmpty) ...[
             const SizedBox(height: 8),
@@ -698,8 +700,7 @@ class _SaleScreenState extends State<SaleScreen> {
                 const SizedBox(height: 8),
                 Row(children: [
                   Expanded(child: _digitalField(app)),
-                  const SizedBox(width: 8),
-                  Expanded(child: _discountField(app)),
+                  if (app.can(Perm.salesDiscount)) ...[const SizedBox(width: 8), Expanded(child: _discountField(app))],
                 ]),
                 for (final t in _containerTypes) ...[const SizedBox(height: 8), _emptiesField(t)],
               ],
@@ -844,7 +845,7 @@ class _SaleScreenState extends State<SaleScreen> {
           isDense: true,
           value: l.unit['id'] as String,
           borderRadius: BorderRadius.circular(10),
-          style: TextStyle(color: Z.sub(context), fontSize: 12, fontWeight: FontWeight.w600),
+          style: DefaultTextStyle.of(context).style.merge(Theme.of(context).textTheme.bodySmall).copyWith(color: Z.sub(context), fontSize: 12, fontWeight: FontWeight.w600),
           items: [for (final u in units) DropdownMenuItem(value: u['id'] as String, child: Text('${u['name']} (${u['factor']})'))],
           onChanged: (v) => setState(() => l.unit = units.firstWhere((u) => u['id'] == v)),
         ),
@@ -1003,6 +1004,8 @@ class _SaleScreenState extends State<SaleScreen> {
                   prefixIcon: Icon(Icons.person_search_rounded),
                   hintText: 'Customer name or mobile',
                   border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
                 ),
               ),
               optionsViewBuilder: (context, onSelect, options) => Align(
@@ -1134,6 +1137,8 @@ class _SaleScreenState extends State<SaleScreen> {
               prefixIcon: Icon(Icons.search_rounded),
               hintText: 'Product name, item code or barcode, then Enter',
               border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
             ),
             onSubmitted: (v) {
               final code = v.trim();
@@ -1194,7 +1199,7 @@ class _SaleScreenState extends State<SaleScreen> {
                 final anyPhoto = photos && rows.any((p) => _photos!.of(p['id'] as String) != null);
                 return GridView.builder(
                   padding: const EdgeInsets.only(bottom: 12),
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: cols, mainAxisSpacing: 8, crossAxisSpacing: 8, mainAxisExtent: anyPhoto ? 156 : 108),
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: cols, mainAxisSpacing: 8, crossAxisSpacing: 8, mainAxisExtent: _big(anyPhoto ? 166 : 116)),
                   itemCount: rows.length,
                   itemBuilder: (c, i) {
                     final p = rows[i];

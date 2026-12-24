@@ -453,6 +453,12 @@ class DeviceSync {
         counter: counter, ts: core.ctx.now(), body: body, kind: kind);
   }
 
+  /// The last bills of a shop from the office, newest first, to send again.
+  List<Map<String, Object?>> oldBills(String customerId) => [
+        for (final b in (jsonDecode(db.setting('m_bills') ?? '[]') as List))
+          if ((b as Map)['c'] == customerId) b.cast<String, Object?>(),
+      ];
+
   /// Owner/admin phone: fetches a view-only copy of the office data over
   /// Wi-Fi. Returns the database bytes (the caller saves them).
   Future<List<int>> fetchMirror(SyncClient client) async {
@@ -483,7 +489,8 @@ class DeviceSync {
     require(paired, 'not_paired', 'Pair this device with the office first');
     final ev = _toSend();
     final check = [for (final r in db.query("SELECT event_id FROM outbox WHERE status = 'conflict'")) r['event_id']];
-    final env = await _seal({'events': ev, 'check': check}, 'lan');
+    final env = await _seal({'events': ev, 'check': check,
+      'have': {'art': db.setting('m_art_mark') ?? '', 'bills': db.setting('m_bills_mark') ?? ''}}, 'lan');
     _markSent(ev);
     return env;
   }
@@ -601,7 +608,24 @@ class DeviceSync {
           db.exec("DELETE FROM settings WHERE key = 'sync_stock_location_id'");
         }
         for (final e in ((s['settings'] as Map?) ?? const {}).entries) {
-          if (e.value != null) db.setSetting('office_${e.key}', e.value as String);
+          if (e.value != null) {
+            db.setSetting('office_${e.key}', e.value as String);
+          } else {
+            db.exec('DELETE FROM settings WHERE key = ?', ['office_${e.key}']);
+          }
+        }
+        // Logo, payment QR and old bills come only when they changed.
+        final art = s['art'] as Map?;
+        if (art != null) {
+          for (final e in (art['data'] as Map).entries) {
+            db.setSetting('office_${e.key}', e.value as String);
+          }
+          db.setSetting('m_art_mark', art['mark'] as String);
+        }
+        final bills = s['bills'] as Map?;
+        if (bills != null) {
+          db.setSetting('m_bills', jsonEncode(bills['data']));
+          db.setSetting('m_bills_mark', bills['mark'] as String);
         }
         if (s.containsKey('cloud')) {
           final cl = (s['cloud'] as Map?)?.cast<String, Object?>();

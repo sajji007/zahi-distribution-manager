@@ -184,7 +184,7 @@ class OfficeSync {
       final r = db.one('SELECT status, result FROM inbox WHERE event_id = ? AND device_id = ?', [id, devId]);
       if (r != null) results.add({'id': id, 'status': r['status'], 'message': r['result']});
     }
-    final snapshot = snapshotFor(devId);
+    final snapshot = {...snapshotFor(devId), ..._extras(devId, (body['have'] as Map?)?.cast<String, Object?>())};
     // The base tells an owner phone when its office copy is out of date.
     return _seal(devId, {'results': results, 'snapshot': snapshot, 'base': officeBase});
   }
@@ -534,6 +534,40 @@ class OfficeSync {
     };
   }
 
+  final _bills = <String, Map<String, Object?>>{};
+
+  /// Bigger things a phone keeps: the logo and payment QR for its bills, and
+  /// the last bills of its shops. Each has a mark; it is sent only when the
+  /// phone's own mark ([have]) is a different one, not at every sync.
+  Map<String, Object?> _extras(String deviceId, Map<String, Object?>? have) {
+    if (have == null) return const {}; // an older phone
+    final out = <String, Object?>{};
+    final art = {for (final k in ['company_logo', 'print_qr']) k: db.setting(k) ?? ''};
+    final artMark = sha256Hex(utf8.encode(art.values.join('|')));
+    if (have['art'] != artMark) out['art'] = {'mark': artMark, 'data': art};
+    final actor = core.users.actorFor(device(deviceId)['user_id'] as String, deviceId: deviceId);
+    final mine = {for (final c in core.customers.listFor(actor)) c['id']};
+    final since = Clock.dateKey(DateTime.parse(core.ctx.today()).subtract(const Duration(days: 60)));
+    final ids = <String>[], keys = <String>[];
+    for (final r in db.query(
+        "SELECT id, customer_id, (SELECT COUNT(*) FROM sales_returns s WHERE s.invoice_id = b.id) back FROM ("
+        'SELECT id, customer_id, ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY rowid DESC) n FROM invoices '
+        "WHERE status = 'posted' AND date >= ?) b WHERE n <= 5", [since])) {
+      if (!mine.contains(r['customer_id'])) continue;
+      ids.add(r['id'] as String);
+      keys.add('${r['id']}:${r['back']}');
+    }
+    final billMark = sha256Hex(utf8.encode(keys.join(',')));
+    if (have['bills'] != billMark) {
+      _bills.removeWhere((k, _) => !keys.contains(k) && _bills.length > 5000);
+      out['bills'] = {
+        'mark': billMark,
+        'data': [for (var i = 0; i < ids.length; i++) _bills[keys[i]] ??= core.printing.billFor(ids[i])],
+      };
+    }
+    return out;
+  }
+
   Map<String, Object?> snapshotFor(String deviceId) {
     final dev = device(deviceId);
     final actor = core.users.actorFor(dev['user_id'] as String, deviceId: deviceId);
@@ -569,7 +603,7 @@ class OfficeSync {
           'allow_extra_empties', 'discount_max:${actor.roleName}', 'login_hours', 'features_off',
           // Bills sent from the phone look like the office ones.
           'strn', 'receipt_footer', 'print_header', 'print_thanks', 'print_font', 'print_font_scale', 'print_style_a4', 'print_style_roll',
-          'print_roll_items', 'print_layout', for (final p in ['address', 'phone', 'thanks', 'previous', 'paid', 'salesman']) 'print_show_$p'])
+          'print_roll_items', 'print_layout', 'print_qr_label', for (final p in ['logo', 'qr', 'address', 'phone', 'thanks', 'previous', 'paid', 'salesman']) 'print_show_$p'])
           k: db.setting(k),
         'purchase_orders_on': core.setup.featureOn('reorder_low_stock') ? '1' : '0',
       },

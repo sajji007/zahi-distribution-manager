@@ -126,9 +126,9 @@ const _whatsApp = MethodChannel('zdm/whatsapp');
 
 /// Sends a bill or receipt as a picture on WhatsApp, with no text (his ask).
 /// Phone: WhatsApp opens at the customer with the picture ready; without
-/// WhatsApp on the phone the share sheet opens instead. Windows:
-/// the picture is saved and shown in its folder, and the customer's chat
-/// opens; drag the picture into the chat. Nothing is sent by itself.
+/// WhatsApp on the phone the share sheet opens instead. Windows: the picture
+/// is copied and the customer's chat opens; Ctrl+V and Send there. When the
+/// copy does not work its folder opens. Nothing is sent by itself.
 Future<void> sendDocOnWhatsApp(BuildContext context, {required String? phone, required PrintDoc Function(String lang) build,
     required String fileName}) async {
   final app = AppScope.read(context);
@@ -154,20 +154,42 @@ Future<void> sendDocOnWhatsApp(BuildContext context, {required String? phone, re
     await dir.create(recursive: true);
     final f = File('${dir.path}${Platform.pathSeparator}$safe.png');
     await f.writeAsBytes(png, flush: true);
-    if (Platform.isWindows) await Process.start('explorer.exe', ['/select,', f.path]);
+    final copied = await copyPictureOnWindows(f.path);
+    if (Platform.isWindows && !copied) await Process.start('explorer.exe', ['/select,', f.path]);
     await launchUrl(WhatsApp.link(phone ?? '', ''), mode: LaunchMode.externalApplication);
     if (context.mounted) {
       await showDialog<void>(
         context: context,
         builder: (c) => ZDialog(
           title: const Text('Bill picture ready'),
-          content: Text('The bill picture is saved and shown in its folder:\n${f.path}\n\n'
-              'In WhatsApp, drag the picture into the chat (or click the clip and pick it), then press Send.'),
+          content: Text(copied
+              ? 'The bill picture is copied. In the WhatsApp chat press Ctrl+V, then Send.\n\nIt is also saved here:\n${f.path}'
+              : 'The bill picture is saved and shown in its folder:\n${f.path}\n\n'
+                  'In WhatsApp, drag the picture into the chat (or click the clip and pick it), then press Send.'),
           actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text('OK'))],
         ),
       );
     }
   });
+}
+
+/// The Windows command that puts the picture at [path] on the clipboard.
+List<String> copyPictureCommand(String path) => [
+      '-NoProfile', '-NonInteractive', '-STA', '-ExecutionPolicy', 'Bypass', '-Command',
+      'Add-Type -AssemblyName System.Windows.Forms, System.Drawing; '
+          "\$ErrorActionPreference = 'Stop'; "
+          "\$i = [System.Drawing.Image]::FromFile('${path.replaceAll("'", "''")}'); "
+          r'[System.Windows.Forms.Clipboard]::SetImage($i); $i.Dispose()',
+    ];
+
+Future<bool> copyPictureOnWindows(String path) async {
+  if (!Platform.isWindows) return false;
+  try {
+    final r = await Process.run('powershell.exe', copyPictureCommand(path)).timeout(const Duration(seconds: 15));
+    return r.exitCode == 0;
+  } catch (_) {
+    return false;
+  }
 }
 
 /// Saves a file the user asked for (CSV export, backup, sync package).

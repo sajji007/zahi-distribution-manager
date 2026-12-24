@@ -341,4 +341,51 @@ void main() {
     expect(office.customers.balance(cust2), w.rs(25 * 150));
     expect(office.ledger.trialBalance().fold<int>(0, (s, r) => s + (r['debit'] as int) - (r['credit'] as int)), 0);
   });
+
+  test('phone gets the logo, payment QR and last bills of its own shops, once, and prints an old bill like the office', () async {
+    office.db.setSetting('company_logo', base64Encode([1, 2, 3]));
+    office.db.setSetting('print_qr', base64Encode([4, 5]));
+    String sell(String c, int qty) => office.sales.createInvoice(w.owner, customerId: c, kind: 'counter', locationId: w.warehouse,
+        lines: [SaleLineInput(productId: product, unitId: unit, qty: qty)], payments: [PaymentInput('cash', w.rs(100))]);
+    final ids = [for (var i = 1; i <= 6; i++) sell(cust, i)];
+    sell(other, 3);
+    final (f, _) = await pair();
+    await lanSync(f);
+    final bills = f.sync.oldBills(cust);
+    expect(bills, hasLength(5)); // the newest five
+    expect(f.sync.oldBills(other), isEmpty);
+    final mine = f.core.printing.phoneBill(bills.first, customer: 'Assigned Shop'), theirs = office.printing.invoice(w.owner, ids.last);
+    expect([mine.logo, mine.qr, mine.qrLabel], [theirs.logo, theirs.qr, theirs.qrLabel]);
+    expect(mine.logo, [1, 2, 3]);
+    expect([for (final t in mine.totals) '${t.label} ${t.value}'], [for (final t in theirs.totals) '${t.label} ${t.value}']);
+    expect([for (final l in mine.lines) '${l.name} ${l.qty} ${l.amount}'], [for (final l in theirs.lines) '${l.name} ${l.qty} ${l.amount}']);
+
+    // Nothing changed: not sent again. A return changes that bill.
+    Future<Map> reply() async {
+      final env = await os.handle(await f.sync.buildMessage());
+      return (await SyncCrypto.open(env, f.core.db.setting('sync_key')!) as Map)['snapshot'] as Map;
+    }
+
+    var s = await reply();
+    expect((s.containsKey('art'), s.containsKey('bills')), (false, false));
+    final line = office.db.one('SELECT id FROM invoice_lines WHERE invoice_id = ?', [ids.last])!['id'] as String;
+    office.sales.salesReturn(w.owner, invoiceId: ids.last, reason: 'extra', lines: [(invoiceLineId: line, baseQty: 2, condition: 'good')]);
+    s = await reply();
+    expect((s.containsKey('art'), s.containsKey('bills')), (false, true));
+    await lanSync(f);
+    expect(f.sync.oldBills(cust).first['cr'], w.rs(300));
+    // The logo taken off in the office goes from the phone too.
+    office.db.exec("DELETE FROM settings WHERE key = 'company_logo'");
+    await lanSync(f);
+    expect(f.core.printing.phoneBill(bills.first, customer: 'x').logo, isNull);
+  });
+
+  test('a discount given on the phone reaches the office bill', () async {
+    final (f, actor) = await pair();
+    final boss = Actor(userId: actor.userId, displayName: 'x', roleName: 'x', permissions: {...actor.permissions, Perm.salesDiscount}, staffId: staff);
+    final r = f.sync.sell(boss, customerId: cust, lines: [SaleLineInput(productId: product, unitId: unit, qty: 4)], invoiceDiscount: w.rs(50));
+    expect(r.total, w.rs(550));
+    final p = jsonDecode(f.core.db.one("SELECT payload FROM outbox WHERE type = 'invoice.create'")!['payload'] as String) as Map;
+    expect((p['payload'] as Map)['invoice_discount'], w.rs(50));
+  });
 }
