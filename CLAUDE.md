@@ -94,6 +94,12 @@ Folders:
   after 1.4.17). Pictures sent: PC = products left, cart + payment + Save
   right; phone = product list with +/- and a fixed total bar, then Payment.
   Build only after he approves the picture.
+- Second business on the phone (his ask, after 1.4.17). Today a phone is
+  paired with one business file only, the login has no business choice on a
+  phone, and the PC answers phones only for the business open on it. Plan
+  told to him: pair the phone once per business, pick the business at login
+  (own data file each on the phone), PC answers phones of both businesses
+  whichever is open. Build only after his yes.
 - The public repo still contains the license signing seed and the Android
   keystore. Making the repo private again and/or rotating keys is undecided.
   Rotating the Android key would break in-place updates, so never do it
