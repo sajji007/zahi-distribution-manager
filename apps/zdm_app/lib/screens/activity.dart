@@ -251,8 +251,7 @@ Future<bool> editEntry(BuildContext context, Map<String, Object?> r) async {
     await sendDocOnWhatsApp(context,
         phone: cust?['whatsapp'] as String? ?? cust?['mobile'] as String?,
         build: (l) => type == 'invoice' ? core.printing.invoice(app.actor!, id, lang: l) : core.printing.receipt(app.actor!, id, lang: l),
-        fileName: '${r['no']}',
-        caption: '${r['no']}: ${rs(r['amount'])}. ${core.db.setting('business_name') ?? ''}');
+        fileName: '${r['no']}');
     return false;
   }
   if (choice == 'print') {

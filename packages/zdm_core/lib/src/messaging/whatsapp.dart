@@ -19,7 +19,7 @@ class WhatsApp {
   static Uri link(String phone, String text) {
     final n = normalize(phone);
     if (n == null) throw ValidationError('bad_phone', 'Enter a valid Pakistani mobile number');
-    return Uri.https('wa.me', '/$n', {'text': text});
+    return Uri.https('wa.me', '/$n', text.isEmpty ? null : {'text': text});
   }
 
   static const templates = <String, Map<String, String>>{

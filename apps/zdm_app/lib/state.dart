@@ -306,6 +306,8 @@ class AppState extends ChangeNotifier {
   bool get isFieldDevice => device.paired;
   /// Name of the open business; on a phone it comes from the office.
   String get businessName => db.setting('business_name') ?? db.setting('office_business_name') ?? '';
+  /// Bill design setting; a phone uses the office's unless it has its own.
+  String? billSetting(String key) => db.setting(key) ?? db.setting('office_$key');
   bool get isSetUp => core.setup.isSetUp || isFieldDevice;
 
   String get lang => db.setting('ui_lang') ?? db.setting('language') ?? 'en';

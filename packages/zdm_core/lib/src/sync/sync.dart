@@ -566,7 +566,10 @@ class OfficeSync {
       'license': db.setting('license_text'),
       'settings': {
         for (final k in ['business_name', 'phone', 'address', 'city', 'ntn', 'language', 'modules', 'workflows', 'invoice_footer',
-          'allow_extra_empties', 'discount_max:${actor.roleName}', 'login_hours', 'features_off'])
+          'allow_extra_empties', 'discount_max:${actor.roleName}', 'login_hours', 'features_off',
+          // Bills sent from the phone look like the office ones.
+          'strn', 'receipt_footer', 'print_header', 'print_thanks', 'print_font', 'print_font_scale', 'print_style_a4', 'print_style_roll',
+          'print_roll_items', 'print_layout', for (final p in ['address', 'phone', 'thanks', 'previous', 'paid', 'salesman']) 'print_show_$p'])
           k: db.setting(k),
         'purchase_orders_on': core.setup.featureOn('reorder_low_stock') ? '1' : '0',
       },

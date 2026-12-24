@@ -183,10 +183,13 @@ class PrintService {
   /// Printer settings: what prints on bills (1.4.9). Everything is on
   /// unless switched off, except the customer's mobile.
   bool show(String what) =>
-      what == 'customer_mobile' ? db.setting('print_show_customer_mobile') == '1' : db.setting('print_show_$what') != '0';
+      what == 'customer_mobile' ? _set('print_show_customer_mobile') == '1' : _set('print_show_$what') != '0';
+
+  /// A bill setting. A phone has the office's own, brought by the sync.
+  String? _set(String k) => db.setting(k) ?? db.setting('office_$k');
 
   (String, List<String>) _business() {
-    String? s(String k) => db.setting(k);
+    String? s(String k) => _set(k);
     final lines = <String>[
       if (show('address')) ?s('address'),
       if (show('phone') && (s('phone') ?? '').isNotEmpty) 'Ph: ${s('phone')}',
@@ -200,8 +203,8 @@ class PrintService {
   String _name(Row r, String lang) => lang == 'ur' && (r['name_ur'] as String? ?? '').isNotEmpty ? r['name_ur'] as String : r['name'] as String;
 
   List<String> _footer(String key, String lang) => [
-        if ((db.setting(key) ?? '').isNotEmpty) db.setting(key)!,
-        if (show('thanks')) (db.setting('print_thanks') ?? '').isNotEmpty ? db.setting('print_thanks')! : _l('thanks', lang),
+        if ((_set(key) ?? '').isNotEmpty) _set(key)!,
+        if (show('thanks')) (_set('print_thanks') ?? '').isNotEmpty ? _set('print_thanks')! : _l('thanks', lang),
         _l('software', lang),
       ];
 
@@ -548,6 +551,58 @@ class PrintService {
         PrintKV(_l('balance', lang), _m(rows.isEmpty ? 0 : rows.last['balance'] as int), strong: true),
       ],
       footer: [_l('software', lang)],
+    );
+  }
+
+  /// Bill made on a phone just now, before the office posts it. Same look
+  /// as the office bill: the business on top, the Zahi Tech line at the end.
+  PrintDoc phoneInvoice({required String no, required String customer, required List<PrintLine> lines, required int subtotal,
+      int discount = 0, required int total, required int paid, required int balance, String? salesman, String lang = 'en'}) {
+    final (bn, bl) = _business();
+    final previous = balance - total + paid;
+    return PrintDoc(
+      lang: lang, businessName: bn, businessLines: bl,
+      title: _l(paid >= total ? 'cash_memo' : 'invoice', lang),
+      bill: true,
+      meta: [
+        PrintKV(_l('no', lang), no),
+        PrintKV(_l('date', lang), ctx.today()),
+        PrintKV(_l('customer', lang), customer),
+        if (show('salesman') && salesman != null) PrintKV(_l('salesman', lang), salesman),
+      ],
+      columns: [_l('item', lang), _l('qty', lang), _l('rate', lang), _l('amount', lang)],
+      lines: lines,
+      totals: [
+        PrintKV(_l('subtotal', lang), _m(subtotal)),
+        if (discount != 0) PrintKV(_l('discount', lang), _m(discount)),
+        PrintKV(_l('total', lang), _m(total), strong: true),
+        if (show('previous')) PrintKV(_l('previous', lang), _m(previous)),
+        if (show('previous')) PrintKV(_l('total_due', lang), _m(previous + total), strong: true),
+        if (show('paid')) PrintKV(_l('paid', lang), _m(paid)),
+        if (show('paid') && show('previous')) PrintKV(_l('balance', lang), _m(balance), strong: true),
+      ],
+      footer: _footer('invoice_footer', lang),
+    );
+  }
+
+  /// Payment receipt made on a phone just now.
+  PrintDoc phoneReceipt({required String customer, required int amount, required String method, String? ref, required int balance, String lang = 'en'}) {
+    final (bn, bl) = _business();
+    return PrintDoc(
+      lang: lang, businessName: bn, businessLines: bl,
+      title: _l('receipt', lang),
+      meta: [
+        PrintKV(_l('date', lang), ctx.today()),
+        PrintKV(_l('customer', lang), customer),
+        PrintKV(_l('method', lang), _l(method, lang)),
+        if ((ref ?? '').isNotEmpty) PrintKV('Ref', ref!),
+      ],
+      totals: [
+        PrintKV(_l('previous', lang), _m(balance + amount)),
+        PrintKV(_l('received', lang), _m(amount), strong: true),
+        PrintKV(_l('balance', lang), _m(balance), strong: true),
+      ],
+      footer: _footer('receipt_footer', lang),
     );
   }
 

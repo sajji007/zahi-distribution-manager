@@ -166,6 +166,10 @@ Bills and printing
   Design > "Thermal bill items". All item text prints full black.
 - All bill settings live in Printer settings (Business, Design, Layout
   designer, paper). Zahi Tech branding (03018820444) on by default.
+- WhatsApp sends a bill or payment as a receipt picture only, no text with it;
+  a text message is a separate button (his ask, after 1.4.17). The top of every
+  bill, also from a phone, is the shop's own business name, never "Zahi
+  Distribution"; Zahi Tech and the number stay only at the bottom.
 - Payment QR with a tick; 1 or 2 copies (Shop copy + Office copy); deposit
   slips (bank and salesman cash, tick off by default).
 - Route customer list prints whole, or as slips of 10/20/30 shops with a

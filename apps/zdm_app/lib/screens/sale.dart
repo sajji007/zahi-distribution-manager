@@ -267,8 +267,9 @@ class _SaleScreenState extends State<SaleScreen> {
             },
           ),
           ListTile(
-            leading: const Icon(Icons.chat),
-            title: Text(context.tr('whatsapp')),
+            key: const Key('wa_receipt'),
+            leading: const Icon(Icons.receipt_long),
+            title: Text(context.tr('wa_receipt')),
             onTap: () {
               Navigator.pop(s);
               sendDocOnWhatsApp(context,
@@ -276,8 +277,17 @@ class _SaleScreenState extends State<SaleScreen> {
                   build: (l) => invoiceId != null
                       ? app.core.printing.invoice(app.actor!, invoiceId, lang: l)
                       : _phoneInvoice(app, l, c, invoiceNo, snapshot, total, paid, balance),
-                  fileName: invoiceNo,
-                  caption: '${app.db.setting('business_name') ?? ''} bill $invoiceNo\n'
+                  fileName: invoiceNo);
+            },
+          ),
+          ListTile(
+            key: const Key('wa_text'),
+            leading: const Icon(Icons.chat_outlined),
+            title: Text(context.tr('wa_text')),
+            onTap: () {
+              Navigator.pop(s);
+              openWhatsApp(context, c['whatsapp'] as String? ?? c['mobile'] as String?,
+                  '${app.businessName} bill $invoiceNo\n'
                       'Previous balance: ${rs(balance - total + paid)}\nThis bill: ${rs(total)}\n'
                       'Total due: ${rs(balance + paid)}\nPaid (cash): ${rs(paid)}\nBalance: ${rs(balance)}');
             },
@@ -288,37 +298,17 @@ class _SaleScreenState extends State<SaleScreen> {
   }
 
   /// A phone has no posted invoice yet (the office posts it at sync), so its
-  /// receipt is built from what was just sold. It says it is provisional.
+  /// bill is built from what was just sold.
   PrintDoc _phoneInvoice(AppState app, String lang, DbRow c, String no, List<_Line> ls, int total, int paid, int balance) {
-    String t(String k) => PrintLabels.of(k, lang);
-    final company = app.core.setup.company();
-    return PrintDoc(
-      lang: lang,
-      businessName: company['business_name'] ?? 'Zahi Distribution Manager',
-      businessLines: [for (final k in ['address', 'phone']) if ((company[k] ?? '').isNotEmpty) company[k]!],
-      title: t('invoice'),
-      meta: [
-        PrintKV(t('no'), no),
-        PrintKV(t('date'), app.core.ctx.today()),
-        PrintKV(t('customer'), c['name'] as String),
-      ],
-      columns: [t('item'), t('qty'), t('rate'), t('amount')],
+    final lines = app.core.sales.price(app.actor!, customerId: c['id'] as String, lines: [for (final l in ls) l.input]).lines;
+    final subtotal = lines.fold<int>(0, (a, pl) => a + pl.net);
+    return app.core.printing.phoneInvoice(
+      no: no, customer: c['name'] as String, lang: lang,
       lines: [
-        for (final pl in app.core.sales.price(app.actor!, customerId: c['id'] as String, lines: [for (final l in ls) l.input]).lines)
-          PrintLine(pl.product['name'] as String, '${pl.input.qty} ${pl.unit['name']}', Money.format(pl.price), Money.format(pl.net)),
+        for (final pl in lines)
+          PrintLine(pl.product['name'] as String, '${pl.input.qty} ${pl.unit['name']}', Money.format(pl.price, symbol: false), Money.format(pl.net, symbol: false)),
       ],
-      totals: [
-        PrintKV(t('total'), Money.format(total), strong: true),
-        PrintKV(t('previous'), Money.format(balance - total + paid)),
-        PrintKV(t('total_due'), Money.format(balance + paid), strong: true),
-        PrintKV(t('paid'), Money.format(paid)),
-        PrintKV(t('balance'), Money.format(balance), strong: true),
-      ],
-      footer: [
-        'Provisional: the office posts this invoice at the next sync.',
-        if ((company['invoice_footer'] ?? '').isNotEmpty) company['invoice_footer']!,
-        PrintLabels.of('software', lang),
-      ],
+      subtotal: subtotal, discount: subtotal - total, total: total, paid: paid, balance: balance,
     );
   }
 

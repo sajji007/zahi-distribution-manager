@@ -33,6 +33,13 @@
 - Work left in the business that is not open on the phone is still sent.
 - Daily backup also for a business that is not open on the PC but has phones.
 - The phone shows the business name on the login, menu and home page.
+- WhatsApp from the phone: a bill or a payment goes as a receipt picture and
+  opens straight at the customer's chat, with no text in it. The text message
+  is its own button. Without WhatsApp on the phone the share list opens.
+- Payments: the receipt picture on WhatsApp also on the PC (before: text only).
+- Bills and receipts made on a phone carry the shop's own name, address and
+  phone on top, in the office's bill design, and the Zahi Tech line at the end
+  (before: the software's name on top and a "Provisional" line).
 
 ## 1.4.17 (22 December 2026, main jobs in front, new PC look, unverified on devices)
 

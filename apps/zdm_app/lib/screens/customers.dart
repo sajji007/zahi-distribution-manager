@@ -474,7 +474,7 @@ class _CustomerDetailState extends State<CustomerDetail> {
         : core.db.query(
             "SELECT t.name, SUM(b.qty) AS qty FROM container_balances b JOIN container_types t ON t.id = b.container_type_id "
             "WHERE b.holder_type = 'customer' AND b.holder_id = ? GROUP BY t.id HAVING SUM(b.qty) <> 0", [widget.customerId]);
-    final business = core.db.setting('business_name') ?? '';
+    final business = app.businessName;
     final info = [c['code'], routeLabel(app, c), c['mobile'], c['address']].where((e) => e != null && '$e'.isNotEmpty).join(' • ');
     final actions = <(String, IconData, int, String, VoidCallback)>[
       if (app.can(Perm.salesCreate))
@@ -762,7 +762,7 @@ Future<void> receivePayment(BuildContext context, String customerId) async {
   if (saved == null || !context.mounted) return;
   toast(context, context.tr('receipt_saved'));
   final after = customerBalance(app, customerId);
-  final business = app.db.setting('business_name') ?? '';
+  final business = app.businessName;
   await showModalBottomSheet<void>(
     context: context,
     builder: (s) => SafeArea(
@@ -779,8 +779,25 @@ Future<void> receivePayment(BuildContext context, String customerId) async {
             },
           ),
         ListTile(
-          leading: const Icon(Icons.chat),
-          title: Text(context.tr('whatsapp')),
+          key: const Key('wa_receipt'),
+          leading: const Icon(Icons.receipt_long),
+          title: Text(context.tr('wa_receipt')),
+          onTap: () {
+            Navigator.pop(s);
+            final id = app.db.setting('last_receipt_id') ?? '';
+            sendDocOnWhatsApp(context,
+                phone: c['whatsapp'] as String? ?? c['mobile'] as String?,
+                build: (l) => app.isFieldDevice
+                    ? app.core.printing.phoneReceipt(customer: c['name'] as String, amount: saved, method: method, ref: ref.text.trim(),
+                        balance: after, lang: l)
+                    : app.core.printing.receipt(app.actor!, id, lang: l),
+                fileName: 'receipt-${c['code']}-${app.core.ctx.today()}');
+          },
+        ),
+        ListTile(
+          key: const Key('wa_text'),
+          leading: const Icon(Icons.chat_outlined),
+          title: Text(context.tr('wa_text')),
           onTap: () {
             Navigator.pop(s);
             openWhatsApp(context, c['whatsapp'] as String? ?? c['mobile'] as String?,

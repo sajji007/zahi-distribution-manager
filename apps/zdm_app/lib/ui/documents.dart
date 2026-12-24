@@ -2,7 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:file_picker/file_picker.dart';
-import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter/services.dart' show MethodChannel, rootBundle;
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:material_ui/material_ui.dart';
@@ -21,7 +21,7 @@ final _fonts = <String, PrintFonts>{};
 /// Bill font from Printer settings: Poppins (with a real bold, default)
 /// or Noto Sans (thin). Urdu always prints in Noto Naskh.
 Future<PrintFonts> loadFonts([AppState? app]) async {
-  final choice = app?.db.setting('print_font') ?? 'poppins';
+  final choice = app?.billSetting('print_font') ?? 'poppins';
   return _fonts[choice] ??= choice == 'noto'
       ? PrintFonts.fromBytes(await rootBundle.load('assets/fonts/NotoSans.ttf'), await rootBundle.load('assets/fonts/NotoNaskhArabic.ttf'))
       : PrintFonts.fromBytes(await rootBundle.load('assets/fonts/Poppins-Regular.ttf'), await rootBundle.load('assets/fonts/NotoNaskhArabic.ttf'),
@@ -33,7 +33,7 @@ Future<PrintFonts> loadFonts([AppState? app]) async {
 PrintStyle printStyle(AppState app, Paper paper) {
   final key = paper == Paper.a4 ? 'print_style_a4' : 'print_style_roll';
   final def = paper == Paper.a4 ? PrintStyle.classic : PrintStyle.modern;
-  return PrintStyle.values.firstWhere((s) => s.name == app.db.setting(key), orElse: () => def);
+  return PrintStyle.values.firstWhere((s) => s.name == app.billSetting(key), orElse: () => def);
 }
 
 Paper paperFromSetting(String? s) => Paper.values.firstWhere((p) => p.name == s, orElse: () => Paper.a4);
@@ -122,12 +122,15 @@ Future<void> openWhatsApp(BuildContext context, String? phone, String text) asyn
 
 bool get isPhone => Platform.isAndroid || Platform.isIOS;
 
-/// Sends a bill or receipt as a picture on WhatsApp (not only text).
-/// Phone: the share sheet opens with the picture; pick WhatsApp. Windows:
+const _whatsApp = MethodChannel('zdm/whatsapp');
+
+/// Sends a bill or receipt as a picture on WhatsApp, with no text (his ask).
+/// Phone: WhatsApp opens at the customer with the picture ready; without
+/// WhatsApp on the phone the share sheet opens instead. Windows:
 /// the picture is saved and shown in its folder, and the customer's chat
 /// opens; drag the picture into the chat. Nothing is sent by itself.
 Future<void> sendDocOnWhatsApp(BuildContext context, {required String? phone, required PrintDoc Function(String lang) build,
-    required String fileName, required String caption}) async {
+    required String fileName}) async {
   final app = AppScope.read(context);
   await guardedAsync(context, () async {
     final pdf = await PdfRenderer.render(build(app.lang), Paper.roll80, await loadFonts(app), scale: printScale(app), style: printStyle(app, Paper.roll80), layout: printLayout(app));
@@ -135,10 +138,16 @@ Future<void> sendDocOnWhatsApp(BuildContext context, {required String? phone, re
     final png = await page.toPng();
     final safe = fileName.replaceAll(RegExp(r'[^A-Za-z0-9_.-]'), '_');
     if (isPhone) {
-      final dir = await getTemporaryDirectory();
-      final f = File('${dir.path}${Platform.pathSeparator}$safe.png');
+      // android BillProvider hands out only this folder.
+      final dir = Directory('${(await getTemporaryDirectory()).path}/bills');
+      await dir.create(recursive: true);
+      final f = File('${dir.path}/$safe.png');
       await f.writeAsBytes(png, flush: true);
-      await SharePlus.instance.share(ShareParams(files: [XFile(f.path, mimeType: 'image/png')], text: caption));
+      var opened = false;
+      try {
+        opened = await _whatsApp.invokeMethod<bool>('send', {'path': f.path, 'phone': WhatsApp.normalize(phone)}) ?? false;
+      } catch (_) {}
+      if (!opened) await SharePlus.instance.share(ShareParams(files: [XFile(f.path, mimeType: 'image/png')]));
       return;
     }
     final dir = Directory('${app.dataDir}${Platform.pathSeparator}Bills');
@@ -146,7 +155,7 @@ Future<void> sendDocOnWhatsApp(BuildContext context, {required String? phone, re
     final f = File('${dir.path}${Platform.pathSeparator}$safe.png');
     await f.writeAsBytes(png, flush: true);
     if (Platform.isWindows) await Process.start('explorer.exe', ['/select,', f.path]);
-    await launchUrl(WhatsApp.link(phone ?? '', caption), mode: LaunchMode.externalApplication);
+    await launchUrl(WhatsApp.link(phone ?? '', ''), mode: LaunchMode.externalApplication);
     if (context.mounted) {
       await showDialog<void>(
         context: context,
@@ -199,12 +208,12 @@ Future<({String name, Uint8List bytes, String? path})?> pickFile(BuildContext co
 double printScale(AppState app) {
   // Every print path reads the scale, so the 80mm printable width is set here too.
   PdfRenderer.roll80Width = double.tryParse(app.db.setting('local_roll80_width') ?? '') ?? 72;
-  PdfRenderer.rollItems = app.db.setting('print_roll_items') == 'line' ? 'line' : 'table';
-  return double.tryParse(app.db.setting('print_font_scale') ?? '') ?? 1.0;
+  PdfRenderer.rollItems = app.billSetting('print_roll_items') == 'line' ? 'line' : 'table';
+  return double.tryParse(app.billSetting('print_font_scale') ?? '') ?? 1.0;
 }
 
 /// Bill designer: order and text size of each part (Settings > Printer > Layout).
-PrintLayout printLayout(AppState app) => PrintLayout.parse(app.db.setting('print_layout'));
+PrintLayout printLayout(AppState app) => PrintLayout.parse(app.billSetting('print_layout'));
 
 
 /// The printer chosen in Printer settings on this computer, if it is still
