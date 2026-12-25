@@ -13,6 +13,9 @@ import 'ui/zui.dart';
 const _publicKeyOverride = String.fromEnvironment('ZDM_LICENSE_PUBLIC_KEY');
 const licensePublicKey = _publicKeyOverride == '' ? zahiTechLicensePublicKey : _publicKeyOverride;
 
+/// Version of this app (the same as in pubspec.yaml; a test checks it).
+const appVersion = '1.4.19';
+
 /// Everything the screens share: the business core, who is logged in,
 /// language, theme and license state.
 class AppState extends ChangeNotifier {
@@ -47,6 +50,7 @@ class AppState extends ChangeNotifier {
   static int officePort = 47321;
 
   AppState(this.core, {required this.dataDir, required this.dbPath}) {
+    DeviceSync.appVersion = appVersion;
     _timer = Timer.periodic(const Duration(minutes: 1), (_) => _tick());
     _cloudTimer = Timer.periodic(const Duration(seconds: 30), (_) => unawaited(cloudTick()));
     _lanTimer = Timer.periodic(const Duration(seconds: 5), (_) => unawaited(lanTick()));

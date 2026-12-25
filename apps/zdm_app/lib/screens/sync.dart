@@ -120,7 +120,18 @@ class _OfficeSyncViewState extends State<_OfficeSyncView> {
           ListTile(
             leading: Icon(Icons.phone_android, color: d['status'] == 'active' ? null : Colors.grey),
             title: Text('${d['name']} (${d['number_prefix']})'),
-            subtitle: Text('Last sync: ${lastSync(d['last_seen'])} • ${d['status']}'),
+            subtitle: Text.rich(TextSpan(children: [
+              TextSpan(text: 'Last sync: ${lastSync(d['last_seen'])} • ${d['status']}'),
+              // Which app is on the phone (his ask, 1.4.19).
+              if (d['status'] == 'active')
+                switch (office.appOf(d['id'] as String)) {
+                  null => const TextSpan(text: '\nApp version: shows after the next sync'),
+                  appVersion => const TextSpan(text: '\nApp $appVersion', style: TextStyle(color: Colors.green, fontWeight: FontWeight.w600)),
+                  final v => TextSpan(
+                      text: '\n${v == 'old' ? 'Old app' : 'App $v'}: install $appVersion on this phone',
+                      style: const TextStyle(color: Colors.red, fontWeight: FontWeight.w600)),
+                },
+            ])),
             trailing: d['status'] != 'active'
                 ? (app.can(Perm.syncManage) ? _deleteDevice(context, app, d) : null)
                 : Wrap(children: [

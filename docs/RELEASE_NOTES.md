@@ -1,6 +1,6 @@
 # Release notes
 
-## Next update (not built yet)
+## 1.4.19 (25 December 2026, last rate on the bill, credit per user, unverified on devices)
 
 - Tap a bill to see what went on it: every item with quantity, rate and
   amount, discount, returned goods, total and paid. On the phone in the
@@ -19,6 +19,11 @@
 - A phone deleted or blocked earlier can be connected again with a fresh QR code
   ("Connect another business"); its unsent work comes along.
 - An entry waiting for the office can be settled also after its phone is deleted.
+- New Sale shows the rate this customer last got for each item, with unit and
+  date (PC cart, phone item list, Payment page and the item's own window). On a
+  phone it comes from the office for the user's own shops.
+- The PC Sync screen shows the app version of each phone: green when it is the
+  same as the PC, red with "install" when it is older.
 - Update the PC and the phones both.
 
 ## 1.4.18 (24 December 2026, New Sale on one screen, Fresh start with ticks, return sale, unverified on devices)

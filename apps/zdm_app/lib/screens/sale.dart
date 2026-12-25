@@ -341,6 +341,13 @@ class _SaleScreenState extends State<SaleScreen> {
       empties.putIfAbsent(t['id'] as String, TextEditingController.new);
     }
     _sees = app.seesBalance;
+    _last = {
+      if (customer != null)
+        for (final r in app.isFieldDevice
+            ? app.device.lastRates(customer!['id'] as String)
+            : app.core.sales.lastRates([customer!['id'] as String]))
+          r['product_id'] as String: r,
+    };
     _bal = customer == null || !_sees ? 0 : customerBalance(app, customer!['id'] as String);
     WidgetsBinding.instance.addPostFrameCallback((_) => _syncRates());
     // One screen, nothing to scroll for (his ask, 1.4.18). PC: products left,
@@ -514,6 +521,7 @@ class _SaleScreenState extends State<SaleScreen> {
         _unitPick(units, l)
       else
         Text('${l.unit['name']}', style: TextStyle(color: Z.sub(context), fontSize: 11.5)),
+      ?_lastRate(pid),
       if (priced != null && priced.freeBaseQty > 0)
         Text('Free: ${app.core.products.describeQty(pid, priced.freeBaseQty)}', style: TextStyle(color: Z.accent(context), fontSize: 11.5, fontWeight: FontWeight.w600)),
       if (short != null) Text(short, style: const TextStyle(color: Z.red, fontWeight: FontWeight.w600, fontSize: 11.5)),
@@ -661,6 +669,7 @@ class _SaleScreenState extends State<SaleScreen> {
                     ? '${rs(p['retail_price'])} • ${app.core.products.describeQty(id, avail)}'
                     : '${rs(priced.price)} / ${priced.unit['name']} • ${app.core.products.describeQty(id, avail)}',
                 style: TextStyle(color: avail > 0 ? Z.sub(context) : Z.red, fontSize: 12)),
+            ?_lastRate(id),
             if (short != null) Text(short, style: const TextStyle(color: Z.red, fontWeight: FontWeight.w600, fontSize: 12)),
           ]),
         ),
@@ -750,6 +759,7 @@ class _SaleScreenState extends State<SaleScreen> {
                 '${l.unit['name']}',
                 if (priced != null && priced.freeBaseQty > 0) 'Free: ${app.core.products.describeQty(l.product['id'] as String, priced.freeBaseQty)}',
               ].join(' • '), style: TextStyle(color: Z.sub(context), fontSize: 11.5)),
+              ?_lastRate(l.product['id'] as String),
             ]),
           ),
           Container(
@@ -801,6 +811,7 @@ class _SaleScreenState extends State<SaleScreen> {
                     ZPill('${u['name']} (${u['factor']})', selected: u['id'] == l.unit['id'], onTap: () => change(() => l.unit = u)),
                 ]),
               ],
+              if (_lastRate(l.product['id'] as String) case final last?) ...[const SizedBox(height: 10), last],
               if (app.can(Perm.priceOverride)) ...[
                 const SizedBox(height: 10),
                 TextField(
@@ -1101,6 +1112,17 @@ class _SaleScreenState extends State<SaleScreen> {
   InvoiceDraft? _lastDraft;
   int _bal = 0;
   bool _sees = true;
+  Map<String, DbRow> _last = const {};
+
+  /// The rate this customer last got for an item (his ask, 1.4.19).
+  Widget? _lastRate(String productId) {
+    final r = _last[productId];
+    if (r == null) return null;
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    final d = DateTime.parse(r['date'] as String);
+    return Text('Last rate: ${Money.format(r['price'] as int, symbol: false)} / ${r['unit_name']} (${d.day} ${months[d.month - 1]})',
+        key: Key('last_rate_$productId'), style: TextStyle(color: Z.accent(context), fontSize: 11.5, fontWeight: FontWeight.w600));
+  }
 
   /// What the customer owes now: this bill plus the old balance.
   int _owed(InvoiceDraft d) => d.total + _bal;

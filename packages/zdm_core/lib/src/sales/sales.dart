@@ -92,6 +92,19 @@ class SalesService {
   SalesService(this.ctx, this.ledger, this.products, this.stock, this.customers, this.schemes, this.containers);
   ZdmDatabase get db => ctx.db;
 
+  /// The rate each product was last sold at to these customers, in the last
+  /// year (his ask, 1.4.19): customer, product, price, unit name and date.
+  List<Row> lastRates(List<String> customerIds) {
+    final since = Clock.dateKey(DateTime.parse(ctx.today()).subtract(const Duration(days: 365)));
+    return [
+      for (final id in customerIds)
+        // With MAX, SQLite takes the other columns from that newest bill.
+        ...db.query('SELECT i.customer_id, l.product_id, l.price, l.unit_name, i.date, MAX(i.rowid) n FROM invoices i '
+            "JOIN invoice_lines l ON l.invoice_id = i.id WHERE i.customer_id = ? AND i.status = 'posted' AND i.date >= ? AND l.price > 0 "
+            'GROUP BY l.product_id', [id, since]),
+    ];
+  }
+
   /// Prices lines exactly as posting will. Safe to call for previews.
   /// Largest discount (percent of the bill) this person may give without
   /// approval, from Settings > Discount limits. Null = no limit (owner,

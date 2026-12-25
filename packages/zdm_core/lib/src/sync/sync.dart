@@ -152,6 +152,10 @@ class OfficeSync {
   List<Row> devices() => db.query(
       "SELECT id, name, kind, user_id, vehicle_id, number_prefix, last_seen, status, paired_at FROM devices WHERE status <> 'deleted' ORDER BY paired_at");
 
+  /// The app version a phone last synced with: 'old' is before 1.4.19, null
+  /// is no sync since this PC was updated.
+  String? appOf(String deviceId) => db.setting('device_app:$deviceId');
+
   Future<Map<String, Object?>> _seal(String deviceId, Object body, {String kind = 'lan'}) async {
     final d = db.one('SELECT key_b64 FROM devices WHERE id = ?', [deviceId])!;
     final counter = db.uncounted(() => db.nextNo('office_out:$deviceId', ''));
@@ -198,6 +202,9 @@ class OfficeSync {
       final r = db.one('SELECT status, result FROM inbox WHERE event_id = ? AND device_id = ?', [id, devId]);
       if (r != null) results.add({'id': id, 'status': r['status'], 'message': r['result']});
     }
+    // Which app the phone runs (his ask, 1.4.19); older apps do not say it.
+    final app = body['app'] as String? ?? 'old';
+    if (db.setting('device_app:$devId') != app) db.uncounted(() => db.setSetting('device_app:$devId', app));
     final snapshot = {...snapshotFor(devId), ..._extras(devId, (body['have'] as Map?)?.cast<String, Object?>())};
     // The base tells an owner phone when its office copy is out of date.
     return _seal(devId, {'results': results, 'snapshot': snapshot, 'base': officeBase});
@@ -590,8 +597,25 @@ class OfficeSync {
         ],
       };
     }
+    // Last rate of each product to each own shop (1.4.19). Worked out again
+    // only when a bill was made, changed or cancelled.
+    if (have.containsKey('rates')) {
+      final b = db.one("SELECT MAX(rowid) n, COUNT(*) c, SUM(status = 'posted') p FROM invoices")!;
+      final quick = '${b['n']}|${b['c']}|${b['p']}|${core.ctx.today()}|${Object.hashAll(mine)}';
+      var r = _rates[deviceId];
+      if (r == null || r.quick != quick) {
+        final data = jsonEncode([
+          for (final x in core.sales.lastRates([for (final id in mine) id as String]))
+            [x['customer_id'], x['product_id'], x['price'], x['unit_name'], x['date']],
+        ]);
+        r = _rates[deviceId] = (quick: quick, mark: sha256Hex(utf8.encode(data)), data: data);
+      }
+      if (have['rates'] != r.mark) out['rates'] = {'mark': r.mark, 'data': r.data};
+    }
     return out;
   }
+
+  final Map<String, ({String quick, String mark, String data})> _rates = {};
 
   Map<String, Object?> snapshotFor(String deviceId) {
     final dev = device(deviceId);

@@ -2,7 +2,7 @@
 
 This file is the handover for any new Claude session working on this repo.
 Everything below was agreed with the owner, Sajjad (Zahi Tech), during the
-work up to version 1.4.18 (24 Dec 2026). Keep it current: when he decides
+work up to version 1.4.19 (25 Dec 2026). Keep it current: when he decides
 something new, add it here in the same commit as the change.
 
 ## Most important rules
@@ -70,10 +70,10 @@ Folders:
   matters for this.
 - Version bump touches 4 places:
   1. `apps/zdm_app/pubspec.yaml` `version: X+N` (N = versionCode, always +1;
-     1.4.18 is versionCode 23)
+     1.4.19 is versionCode 24)
   2. `installer/zdm_setup.iss` `#define AppVersion "X"`
-  3. The About text `'Zahi Distribution Manager X'` in
-     `apps/zdm_app/lib/screens/settings.dart`
+  3. `const appVersion = 'X'` in `apps/zdm_app/lib/state.dart` (About text and
+     the phone version check use it; a test compares it with pubspec)
   4. A new top section in `docs/RELEASE_NOTES.md`
 - Tests before every push: `dart test` in `packages/zdm_core` and
   `packages/zdm_license`; `flutter test` in `packages/zdm_print` and
@@ -212,6 +212,10 @@ Money, profit and fresh start
   be sent again from the phone (own route's shops only). On the PC the receipt
   picture is copied, he presses Ctrl+V in WhatsApp (1.4.18). The bigger things
   (logo, QR, old bills) are sent to phones only when they changed.
+- New Sale shows the customer's last rate of each item; the PC Sync screen shows
+  each phone's app version, red when old (his picks, 1.4.19). Offered and not
+  picked yet: evening cash count, promise dates, double-entry warning, alert
+  for shops that have not paid for some days.
 - Tapping a bill (phone Old bills, PC khata and Activity) shows its items,
   quantity, rate and totals (his ask, after 1.4.18).
 - Activity has previous/next day and a date picker. Tapping a bill in a

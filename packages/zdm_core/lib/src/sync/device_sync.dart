@@ -464,6 +464,21 @@ class DeviceSync {
           if ((b as Map)['c'] == customerId) b.cast<String, Object?>(),
       ];
 
+  (String?, Map<String, List<Row>>)? _rates;
+
+  /// What this shop last paid for each product, as the office sent it.
+  List<Row> lastRates(String customerId) {
+    final mark = db.setting('m_rates_mark');
+    if (_rates == null || _rates!.$1 != mark) {
+      final m = <String, List<Row>>{};
+      for (final x in (jsonDecode(db.setting('m_rates') ?? '[]') as List).cast<List>()) {
+        (m[x[0] as String] ??= []).add({'product_id': x[1], 'price': x[2], 'unit_name': x[3], 'date': x[4]});
+      }
+      _rates = (mark, m);
+    }
+    return _rates!.$2[customerId] ?? const [];
+  }
+
   /// Owner/admin phone: fetches a view-only copy of the office data over
   /// Wi-Fi. Returns the database bytes (the caller saves them).
   Future<List<int>> fetchMirror(SyncClient client) async {
@@ -490,13 +505,17 @@ class DeviceSync {
   }
 
   /// Message for a Wi-Fi sync.
+  /// This app's version, told to the office at every sync (set by the app).
+  static String? appVersion;
+
   /// [cleared]: the last message of a phone the office deleted.
   Future<Map<String, Object?>> buildMessage({bool cleared = false}) async {
     require(paired, 'not_paired', 'Pair this device with the office first');
     final ev = _toSend();
     final check = [for (final r in db.query("SELECT event_id FROM outbox WHERE status = 'conflict'")) r['event_id']];
     final env = await _seal({'events': ev, 'check': check, 'can_clear': true, if (cleared) 'cleared': true,
-      'have': {'art': db.setting('m_art_mark') ?? '', 'bills': db.setting('m_bills_mark') ?? ''}}, 'lan');
+      'have': {'art': db.setting('m_art_mark') ?? '', 'bills': db.setting('m_bills_mark') ?? '',
+        'rates': db.setting('m_rates_mark') ?? ''}, 'app': ?appVersion}, 'lan');
     _markSent(ev);
     return env;
   }
@@ -652,6 +671,11 @@ class DeviceSync {
         if (bills != null) {
           db.setSetting('m_bills', jsonEncode(bills['data']));
           db.setSetting('m_bills_mark', bills['mark'] as String);
+        }
+        final rates = s['rates'] as Map?;
+        if (rates != null) {
+          db.setSetting('m_rates', rates['data'] as String);
+          db.setSetting('m_rates_mark', rates['mark'] as String);
         }
         if (s.containsKey('cloud')) {
           final cl = (s['cloud'] as Map?)?.cast<String, Object?>();

@@ -477,4 +477,36 @@ void main() {
     await expectLater(lanSync(f), throwsA(predicate((e) => e is ZdmException && e.code == 'device_revoked')));
     expect(f.sync.removedByOffice, isFalse);
   });
+
+  test('last rate per shop and item, on the PC and on the phone; the office knows the app version of a phone', () async {
+    String sell(String c, int rate, String date) {
+      return office.sales.createInvoice(w.owner, customerId: c, kind: 'counter', locationId: w.warehouse, date: date,
+          lines: [SaleLineInput(productId: product, unitId: unit, qty: 1, price: w.rs(rate))]);
+    }
+    List<Object?> of(List<Map<String, Object?>> r) => [for (final x in r) x['price']];
+    final today = office.ctx.today();
+    sell(cust, 140, today);
+    final newest = sell(cust, 130, today);
+    sell(other, 99, today);
+    expect(of(office.sales.lastRates([cust])), [w.rs(130)]);
+    DeviceSync.appVersion = null;
+    final (f, _) = await pair();
+    expect(os.appOf(f.sync.deviceId!), isNull);
+    await lanSync(f);
+    expect(os.appOf(f.sync.deviceId!), 'old');
+    expect(of(f.sync.lastRates(cust)), [w.rs(130)]);
+    expect(f.sync.lastRates(cust).single['unit_name'], isNotEmpty);
+    expect(f.sync.lastRates(other), isEmpty); // not his shop
+    DeviceSync.appVersion = '1.4.19';
+    addTearDown(() => DeviceSync.appVersion = null);
+    office.sales.cancelInvoice(w.owner, newest, 'wrong rate');
+    await lanSync(f);
+    expect(of(f.sync.lastRates(cust)), [w.rs(140)]);
+    expect(os.appOf(f.sync.deviceId!), '1.4.19');
+    // Nothing changed: not sent again.
+    final mark = f.core.db.setting('m_rates_mark');
+    f.core.db.setSetting('m_rates', '[]');
+    await lanSync(f);
+    expect((f.core.db.setting('m_rates'), f.core.db.setting('m_rates_mark')), ('[]', mark));
+  });
 }
