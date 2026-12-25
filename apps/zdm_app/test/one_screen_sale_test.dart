@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zdm_app/app.dart';
+import 'package:zdm_app/screens/activity.dart';
 import 'package:zdm_app/screens/settings.dart';
 import 'package:zdm_app/state.dart';
 import 'package:zdm_app/ui/documents.dart';
@@ -195,7 +196,46 @@ void main() {
     await t.tap(bill);
     await settle(t);
     expect(find.byKey(const Key('old_bill_wa')), findsOneWidget);
+    // The items that went on the bill show above the buttons.
+    expect(find.descendant(of: find.byKey(const Key('bill_items')), matching: find.text('Ghee 1kg')), findsOneWidget);
+    expect(find.text('2 Piece × 580'), findsOneWidget);
+    await shot(t, 'phone4');
     expect(t.takeException(), isNull);
+  });
+
+  testWidgets('PC: a bill tapped in the khata shows its items, also a long bill', (t) async {
+    await fonts(t);
+    final s = await newState(t, setUp: true);
+    final o = s.login('owner', 'secret123'), shop = fill(s), c = s.core;
+    final wh = c.stock.warehouses().first['id'] as String;
+    String sell(int items, int qty) => c.sales.createInvoice(o, customerId: shop, kind: 'counter', locationId: wh, lines: [
+          for (final p in s.db.query('SELECT id FROM products ORDER BY name LIMIT ?', [items]))
+            SaleLineInput(productId: p['id'] as String, unitId: c.products.baseUnit(p['id'] as String)['id'] as String, qty: qty),
+        ]);
+    sell(12, 1);
+    final id = sell(1, 10);
+    c.sales.salesReturn(o, invoiceId: id, reason: 'extra',
+        lines: [(invoiceLineId: s.db.one('SELECT id FROM invoice_lines WHERE invoice_id = ?', [id])!['id'] as String, baseQty: 4, condition: 'good')]);
+    addTearDown(t.view.reset);
+    t.view.devicePixelRatio = 1;
+    t.view.physicalSize = const Size(1366, 700);
+    for (final no in ['INV-002', 'INV-001']) {
+      await t.pumpWidget(RepaintBoundary(key: k, child: ZdmApp(key: UniqueKey(), state: s)));
+      await settle(t);
+      final ctx = t.element(find.byKey(const Key('nav_new_sale')));
+      final inv = s.db.one('SELECT * FROM invoices WHERE invoice_no = ?', [no])!;
+      editEntry(ctx, {'type': 'invoice', 'id': inv['id'], 'status': '', 'amount': inv['total'], 'no': no, 'party': 'Ali General Store',
+        'date': inv['date'], 'by_name': 'x'});
+      await settle(t);
+      await shot(t, 'pc-bill-$no');
+      expect(t.takeException(), isNull);
+      expect(find.descendant(of: find.byKey(const Key('bill_items')), matching: find.textContaining('Butter 200g')), findsOneWidget);
+      if (no == 'INV-002') {
+        expect(find.text('10 Piece × 420'), findsOneWidget);
+        expect(find.text('Rs 2,520'), findsOneWidget); // 4,200 less 4 returned
+      }
+      expect(find.byKey(const Key('act_print')), findsOneWidget);
+    }
   });
 
   testWidgets('Fresh start: only ticked things are cleared, with owner password, typed ZERO and a backup', (t) async {

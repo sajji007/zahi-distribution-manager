@@ -415,3 +415,51 @@ Future<void> printRouteList(BuildContext context, String routeName, List<Map<Str
   await showDocuments(context, (l) => app.core.printing.routeCustomerSlips(app.actor!, routeName, rows, perSlip: per, from: a, to: b, lang: l),
       fileName: '$routeName customers');
 }
+
+/// What went on a bill: each item with quantity, rate and amount, then the
+/// totals (his ask, after 1.4.18). [bill] is what printing.billFor gives, on
+/// the PC from its books and on a phone from the last sync.
+class BillItems extends StatelessWidget {
+  final Map<String, Object?> bill;
+  const BillItems(this.bill, {super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final lang = AppScope.of(context).lang;
+    String l(String k) => PrintLabels.of(k, lang);
+    int n(String k) => bill[k] as int? ?? 0;
+    final back = n('cr') + n('rf');
+    Widget total(String label, int amount, {bool strong = false}) => Padding(
+          padding: const EdgeInsets.only(top: 5),
+          child: Row(children: [
+            Expanded(child: Text(label, style: TextStyle(fontWeight: strong ? FontWeight.w800 : FontWeight.w500))),
+            Text(rs(amount), style: TextStyle(fontWeight: strong ? FontWeight.w800 : FontWeight.w600)),
+          ]),
+        );
+    return Column(key: const Key('bill_items'), mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      for (final i in (bill['l'] as List).cast<List>()) ...[
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 7),
+          child: Row(children: [
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text('${i[0]}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                Text('${i[1]} × ${i[2]}', style: TextStyle(color: Z.sub(context), fontSize: 12.5)),
+              ]),
+            ),
+            const SizedBox(width: 10),
+            Text('${i[3]}', style: const TextStyle(fontWeight: FontWeight.w700)),
+          ]),
+        ),
+        const Divider(height: 1),
+      ],
+      const SizedBox(height: 4),
+      if (n('dis') != 0) total(l('discount'), n('dis')),
+      if (n('x') != 0) total(l('tax'), n('x')),
+      total(l('total'), n('t'), strong: true),
+      if (back > 0) total(l('returned'), -back),
+      if (back > 0) total(l('after_return'), n('t') - back, strong: true),
+      total(l('paid'), n('p')),
+    ]);
+  }
+}

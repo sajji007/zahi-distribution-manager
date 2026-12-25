@@ -1,5 +1,11 @@
 # Release notes
 
+## Next update (not built yet)
+
+- Tap a bill to see what went on it: every item with quantity, rate and
+  amount, discount, returned goods, total and paid. On the phone in the
+  customer's Old bills; on the PC in the customer's khata and in Activity.
+
 ## 1.4.18 (24 December 2026, New Sale on one screen, Fresh start with ticks, return sale, unverified on devices)
 
 - Deleting or editing a payment, recovery, expense or bank transfer from

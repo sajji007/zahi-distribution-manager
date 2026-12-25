@@ -202,6 +202,8 @@ Money, profit and fresh start
   be sent again from the phone (own route's shops only). On the PC the receipt
   picture is copied, he presses Ctrl+V in WhatsApp (1.4.18). The bigger things
   (logo, QR, old bills) are sent to phones only when they changed.
+- Tapping a bill (phone Old bills, PC khata and Activity) shows its items,
+  quantity, rate and totals (his ask, after 1.4.18).
 - Activity has previous/next day and a date picker. Tapping a bill in a
   customer's khata reprints it or sends it on WhatsApp.
 

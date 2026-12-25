@@ -206,8 +206,9 @@ Future<bool> editEntry(BuildContext context, Map<String, Object?> r) async {
       title: Text('${entryLabels[type]} ${r['no'] ?? ''}'),
       content: SizedBox(
         width: 420,
-        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('${r['party']} • ${rs(r['amount'])} • ${r['date']} • by ${r['by_name'] ?? '-'}'),
+          if (type == 'invoice') ...[const SizedBox(height: 8), BillItems(core.printing.billFor(id))],
           if (type == 'invoice')
             const Padding(
               padding: EdgeInsets.only(top: 8),
@@ -216,7 +217,7 @@ Future<bool> editEntry(BuildContext context, Map<String, Object?> r) async {
           if (canEdit) TextField(key: const Key('act_amount'), controller: amount, keyboardType: TextInputType.number,
               decoration: const InputDecoration(labelText: 'New amount (for edit)')),
           TextField(key: const Key('act_reason'), controller: reason, decoration: InputDecoration(labelText: context.tr('reason'))),
-        ]),
+        ])),
       ),
       actions: [
         OutlinedButton(onPressed: () => Navigator.pop(c), child: Text(context.tr('cancel'))),

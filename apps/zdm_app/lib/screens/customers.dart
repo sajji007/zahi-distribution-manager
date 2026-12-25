@@ -863,8 +863,8 @@ String routeLabel(AppState app, Map<String, Object?> c) {
   return 'Route ${n ?? '-'}${seq > 0 ? ' #$seq' : ''}';
 }
 
-/// Phone: the shop's last bills from the office. A tap sends one again as a
-/// receipt picture on WhatsApp, or prints it (his ask, 1.4.18).
+/// Phone: the shop's last bills from the office. A tap shows what went
+/// on it, and sends it again as a receipt picture on WhatsApp or prints it.
 class OldBills extends StatelessWidget {
   final String customerId;
   const OldBills({super.key, required this.customerId});
@@ -890,9 +890,18 @@ class OldBills extends StatelessWidget {
             PrintDoc doc(String l) => app.core.printing.phoneBill(b, customer: c['name'] as String, lang: l);
             showModalBottomSheet<void>(
               context: context,
+              isScrollControlled: true,
               builder: (s) => SafeArea(
-                child: Wrap(children: [
-                  ListTile(title: Text('${b['no']} • ${b['d']}', style: const TextStyle(fontWeight: FontWeight.w700)), subtitle: Text(rs(b['t']))),
+                child: ConstrainedBox(
+                  constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(s).height * .85),
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  ListTile(title: Text('${b['no']} • ${b['d']}', style: const TextStyle(fontWeight: FontWeight.w700)), subtitle: Text('${c['name']}')),
+                  Flexible(
+                    child: SingleChildScrollView(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+                      child: BillItems(b),
+                    ),
+                  ),
                   ListTile(
                     key: const Key('old_bill_wa'),
                     leading: const Icon(Icons.receipt_long),
@@ -911,7 +920,8 @@ class OldBills extends StatelessWidget {
                       showDocument(context, doc, fileName: '${b['no']}');
                     },
                   ),
-                ]),
+                  ]),
+                ),
               ),
             );
           },
