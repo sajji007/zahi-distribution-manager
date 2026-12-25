@@ -94,6 +94,20 @@ Folders:
   keystore. Making the repo private again and/or rotating keys is undecided.
   Rotating the Android key would break in-place updates, so never do it
   without his clear yes and a plan.
+- NOTED, DO NOT BUILD until he says so (his point, after 1.4.19): Carton +
+  Piece both in one product.
+  - Product: "1 Carton = ___ Piece", each product its own count. Stock is
+    always kept in pieces inside.
+  - Adding stock / purchase: carton and piece together (2 carton + 5 piece =
+    53 piece at 24 a carton); screens show "2 ctn 5 pc".
+  - New Sale, order booker and delivery: a Carton / Piece button on each item;
+    a carton sold takes that many pieces.
+  - Carton has its own rate; empty = piece rate x count.
+  - Low stock warning: "no full carton, only 20 pieces".
+  - Cost per piece (carton cost / count), so profit is right either way.
+  - Reports, stock list, printed bills and ledger show ctn + pc.
+  - Old data and products go on as they are (no count = pieces only).
+  - ON / OFF switch in Settings > Features.
 - License not yet activated on his PC.
 - "Changaway" (a word he used once) meaning still unclear.
 - ZDM Cloud not deployed. Each customer would get their own free Cloudflare
