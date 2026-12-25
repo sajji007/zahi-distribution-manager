@@ -1,5 +1,14 @@
 # Release notes
 
+## 1.4.20 (25 December 2026, everything fits the screen, unverified on devices)
+
+- Categories in Products and New Sale and the status row in Orders go on to the
+  next line instead of off the side of the screen. With very many, the rest
+  opens with "More"; the chosen one, Low stock and Out of stock always show.
+- Tabs that do not fit a phone (Stock, Purchases, Manage, Water, Printer
+  settings) show on two or more lines, none hidden.
+- No change to data or rules. Same for the PC and the phones.
+
 ## 1.4.19 (25 December 2026, last rate on the bill, credit per user, unverified on devices)
 
 - Tap a bill to see what went on it: every item with quantity, rate and

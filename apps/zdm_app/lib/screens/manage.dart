@@ -29,7 +29,7 @@ class ManageScreen extends StatelessWidget {
       child: PageFrame(
         title: 'Manage',
         body: Column(children: [
-          Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 8), child: TabBar(isScrollable: true, tabAlignment: TabAlignment.start, tabs: [for (final t in tabs) Tab(text: t.$1)])),
+          Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 8), child: FitTabBar([for (final t in tabs) t.$1])),
           Expanded(child: TabBarView(children: [for (final t in tabs) t.$2])),
         ]),
       ),

@@ -2,7 +2,7 @@
 
 This file is the handover for any new Claude session working on this repo.
 Everything below was agreed with the owner, Sajjad (Zahi Tech), during the
-work up to version 1.4.19 (25 Dec 2026). Keep it current: when he decides
+work up to version 1.4.20 (25 Dec 2026). Keep it current: when he decides
 something new, add it here in the same commit as the change.
 
 ## Most important rules
@@ -70,7 +70,7 @@ Folders:
   matters for this.
 - Version bump touches 4 places:
   1. `apps/zdm_app/pubspec.yaml` `version: X+N` (N = versionCode, always +1;
-     1.4.19 is versionCode 24)
+     1.4.20 is versionCode 25)
   2. `installer/zdm_setup.iss` `#define AppVersion "X"`
   3. `const appVersion = 'X'` in `apps/zdm_app/lib/state.dart` (About text and
      the phone version check use it; a test compares it with pubspec)
@@ -145,6 +145,8 @@ Design
   phone can do every PC job.
 - Phone pages must fit the screen: the office bar on top is one slim line,
   nothing hidden behind it, also with big phone text and the keyboard open.
+- Nothing is cut off at the side (his ask, 1.4.20): use `FitPills` for filter
+  rows and `FitTabBar` for tabs; `fit_width_test.dart` checks every screen.
 - Products and Stock as small tiles (his pick "B"); other screens arranged
   the same way.
 - Purchase kept simple: Stock shows the low-stock list and an "Add purchase"

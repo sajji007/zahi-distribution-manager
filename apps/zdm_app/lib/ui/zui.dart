@@ -620,11 +620,115 @@ class ZPill extends StatelessWidget {
         ),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           if (leading != null) ...[leading!, const SizedBox(width: 6)],
-          Text(label, style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: selected ? Colors.white : Z.sub(context))),
+          Flexible(
+              child: Text(label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: selected ? Colors.white : Z.sub(context)))),
         ]),
       ),
     );
   }
+}
+
+/// One choice in a [FitPills] row. A [pinned] one is never put under "More".
+class PillItem {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+  final bool pinned;
+  final Key? key;
+  const PillItem(this.label, {this.key, this.selected = false, this.pinned = false, required this.onTap});
+}
+
+/// Filter pills that always fit the width (his ask, 1.4.20): they go on to
+/// the next line, never off the side. Past [rows] lines the rest waits under a
+/// "More" pill; the chosen one always shows.
+class FitPills extends StatefulWidget {
+  final List<PillItem> items;
+  final int rows;
+  const FitPills(this.items, {super.key, this.rows = 2});
+  @override
+  State<FitPills> createState() => _FitPillsState();
+}
+
+class _FitPillsState extends State<FitPills> {
+  static const gap = 8.0;
+  bool all = false;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, c) {
+        final scaler = MediaQuery.textScalerOf(context);
+        final base = DefaultTextStyle.of(context).style.merge(const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600));
+        double width(String s) {
+          final p = TextPainter(text: TextSpan(text: s, style: base), textDirection: TextDirection.ltr, textScaler: scaler, maxLines: 1)..layout();
+          final w = p.width + 35; // the pill's own sides and border
+          p.dispose();
+          return w > c.maxWidth ? c.maxWidth : w;
+        }
+
+        bool fits(Iterable<double> widths) {
+          var row = 1, x = 0.0;
+          for (final w in widths) {
+            if (x > 0 && x + gap + w > c.maxWidth) {
+              row++;
+              x = 0;
+            }
+            x += (x > 0 ? gap : 0) + w;
+          }
+          return row <= widget.rows;
+        }
+
+        final items = widget.items, w = [for (final i in items) width(i.label)];
+        final show = {for (var i = 0; i < items.length; i++) i};
+        final long = !fits(w);
+        if (long && !all) {
+          final more = width('More (${items.length})');
+          for (var i = items.length - 1; i >= 0 && !fits([for (final k in show) w[k], more]); i--) {
+            if (!items[i].pinned && !items[i].selected) show.remove(i);
+          }
+        }
+        final hidden = items.length - show.length;
+        return Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: ConstrainedBox(
+            // Opened with very many: never more than a third of the screen.
+            constraints: BoxConstraints(maxHeight: all ? MediaQuery.sizeOf(context).height / 3 : double.infinity),
+            child: SingleChildScrollView(
+              child: Wrap(spacing: gap, runSpacing: gap, children: [
+                for (final i in show) ZPill(items[i].label, key: items[i].key, selected: items[i].selected, onTap: items[i].onTap),
+                if (hidden > 0) ZPill('More ($hidden)', key: const Key('pills_more'), onTap: () => setState(() => all = true)),
+                if (long && all) ZPill('Less', key: const Key('pills_less'), onTap: () => setState(() => all = false)),
+              ]),
+            ),
+          ),
+        );
+      });
+}
+
+/// The tabs of the nearest DefaultTabController. When they do not all fit on
+/// one line they become pills on more lines, so none is hidden at the side.
+class FitTabBar extends StatelessWidget {
+  final List<String> labels;
+  const FitTabBar(this.labels, {super.key});
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, c) {
+        final style = (TabBarTheme.of(context).labelStyle ?? Theme.of(context).textTheme.titleSmall ?? const TextStyle()).copyWith(fontWeight: FontWeight.w800);
+        var need = 8.0;
+        for (final l in labels) {
+          final p = TextPainter(text: TextSpan(text: l, style: style), textDirection: TextDirection.ltr, textScaler: MediaQuery.textScalerOf(context), maxLines: 1)..layout();
+          need += p.width + 37;
+          p.dispose();
+        }
+        if (need <= c.maxWidth) return TabBar(isScrollable: true, tabAlignment: TabAlignment.start, tabs: [for (final l in labels) Tab(text: l)]);
+        final ctrl = DefaultTabController.of(context);
+        return AnimatedBuilder(
+          animation: ctrl,
+          builder: (context, _) => FitPills(rows: 99, [
+            for (final (i, l) in labels.indexed) PillItem(l, selected: ctrl.index == i, onTap: () => ctrl.animateTo(i)),
+          ]),
+        );
+      });
 }
 
 /// Coloured letter avatar for a customer, staff member or supplier.

@@ -1212,11 +1212,11 @@ class _SaleScreenState extends State<SaleScreen> {
     final rows = _cat == null ? all : all.where((p) => p['category'] == _cat).toList();
     return Column(children: [
       if (cats.length > 1)
-        SizedBox(
-          height: 42,
-          child: ListView(scrollDirection: Axis.horizontal, padding: const EdgeInsets.only(bottom: 6), children: [
-            ZPill(context.tr('all'), selected: _cat == null, onTap: () => setState(() => _cat = null)),
-            for (final c in cats) Padding(padding: const EdgeInsetsDirectional.only(start: 8), child: ZPill(c, selected: _cat == c, onTap: () => setState(() => _cat = c))),
+        Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: FitPills(rows: MediaQuery.sizeOf(context).height < 660 ? 1 : 2, [
+            PillItem(context.tr('all'), pinned: true, selected: _cat == null, onTap: () => setState(() => _cat = null)),
+            for (final c in cats) PillItem(c, selected: _cat == c, onTap: () => setState(() => _cat = c)),
           ]),
         ),
       Expanded(

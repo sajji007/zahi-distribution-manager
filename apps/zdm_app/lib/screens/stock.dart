@@ -56,7 +56,7 @@ class _StockScreenState extends State<StockScreen> {
         body: Column(children: [
           const Padding(
             padding: EdgeInsets.fromLTRB(12, 0, 12, 8),
-            child: TabBar(isScrollable: true, tabAlignment: TabAlignment.start, tabs: [Tab(text: 'Summary'), Tab(text: 'Low stock'), Tab(text: 'Expiry'), Tab(text: 'Movements')]),
+            child: FitTabBar(['Summary', 'Low stock', 'Expiry', 'Movements']),
           ),
           Expanded(
             child: TabBarView(children: [

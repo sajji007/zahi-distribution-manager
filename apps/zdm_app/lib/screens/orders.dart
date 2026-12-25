@@ -47,13 +47,12 @@ class _OrdersScreenState extends State<OrdersScreen> {
               label: Text(context.tr('book_order')))
           : null,
       body: Column(children: [
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
+        Padding(
           padding: const EdgeInsets.all(8),
-          child: Wrap(spacing: 6, children: [
-            ChoiceChip(label: const Text('All'), selected: status == null, onSelected: (_) => setState(() => status = null)),
+          child: FitPills([
+            PillItem('All', pinned: true, selected: status == null, onTap: () => setState(() => status = null)),
             for (final s in OrderStatus.all)
-              ChoiceChip(label: Text(s[0].toUpperCase() + s.substring(1).replaceAll('_', ' ')), selected: status == s, onSelected: (_) => setState(() => status = s)),
+              PillItem(s[0].toUpperCase() + s.substring(1).replaceAll('_', ' '), selected: status == s, onTap: () => setState(() => status = s)),
           ]),
         ),
         if (canBill && rows.isNotEmpty)

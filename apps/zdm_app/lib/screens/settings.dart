@@ -586,11 +586,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     final tabs = DefaultTabController(
       length: 7,
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const TabBar(
-          isScrollable: true,
-          tabAlignment: TabAlignment.start,
-          tabs: [Tab(text: 'Business'), Tab(text: 'Layout'), Tab(text: 'Design'), Tab(text: 'What prints'), Tab(text: 'Payment QR'), Tab(text: 'Printer'), Tab(text: 'Texts')],
-        ),
+        const FitTabBar(['Business', 'Layout', 'Design', 'What prints', 'Payment QR', 'Printer', 'Texts']),
         SizedBox(
           height: 470,
           child: TabBarView(children: [

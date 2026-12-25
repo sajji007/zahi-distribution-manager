@@ -57,7 +57,7 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
                 label: Text(context.tr('add')))
             : null,
         body: Column(children: [
-          Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 8), child: TabBar(isScrollable: true, tabAlignment: TabAlignment.start, tabs: [Tab(text: context.tr('purchases')), if (orders) const Tab(text: 'Purchase orders'), Tab(text: context.tr('suppliers')), const Tab(text: 'Supplier payments')])),
+          Padding(padding: const EdgeInsets.fromLTRB(12, 0, 12, 8), child: FitTabBar([context.tr('purchases'), if (orders) 'Purchase orders', context.tr('suppliers'), 'Supplier payments'])),
           Expanded(
             child: TabBarView(children: [
               ListView(children: [

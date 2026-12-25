@@ -112,28 +112,17 @@ class _ProductsScreenState extends State<ProductsScreen> {
             onChanged: (v) => setState(() => q = v),
           ),
         ),
-        SizedBox(
-          height: 50,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            padding: EdgeInsets.fromLTRB(wide ? 20 : 16, 4, 16, 8),
-            children: [
-              ZPill('${context.tr('all')} ${inCat.length}', selected: cat == null && level == 'all', onTap: () => setState(() {
-                    cat = null;
-                    level = 'all';
-                  })),
-              for (final c in cats)
-                Padding(padding: const EdgeInsetsDirectional.only(start: 8), child: ZPill(c, selected: cat == c, onTap: () => setState(() => cat = cat == c ? null : c))),
-              Padding(
-                padding: const EdgeInsetsDirectional.only(start: 8),
-                child: ZPill(key: const Key('filter_low'), '${context.tr('low_stock')} $lowN', selected: level == 'low', onTap: () => setState(() => level = level == 'low' ? 'all' : 'low')),
-              ),
-              Padding(
-                padding: const EdgeInsetsDirectional.only(start: 8),
-                child: ZPill(key: const Key('filter_out'), '${context.tr('out_of_stock')} $outN', selected: level == 'out', onTap: () => setState(() => level = level == 'out' ? 'all' : 'out')),
-              ),
-            ],
-          ),
+        Padding(
+          padding: EdgeInsets.fromLTRB(wide ? 20 : 16, 4, 16, 8),
+          child: FitPills(rows: 3, [
+            PillItem('${context.tr('all')} ${inCat.length}', pinned: true, selected: cat == null && level == 'all', onTap: () => setState(() {
+                  cat = null;
+                  level = 'all';
+                })),
+            for (final c in cats) PillItem(c, selected: cat == c, onTap: () => setState(() => cat = cat == c ? null : c)),
+            PillItem(key: const Key('filter_low'), '${context.tr('low_stock')} $lowN', pinned: true, selected: level == 'low', onTap: () => setState(() => level = level == 'low' ? 'all' : 'low')),
+            PillItem(key: const Key('filter_out'), '${context.tr('out_of_stock')} $outN', pinned: true, selected: level == 'out', onTap: () => setState(() => level = level == 'out' ? 'all' : 'out')),
+          ]),
         ),
         Expanded(
           child: rows.isEmpty

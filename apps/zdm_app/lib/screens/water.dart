@@ -42,13 +42,13 @@ class _WaterScreenState extends State<WaterScreen> {
       child: PageFrame(
         title: context.tr('water'),
         body: Column(children: [
-          TabBar(isScrollable: true, tabAlignment: TabAlignment.start, tabs: [
-            Tab(text: context.tr('subscriptions')),
-            const Tab(text: 'Packages'),
-            const Tab(text: 'Dispensers'),
-            const Tab(text: 'Deposits & bottles'),
-            const Tab(text: 'Monthly bills'),
-            Tab(text: context.tr('fill_bottles')),
+          FitTabBar([
+            context.tr('subscriptions'),
+            'Packages',
+            'Dispensers',
+            'Deposits & bottles',
+            'Monthly bills',
+            context.tr('fill_bottles'),
           ]),
           Expanded(
             child: TabBarView(children: [
