@@ -492,14 +492,14 @@ class StockService {
 
   /// Opening stock for a product at a warehouse, posted against opening equity.
   void openingStock(Actor actor, {required String productId, required String locationId, required int baseQty,
-      required int unitCost, String? batchNo, String? expiry}) {
+      required int unitCost, int? totalCost, String? batchNo, String? expiry}) {
     actor.require(Perm.stockManage);
     ctx.guardWrite();
     require(baseQty > 0, 'qty_positive', 'Quantity must be more than zero');
     db.tx(() {
       final txn = Ids.newId();
       final batchId = batchNo == null ? '' : _batch(productId, batchNo, expiry);
-      final value = baseQty * unitCost;
+      final value = totalCost ?? baseQty * unitCost;
       receive(txnId: txn, txnType: 'opening', productId: productId, locationId: locationId, qty: baseQty,
           value: value, batchId: batchId, by: actor.userId);
       if (value > 0) {
@@ -722,7 +722,7 @@ class StockService {
   List<Row> expiring({int withinDays = 30}) {
     final limit = Clock.dateKey(ctx.clock.nowPkt().add(Duration(days: withinDays)));
     return db.query(
-        'SELECT p.name, p.sku, b.batch_no, b.expiry_date, l.name location, s.qty FROM stock_balances s '
+        'SELECT p.id product_id, p.name, p.sku, b.batch_no, b.expiry_date, l.name location, s.qty FROM stock_balances s '
         'JOIN batches b ON b.id = s.batch_id JOIN products p ON p.id = s.product_id '
         'JOIN locations l ON l.id = s.location_id WHERE s.qty > 0 AND b.expiry_date IS NOT NULL '
         'AND b.expiry_date <= ? ORDER BY b.expiry_date',

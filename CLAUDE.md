@@ -2,7 +2,7 @@
 
 This file is the handover for any new Claude session working on this repo.
 Everything below was agreed with the owner, Sajjad (Zahi Tech), during the
-work up to version 1.4.20 (25 Dec 2026). Keep it current: when he decides
+work up to version 1.4.21 (25 Dec 2026). Keep it current: when he decides
 something new, add it here in the same commit as the change.
 
 ## Most important rules
@@ -70,7 +70,7 @@ Folders:
   matters for this.
 - Version bump touches 4 places:
   1. `apps/zdm_app/pubspec.yaml` `version: X+N` (N = versionCode, always +1;
-     1.4.20 is versionCode 25)
+     1.4.21 is versionCode 26)
   2. `installer/zdm_setup.iss` `#define AppVersion "X"`
   3. `const appVersion = 'X'` in `apps/zdm_app/lib/state.dart` (About text and
      the phone version check use it; a test compares it with pubspec)
@@ -94,20 +94,6 @@ Folders:
   keystore. Making the repo private again and/or rotating keys is undecided.
   Rotating the Android key would break in-place updates, so never do it
   without his clear yes and a plan.
-- NOTED, DO NOT BUILD until he says so (his point, after 1.4.19): Carton +
-  Piece both in one product.
-  - Product: "1 Carton = ___ Piece", each product its own count. Stock is
-    always kept in pieces inside.
-  - Adding stock / purchase: carton and piece together (2 carton + 5 piece =
-    53 piece at 24 a carton); screens show "2 ctn 5 pc".
-  - New Sale, order booker and delivery: a Carton / Piece button on each item;
-    a carton sold takes that many pieces.
-  - Carton has its own rate; empty = piece rate x count.
-  - Low stock warning: "no full carton, only 20 pieces".
-  - Cost per piece (carton cost / count), so profit is right either way.
-  - Reports, stock list, printed bills and ledger show ctn + pc.
-  - Old data and products go on as they are (no count = pieces only).
-  - ON / OFF switch in Settings > Features.
 - License not yet activated on his PC.
 - "Changaway" (a word he used once) meaning still unclear.
 - ZDM Cloud not deployed. Each customer would get their own free Cloudflare
@@ -149,6 +135,15 @@ Design
   rows and `FitTabBar` for tabs; `fit_width_test.dart` checks every screen.
 - Products and Stock as small tiles (his pick "B"); other screens arranged
   the same way.
+- Carton and piece in one product (his ask, 1.4.21): "1 Carton = N pieces" on
+  the product; stock is always kept in pieces; stock, lists and reports show
+  "2 ctn 5 pc". Carton and Piece buttons in New Sale, order booking and
+  delivery; purchase and opening stock take both together. The carton has its
+  own rate (empty = piece rate x N); cost of a piece = carton cost / N. On/Off
+  in Features (`carton_piece`). A changed count makes a new carton unit and
+  keeps the old one for old bills (`setCarton`); use `pickUnits`, not `units`,
+  for choices. Old products stay as they are; one whose unit is already
+  "Carton" is added again as Piece.
 - Purchase kept simple: Stock shows the low-stock list and an "Add purchase"
   button only. No purchase-order button. The Purchase orders tab is hidden
   unless switched on in Features (or purchase orders already exist).

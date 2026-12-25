@@ -185,6 +185,93 @@ class ProductService {
   List<Row> units(String productId) =>
       db.query('SELECT * FROM product_units WHERE product_id = ? ORDER BY factor', [productId]);
 
+  /// Carton and piece (1.4.21) switched on in Settings > Features.
+  bool get packsOn => !['features_off', 'office_features_off'].any((k) => (db.setting(k) ?? '').contains('"carton_piece"'));
+
+  /// The units to choose from: the piece, and the carton when the product has
+  /// one. A carton whose count was changed stays in old bills only (it has
+  /// allow_purchase = 0). [keep] is a unit already used on the line.
+  List<Row> pickUnits(String productId, {String? keep}) {
+    final on = packsOn;
+    return units(productId).where((u) => u['is_base'] == 1 || u['id'] == keep || (on && u['allow_purchase'] == 1)).toList();
+  }
+
+  /// The product's carton (its biggest pack), or null.
+  Row? carton(String productId) => packsOn ? _carton(productId) : null;
+
+  Row? _carton(String productId) => db.one(
+      "SELECT * FROM product_units WHERE product_id = ? AND is_base = 0 AND allow_purchase = 1 AND factor > 1 "
+      "ORDER BY name = 'Carton' DESC, factor DESC LIMIT 1", [productId]);
+
+  /// Products that are bought and sold in carton and piece.
+  Set<String> cartonProducts() => !packsOn ? const {} : {
+        for (final r in db.query('SELECT DISTINCT product_id FROM product_units WHERE is_base = 0 AND allow_purchase = 1 AND factor > 1'))
+          r['product_id'] as String
+      };
+
+  static bool isCartonName(String unit) => RegExp('carton|corton|cartan|ctn', caseSensitive: false).hasMatch(unit);
+
+  /// Sets "1 carton = [pieces] pieces" with the carton's own rates (null =
+  /// piece rate x count). Fewer than 2 pieces means no carton. When the count
+  /// changes the old carton is kept for old bills and unsent phone sales, so
+  /// their quantity never changes.
+  void setCarton(Actor actor, String productId, {required int pieces, int? salePrice, int? purchasePrice}) {
+    actor.require(Perm.productsManage);
+    ctx.guardWrite();
+    final p = get(productId);
+    final cur = _carton(productId);
+    if (pieces < 2 && cur == null) return;
+    db.tx(() {
+      if (pieces < 2) {
+        _retire(cur!);
+      } else {
+        require(!isCartonName(p['base_unit'] as String), 'base_is_carton',
+            'This product is counted in cartons already. Add it as a new product with the unit Piece, then set the pieces in a carton');
+        require((salePrice ?? 0) >= 0 && (purchasePrice ?? 0) >= 0, 'negative', 'Prices cannot be negative');
+        final low = (p['min_price'] as int? ?? 0) * pieces;
+        require(salePrice == null || salePrice >= low, 'below_min_rate',
+            'Carton rate is below the lowest sale rate (${Money.format(low)} for $pieces)');
+        final rates = {'sale_price': salePrice, 'purchase_price': purchasePrice};
+        if (cur != null && cur['factor'] == pieces) {
+          db.update('product_units', rates, 'id = ?', [cur['id']]);
+        } else {
+          final name = cur?['name'] as String? ?? 'Carton';
+          if (cur != null) _retire(cur);
+          final before = db.one('SELECT id FROM product_units WHERE product_id = ? AND is_base = 0 AND allow_purchase = 0 AND factor = ?',
+              [productId, pieces]);
+          if (before != null) {
+            db.update('product_units', {...rates, 'name': name, 'barcode': cur?['barcode'], 'allow_purchase': 1}, 'id = ?', [before['id']]);
+          } else {
+            _addUnit(productId, UnitDef(name, pieces, salePrice: salePrice, purchasePrice: purchasePrice, barcode: cur?['barcode'] as String?));
+          }
+        }
+      }
+      ctx.audit(actor, 'product.carton', entity: 'product', entityId: productId,
+          details: {'pieces': pieces, 'before': cur?['factor'], 'sale': salePrice, 'purchase': purchasePrice});
+    });
+  }
+
+  void _retire(Row u) {
+    var name = '${u['name']} (${u['factor']})';
+    while (db.one('SELECT 1 FROM product_units WHERE product_id = ? AND name = ?', [u['product_id'], name]) != null) {
+      name = '$name*';
+    }
+    db.update('product_units', {'name': name, 'barcode': null, 'allow_purchase': 0}, 'id = ?', [u['id']]);
+  }
+
+  /// "No full carton, only 20 pieces" when [baseQty] is less than a carton.
+  String? noFullCarton(String productId, int baseQty) {
+    final c = carton(productId);
+    if (c == null || baseQty <= 0 || baseQty >= (c['factor'] as int)) return null;
+    final base = (baseUnit(productId)['name'] as String).toLowerCase();
+    return 'No full ${(c['name'] as String).toLowerCase()}, only $baseQty $base${baseQty == 1 || base.endsWith('s') ? '' : 's'}';
+  }
+
+  /// A quantity for lists and reports: "2 ctn 5 pc" for a product with a
+  /// carton, the plain number for the others.
+  String qtyText(Object? productId, int baseQty) =>
+      productId is String && carton(productId) != null ? describeQty(productId, baseQty) : '$baseQty';
+
   Row unit(String unitId) {
     final r = db.one('SELECT * FROM product_units WHERE id = ?', [unitId]);
     if (r == null) throw ValidationError('unit_missing', 'Unit not found');
@@ -209,24 +296,28 @@ class ProductService {
     return qty * (u['factor'] as int);
   }
 
-  /// Formats base quantity as e.g. "2 Carton + 3 Bottle".
+  /// Formats base quantity as e.g. "2 ctn 5 pc" or "2 Crate + 3 Bottle".
   String describeQty(String productId, int baseQty) {
-    final us = units(productId).reversed.toList();
-    if (baseQty == 0) return '0 ${us.last['name']}';
+    final us = pickUnits(productId).reversed.toList();
+    final short = us.length > 1 && us.every((u) => _short.containsKey((u['name'] as String).toLowerCase()));
+    String n(Row u) => short ? _short[(u['name'] as String).toLowerCase()]! : u['name'] as String;
+    if (baseQty == 0) return '0 ${n(us.last)}';
     var rem = baseQty.abs();
     final parts = <String>[];
     for (final u in us) {
       final f = u['factor'] as int;
       if (rem >= f) {
-        parts.add('${rem ~/ f} ${u['name']}');
+        parts.add('${rem ~/ f} ${n(u)}');
         rem %= f;
       }
     }
-    return '${baseQty < 0 ? '-' : ''}${parts.join(' + ')}';
+    return '${baseQty < 0 ? '-' : ''}${parts.join(short ? ' ' : ' + ')}';
   }
 
+  static const _short = {'carton': 'ctn', 'piece': 'pc', 'pieces': 'pc', 'pcs': 'pc', 'pc': 'pc'};
+
   /// Price of one [unitId] for [customerId]. Order: customer-specific price,
-  /// explicit unit price (retail tier only), tier price per base unit × factor.
+  /// the unit's own price (not when the customer's tier has its own rate), tier price per base unit × factor.
   int priceFor(String productId, String unitId, {String? customerId, bool special = true}) {
     final u = unit(unitId);
     if (customerId != null && special) {
@@ -239,12 +330,13 @@ class ProductService {
     if (customerId != null) {
       tier = db.scalar<String>('SELECT price_tier FROM customers WHERE id = ?', [customerId]) ?? 'retail';
     }
-    if (tier == 'retail' && u['sale_price'] != null) return u['sale_price'] as int;
     final perBase = switch (tier) {
       'wholesale' => p['wholesale_price'] as int,
       'distributor' => p['distributor_price'] as int,
       _ => p['retail_price'] as int,
     };
+    // The carton's own rate, unless this customer has a wholesale rate of their own.
+    if (u['sale_price'] != null && (perBase == 0 || perBase == p['retail_price'])) return u['sale_price'] as int;
     final fallback = perBase == 0 ? p['retail_price'] as int : perBase;
     return fallback * (u['factor'] as int);
   }

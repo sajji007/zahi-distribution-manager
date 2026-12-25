@@ -227,8 +227,22 @@ Future<bool> showProductForm(BuildContext context, {DbRow? existing}) async {
   final wholesale = TextEditingController(text: m('wholesale_price'));
   final minStock = TextEditingController(text: existing == null ? '' : s('min_stock'));
   final minPrice = TextEditingController(text: existing == null || ((existing['min_price'] as int?) ?? 0) == 0 ? '' : m('min_price'));
-  final carton = TextEditingController();
+  // Carton and piece (1.4.21): "1 carton = N pieces" with its own rates.
+  final packs = core.products.packsOn;
+  final oldCtn = existing == null ? null : core.products.carton(existing['id'] as String);
+  String cm(String k) => oldCtn?[k] == null ? '' : Money.format(oldCtn![k] as int, symbol: false).replaceAll(',', '');
+  final ctnName = oldCtn?['name'] as String? ?? 'Carton';
+  final carton = TextEditingController(text: oldCtn == null ? '' : '${oldCtn['factor']}');
+  final ctnSale = TextEditingController(text: cm('sale_price'));
+  final ctnCost = TextEditingController(text: cm('purchase_price'));
   final opening = TextEditingController();
+  final openingCtn = TextEditingController();
+  // Cost of a piece = carton cost / pieces in it.
+  void pieceCost() {
+    if (paisa(ctnCost) > 0 && intOf(carton) > 1) {
+      cost.text = Money.format(Money.mulDiv(paisa(ctnCost), 1, intOf(carton)), symbol: false).replaceAll(',', '');
+    }
+  }
   var active = existing == null || existing['active'] == 1;
   // Picture: null = unchanged, (mime, bytes) = new picture, ('', empty) = remove.
   (String, Uint8List)? newPhoto;
@@ -274,16 +288,18 @@ Future<bool> showProductForm(BuildContext context, {DbRow? existing}) async {
                 ]),
                 const SizedBox(height: 12),
                 Row(children: [
-                  Expanded(child: TextFormField(key: const Key('p_unit'), controller: unit, decoration: InputDecoration(labelText: context.tr('base_unit')),
+                  Expanded(child: TextFormField(key: const Key('p_unit'), controller: unit, onChanged: (_) => set(() {}), decoration: InputDecoration(labelText: context.tr('base_unit')),
                       validator: (v) => (v ?? '').trim().isEmpty ? context.tr('base_unit') : null)),
                   const SizedBox(width: 10),
                   Expanded(child: TextFormField(controller: category, decoration: InputDecoration(labelText: context.tr('category')))),
                 ]),
                 const SizedBox(height: 12),
                 Row(children: [
-                  Expanded(child: MoneyField(key: const Key('p_cost'), controller: cost, label: context.tr('purchase_price'))),
+                  Expanded(child: MoneyField(key: const Key('p_cost'), controller: cost, label: '${context.tr('purchase_price')}${intOf(carton) > 1 ? ' / ${unit.text}' : ''}',
+                      onChanged: (_) => ctnCost.clear())),
                   const SizedBox(width: 10),
-                  Expanded(child: MoneyField(key: const Key('p_retail'), controller: retail, label: context.tr('retail_price'), required: true)),
+                  Expanded(child: MoneyField(key: const Key('p_retail'), controller: retail, label: '${context.tr('retail_price')}${intOf(carton) > 1 ? ' / ${unit.text}' : ''}', required: true,
+                      onChanged: (_) => set(() {}))),
                 ]),
                 const SizedBox(height: 12),
                 Row(children: [
@@ -294,11 +310,41 @@ Future<bool> showProductForm(BuildContext context, {DbRow? existing}) async {
                 const SizedBox(height: 12),
                 MoneyField(key: const Key('p_min_price'), controller: minPrice,
                     label: 'Lowest sale rate per ${unit.text} (0 = no lock; only admin can sell lower)'),
+                if (packs) ...[
+                  const SizedBox(height: 12),
+                  if (ProductService.isCartonName(unit.text))
+                    Text('Counted in cartons only. To sell cartons and pieces, add it as a new product with the unit Piece.',
+                        key: const Key('p_carton_hint'), style: TextStyle(color: Z.sub(c), fontSize: 12.5))
+                  else ...[
+                    IntField(key: const Key('p_carton'), controller: carton, label: '1 $ctnName = how many ${unit.text}? (empty = no carton)',
+                        onChanged: (_) => set(pieceCost)),
+                    if (intOf(carton) > 1) ...[
+                      const SizedBox(height: 12),
+                      Row(children: [
+                        Expanded(child: MoneyField(key: const Key('p_carton_cost'), controller: ctnCost, label: '$ctnName purchase rate',
+                            onChanged: (_) => set(pieceCost))),
+                        const SizedBox(width: 10),
+                        Expanded(child: MoneyField(key: const Key('p_carton_sale'), controller: ctnSale, label: '$ctnName sale rate',
+                            onChanged: (_) => set(() {}))),
+                      ]),
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 4),
+                          child: Text('Empty sale rate = ${intOf(carton)} x ${unit.text} rate (${rs(paisa(retail) * intOf(carton))})',
+                              style: TextStyle(color: Z.sub(c), fontSize: 12)),
+                        ),
+                      ),
+                    ],
+                  ],
+                ],
                 if (existing == null) ...[
                   const SizedBox(height: 12),
                   Row(children: [
-                    Expanded(child: IntField(controller: carton, label: context.tr('carton_size'))),
-                    const SizedBox(width: 10),
+                    if (packs && intOf(carton) > 1) ...[
+                      Expanded(child: IntField(key: const Key('p_opening_ctn'), controller: openingCtn, label: '${context.tr('opening_stock')} ($ctnName)')),
+                      const SizedBox(width: 10),
+                    ],
                     Expanded(child: IntField(key: const Key('p_opening'), controller: opening, label: '${context.tr('opening_stock')} (${unit.text})')),
                   ]),
                 ] else
@@ -345,20 +391,35 @@ Future<bool> showProductForm(BuildContext context, {DbRow? existing}) async {
                 minStock: intOf(minStock),
                 minPrice: paisa(minPrice),
                 active: active,
-                units: [if (intOf(carton) > 1) UnitDef('Carton', intOf(carton))],
               );
+              final n = !packs || ProductService.isCartonName(unit.text) ? 0 : intOf(carton);
+              void setCarton(String id) {
+                if (!packs) return;
+                core.products.setCarton(app.actor!, id, pieces: n,
+                    salePrice: paisa(ctnSale) == 0 ? null : paisa(ctnSale), purchasePrice: paisa(ctnCost) == 0 ? null : paisa(ctnCost));
+              }
+
               final done = guarded(c, () => core.db.tx(() {
                     final String id;
                     if (existing == null) {
                       id = core.products.create(app.actor!, input);
+                      setCarton(id);
                       final wh = core.stock.warehouses();
-                      if (intOf(opening) > 0 && wh.isNotEmpty) {
+                      final open = intOf(opening) + (n > 1 ? intOf(openingCtn) * n : 0);
+                      if (open > 0 && wh.isNotEmpty) {
                         core.stock.openingStock(app.actor!, productId: id, locationId: wh.first['id'] as String,
-                            baseQty: intOf(opening), unitCost: paisa(cost));
+                            baseQty: open, unitCost: paisa(cost),
+                            totalCost: n > 1 && paisa(ctnCost) > 0 ? Money.mulDiv(paisa(ctnCost), open, n) : null);
                       }
                     } else {
                       id = existing['id'] as String;
+                      // Cartons on the shelf must not turn into pieces by a new name.
+                      if (n > 1 && ProductService.isCartonName(existing['base_unit'] as String) &&
+                          core.db.one('SELECT 1 FROM stock_movements WHERE product_id = ? LIMIT 1', [id]) != null) {
+                        throw ValidationError('base_is_carton', 'The stock of this product is counted in cartons. Add it as a new product with the unit Piece.');
+                      }
                       core.products.update(app.actor!, id, input);
+                      setCarton(id);
                     }
                     final ph = newPhoto;
                     if (ph != null) {

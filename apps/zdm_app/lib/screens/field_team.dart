@@ -361,6 +361,8 @@ Future<void> deliverySheet(BuildContext context, Map<String, Object?> order) asy
   final oid = order['id'] as String;
   final lines = app.device.remainingLines(oid).where((l) => (l['remaining'] as int) > 0).toList();
   final qty = {for (final l in lines) l['id'] as String: l['remaining'] as int};
+  // + and - move by a carton or by a piece, as picked on each item.
+  final step = {for (final l in lines) l['id'] as String: app.core.products.pickUnits(l['product_id'] as String).last};
   final cash = TextEditingController();
   final digital = TextEditingController();
   var digitalMethod = 'jazzcash';
@@ -388,13 +390,27 @@ Future<void> deliverySheet(BuildContext context, Map<String, Object?> order) asy
                     padding: const EdgeInsets.symmetric(vertical: 4),
                     child: Row(children: [
                       Expanded(
-                        child: Text('${l['product']}\n${app.core.products.describeQty(l['product_id'] as String, l['remaining'] as int)}',
-                            style: const TextStyle(fontSize: 13.5)),
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text('${l['product']}\n${app.core.products.describeQty(l['product_id'] as String, l['remaining'] as int)}',
+                              style: const TextStyle(fontSize: 13.5)),
+                          if (app.core.products.carton(l['product_id'] as String) != null)
+                            Padding(
+                              padding: const EdgeInsets.only(top: 4),
+                              child: Wrap(spacing: 6, runSpacing: 4, children: [
+                                for (final u in app.core.products.pickUnits(l['product_id'] as String).reversed)
+                                  ZPill('${u['name']}', key: Key('deliver_${u['name']}_${l['id']}'), selected: step[l['id']]!['id'] == u['id'],
+                                      onTap: () => set(() => step[l['id'] as String] = u)),
+                              ]),
+                            ),
+                        ]),
                       ),
                       QtyStepper(
                         qty: qty[l['id']]!,
-                        onMinus: qty[l['id']]! > 0 ? () => set(() => qty[l['id'] as String] = qty[l['id']]! - 1) : null,
-                        onPlus: () => set(() => qty[l['id'] as String] = (qty[l['id']]! + 1).clamp(0, l['remaining'] as int)),
+                        middle: Text(app.core.products.qtyText(l['product_id'], qty[l['id']]!), style: const TextStyle(fontWeight: FontWeight.w800)),
+                        onMinus: qty[l['id']]! > 0
+                            ? () => set(() => qty[l['id'] as String] = (qty[l['id']]! - (step[l['id']]!['factor'] as int)).clamp(0, l['remaining'] as int))
+                            : null,
+                        onPlus: () => set(() => qty[l['id'] as String] = (qty[l['id']]! + (step[l['id']]!['factor'] as int)).clamp(0, l['remaining'] as int)),
                       ),
                     ]),
                   ),

@@ -591,7 +591,7 @@ void main() {
     await tester.enterText(find.byKey(const Key('pick_search')), '8964000111');
     await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.pumpAndSettle();
-    expect(find.text('Piece (1)'), findsOneWidget); // the piece barcode picked the piece, not the carton
+    expect(find.byKey(const Key('unit_0_Piece')), findsOneWidget); // Carton / Piece buttons; the piece barcode picked the piece, not the carton
 
     await tester.tap(find.byKey(const Key('sale_more')));
     await tester.pumpAndSettle();

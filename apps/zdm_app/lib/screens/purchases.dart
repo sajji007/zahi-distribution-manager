@@ -353,7 +353,7 @@ class _PurchaseFormState extends State<PurchaseForm> {
     }
   }
 
-  int get goods => lines.fold(0, (a, l) => a + l.price * l.qty);
+  int get goods => lines.fold(0, (a, l) => a + l.amount);
   int get total => goods - paisa(discount) + paisa(transport) + paisa(other);
 
   @override
@@ -426,7 +426,7 @@ class _PurchaseFormState extends State<PurchaseForm> {
               if (supplier == null) return toast(context, 'Choose the supplier', error: true);
               final id = guarded(context, () => app.core.purchases.createPO(app.actor!, supplierId: supplier!['id'] as String,
                   expectedDate: expected.text.trim().isEmpty ? null : expected.text.trim(),
-                  lines: [for (final l in lines) PurchaseLineInput(productId: l.productId, unitId: l.unitId, qty: l.qty, price: l.price)]));
+                  lines: [for (final l in lines) for (final x in l.parts) PurchaseLineInput(productId: l.productId, unitId: x.unitId, qty: x.qty, price: x.price)]));
               if (id != null) {
                 toast(context, context.tr('saved'));
                 Navigator.pop(context);
@@ -444,8 +444,8 @@ class _PurchaseFormState extends State<PurchaseForm> {
               final id = guarded(context, () => app.core.purchases.editPurchase(app.actor!, widget.editId!, reason: why,
                   supplierId: supplier!['id'] as String, supplierInvoiceNo: invoiceNo.text.trim(), warehouseId: warehouseId!,
                   lines: [
-                    for (final l in lines)
-                      PurchaseLineInput(productId: l.productId, unitId: l.unitId, qty: l.qty, price: l.price, batchNo: l.batchNo, expiryDate: l.expiry),
+                    for (final l in lines) for (final x in l.parts)
+                      PurchaseLineInput(productId: l.productId, unitId: x.unitId, qty: x.qty, price: x.price, batchNo: l.batchNo, expiryDate: l.expiry),
                   ],
                   invoiceDiscount: paisa(discount), transport: paisa(transport), otherCosts: paisa(other), paid: paisa(paid), paidMethod: method));
               if (id != null) {
@@ -457,8 +457,8 @@ class _PurchaseFormState extends State<PurchaseForm> {
             final id = guarded(context, () => app.core.purchases.post(app.actor!,
                 supplierId: supplier!['id'] as String, supplierInvoiceNo: invoiceNo.text.trim(), warehouseId: warehouseId!,
                 lines: [
-                  for (final l in lines)
-                    PurchaseLineInput(productId: l.productId, unitId: l.unitId, qty: l.qty, price: l.price, batchNo: l.batchNo,
+                  for (final l in lines) for (final x in l.parts)
+                    PurchaseLineInput(productId: l.productId, unitId: x.unitId, qty: x.qty, price: x.price, batchNo: l.batchNo,
                         expiryDate: l.expiry, poLineId: l.poLineId),
                 ],
                 poId: widget.poId,

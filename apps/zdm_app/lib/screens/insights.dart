@@ -53,7 +53,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
               child: Row(children: [
                 SizedBox(width: 22, child: Text('${i + 1}', style: TextStyle(color: Z.sub(context)))),
                 Expanded(child: Text('${rows[i]['product']}', overflow: TextOverflow.ellipsis)),
-                Text('${rows[i]['qty']} • ${rs(rows[i]['amount'])}',
+                Text('${core.products.qtyText(rows[i]['product_id'], rows[i]['qty'] as int)} • ${rs(rows[i]['amount'])}',
                     style: TextStyle(fontWeight: FontWeight.w700, color: good ? Z.g2 : Z.o2)),
               ]),
             ),
@@ -119,14 +119,14 @@ class _InsightsScreenState extends State<InsightsScreen> {
       panel('Not sold in $days days, still in stock (${dead.length})', Icons.inventory_2_outlined, Column(children: [
         if (dead.isEmpty) Text('Everything in stock has sold.', style: TextStyle(color: Z.sub(context))),
         for (final r in dead.take(12))
-          Row(children: [Expanded(child: Text('${r['product']}')), Text('${r['in_stock']}', style: const TextStyle(fontWeight: FontWeight.w700))]),
+          Row(children: [Expanded(child: Text('${r['product']}')), Text(core.products.qtyText(r['product_id'], r['in_stock'] as int), style: const TextStyle(fontWeight: FontWeight.w700))]),
       ])),
       panel('Low stock (${low.length})', Icons.warning_amber_rounded, Column(children: [
         if (low.isEmpty) Text('No product is below its minimum.', style: TextStyle(color: Z.sub(context))),
         for (final r in low.take(12))
           Row(children: [
             Expanded(child: Text('${r['name']}')),
-            Text('${r['qty']} / min ${r['min_stock']}', style: const TextStyle(fontWeight: FontWeight.w700, color: Colors.red)),
+            Text('${core.products.qtyText(r['id'], r['qty'] as int)} / min ${core.products.qtyText(r['id'], r['min_stock'] as int)}', style: const TextStyle(fontWeight: FontWeight.w700, color: Colors.red)),
           ]),
       ])),
       if (app.can(Perm.pricesView))

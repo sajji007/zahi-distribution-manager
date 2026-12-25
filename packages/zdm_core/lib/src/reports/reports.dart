@@ -61,7 +61,7 @@ class ReportService {
       'customers_active': q('SELECT COUNT(*) FROM customers WHERE archived = 0'),
       'containers_with_customers': q("SELECT COALESCE(SUM(qty),0) FROM container_balances WHERE holder_type = 'customer'"),
       'top_products_today': db.query(
-          "SELECT p.name, p.name_ur, SUM(l.base_qty) qty, SUM(l.line_total) amount FROM invoice_lines l JOIN invoices i ON i.id = l.invoice_id "
+          "SELECT p.id product_id, p.name, p.name_ur, SUM(l.base_qty) qty, SUM(l.line_total) amount FROM invoice_lines l JOIN invoices i ON i.id = l.invoice_id "
           "JOIN products p ON p.id = l.product_id WHERE i.date = ? AND i.status = 'posted'${_new('i')} GROUP BY p.id ORDER BY amount DESC LIMIT 5", [d]),
     };
     if (actor.can(Perm.reportsFinancial)) {
@@ -91,7 +91,7 @@ class ReportService {
     final col = salesGroups[groupBy] ?? (throw ValidationError('bad_group', 'Unknown grouping'));
     if (groupBy == 'product' || groupBy == 'category') {
       return db.query(
-          "SELECT $col grp, SUM(l.base_qty) qty, SUM(l.free_base_qty) free_qty, SUM(l.returned_base_qty) returned_qty, "
+          "SELECT $col grp, ${groupBy == 'product' ? 'CASE WHEN COUNT(DISTINCT p.id) = 1 THEN MIN(p.id) END product_id,' : ''} SUM(l.base_qty) qty, SUM(l.free_base_qty) free_qty, SUM(l.returned_base_qty) returned_qty, "
           "SUM(l.line_total) amount ${actor.can(Perm.pricesView) ? ', SUM(l.cogs) cost, SUM(l.line_total - l.cogs) margin' : ''} "
           "FROM invoice_lines l JOIN invoices i ON i.id = l.invoice_id JOIN products p ON p.id = l.product_id "
           "WHERE i.status = 'posted'${_new('i')} AND i.date BETWEEN ? AND ? GROUP BY $col ORDER BY amount DESC",
@@ -127,7 +127,7 @@ class ReportService {
           final profit = (r['sale'] as int) - cost - (r['free_cost'] as int);
           final off = rate > 0 && (unitCost - rate).abs() * 50 > rate;
           return <String, Object?>{
-            'product': r['product'], 'qty': sold, 'free_qty': r['free'], 'sale': r['sale'],
+            'product_id': r['pid'], 'product': r['product'], 'qty': sold, 'free_qty': r['free'], 'sale': r['sale'],
             'sale_rate': sold == 0 ? 0 : ((r['sale'] as int) / sold).round(),
             'cost_used': unitCost, 'purchase_rate': rate, 'cost': cost + (r['free_cost'] as int), 'profit': profit,
             'profit_each': sold == 0 ? 0 : (profit / sold).round(),
@@ -142,7 +142,7 @@ class ReportService {
   List<Row> itemRanking(Actor actor, {required String from, required String to, bool slow = false, int limit = 20}) {
     actor.require(Perm.reportsView);
     return db.query(
-        "SELECT p.name product, COALESCE(p.category,'-') category, COALESCE(SUM(l.base_qty),0) qty, COALESCE(SUM(l.line_total),0) amount, "
+        "SELECT p.id product_id, p.name product, COALESCE(p.category,'-') category, COALESCE(SUM(l.base_qty),0) qty, COALESCE(SUM(l.line_total),0) amount, "
         "COALESCE((SELECT SUM(qty) FROM stock_balances s JOIN locations lo ON lo.id = s.location_id "
         "WHERE s.product_id = p.id AND lo.type IN ('warehouse','vehicle')),0) in_stock "
         "FROM products p LEFT JOIN invoice_lines l ON l.product_id = p.id AND l.invoice_id IN "
@@ -188,7 +188,7 @@ class ReportService {
   /// Stock that did not sell at all since [since] (dead stock).
   List<Row> deadStock(Actor actor, {required String since}) => [
         for (final r in itemRanking(actor, from: since, to: '9999-12-31', slow: true, limit: 1000))
-          if (r['qty'] == 0 && (r['in_stock'] as int) > 0) {'product': r['product'], 'category': r['category'], 'in_stock': r['in_stock']},
+          if (r['qty'] == 0 && (r['in_stock'] as int) > 0) {'product_id': r['product_id'], 'product': r['product'], 'category': r['category'], 'in_stock': r['in_stock']},
       ];
 
   /// Sales per day for the last [days] days (for the trend bars).
@@ -295,7 +295,7 @@ class ReportService {
   List<Row> belowCost(Actor actor, {required String from, required String to}) {
     actor.require(Perm.pricesView);
     return db.query(
-        "SELECT i.date, i.invoice_no, c.name customer, s.name salesman, p.name product, l.base_qty qty, l.line_total sold, "
+        "SELECT i.date, i.invoice_no, c.name customer, s.name salesman, p.id product_id, p.name product, l.base_qty qty, l.line_total sold, "
         "l.cogs cost, l.cogs - l.line_total loss FROM invoice_lines l JOIN invoices i ON i.id = l.invoice_id "
         "JOIN customers c ON c.id = i.customer_id JOIN products p ON p.id = l.product_id LEFT JOIN staff s ON s.id = i.salesman_id "
         "WHERE i.status = 'posted'${_new('i')} AND i.date BETWEEN ? AND ? AND l.line_total < l.cogs ORDER BY i.date DESC, loss DESC", [from, to]);

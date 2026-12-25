@@ -181,7 +181,7 @@ class _SalesReturnScreenState extends State<SalesReturnScreen> {
 
   /// The bill's units for a line: its own unit first (bag), then smaller ones.
   List<DbRow> _units(AppState app, DbRow l) =>
-      app.core.products.units(l['product_id'] as String).where((u) => (u['factor'] as int) <= (l['base_qty'] as int)).toList();
+      app.core.products.pickUnits(l['product_id'] as String, keep: l['unit_id'] as String).where((u) => (u['factor'] as int) <= (l['base_qty'] as int)).toList();
 
   int _factor(AppState app, DbRow l) =>
       _units(app, l).where((u) => u['id'] == (unit[l['id']] ?? l['unit_id'])).firstOrNull?['factor'] as int? ?? (unit[l['id']] == null ? l['factor'] as int : 1);

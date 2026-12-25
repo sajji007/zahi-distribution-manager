@@ -233,6 +233,7 @@ class SetupService {
   /// Screens and tools the owner can switch off (Settings > Features).
   /// All are on until switched off; an off one is hidden everywhere.
   static const features = <String, String>{
+    'carton_piece': 'Carton and piece (buy and sell in both)',
     'recovery_list': 'Recovery list and WhatsApp reminders',
     'route': 'Customer routes',
     'purchases': 'Purchases and suppliers',

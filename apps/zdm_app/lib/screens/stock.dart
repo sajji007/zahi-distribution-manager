@@ -122,17 +122,18 @@ class _StockScreenState extends State<StockScreen> {
               ]),
               ListView(children: [
                 RowsTable(
-                  rows: [for (final r in core.stock.lowStock()) {...r, 'stock': qty(r)}],
+                  rows: [for (final r in core.stock.lowStock()) {...r, 'stock': core.products.noFullCarton(r['id'] as String, r['qty'] as int) ?? qty(r),
+                    'min_stock': core.products.qtyText(r['id'], r['min_stock'] as int)}],
                   columns: const ['sku', 'name', 'stock', 'min_stock'],
                   headers: const {'min_stock': 'Min'},
                 ),
               ]),
               ListView(children: [
-                RowsTable(rows: core.stock.expiring(withinDays: 60), columns: const ['name', 'batch_no', 'expiry_date', 'location', 'qty']),
+                RowsTable(rows: [for (final r in core.stock.expiring(withinDays: 60)) {...r, 'qty': core.products.qtyText(r['product_id'], r['qty'] as int)}], columns: const ['name', 'batch_no', 'expiry_date', 'location', 'qty']),
               ]),
               ListView(children: [
                 RowsTable(
-                  rows: core.stock.movements(limit: 300),
+                  rows: [for (final r in core.stock.movements(limit: 300)) {...r, 'qty': core.products.qtyText(r['product_id'], r['qty'] as int)}],
                   columns: const ['date', 'txn_type', 'product', 'qty', 'from_name', 'to_name', 'reason'],
                   headers: const {'from_name': 'From', 'to_name': 'To', 'txn_type': 'Type'},
                 ),
@@ -311,7 +312,7 @@ class _StockCard extends StatelessWidget {
         ]),
         const SizedBox(height: 8),
         Text('${r['name']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
-        Text('${r['sku']}${min > 0 ? ' • alert at $min' : ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Z.sub(context), fontSize: 11.5)),
+        Text('${r['sku']}${min > 0 ? ' • alert at ${AppScope.of(context).core.products.qtyText(r['id'], min)}' : ''}', maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Z.sub(context), fontSize: 11.5)),
         const Spacer(),
         ClipRRect(
           borderRadius: BorderRadius.circular(99),
@@ -353,7 +354,9 @@ class _LowStockPlanScreenState extends State<LowStockPlanScreen> {
           final p = core.products.get(r['id'] as String);
           final max = (r['max_stock'] as int? ?? 0) > 0 ? r['max_stock'] as int : (r['min_stock'] as int) * 2;
           final sup = p['supplier_id'] == null ? null : core.db.scalar<String>('SELECT name FROM suppliers WHERE id = ?', [p['supplier_id']]);
-          return (name: p['name'] as String, qty: r['qty'] as int, min: r['min_stock'] as int, buy: (max - (r['qty'] as int)).clamp(0, 1 << 30), supplier: sup);
+          String t(int n) => core.products.qtyText(r['id'], n);
+          return (name: p['name'] as String, qty: t(r['qty'] as int), min: t(r['min_stock'] as int), buy: t((max - (r['qty'] as int)).clamp(0, 1 << 30)), supplier: sup,
+              loose: core.products.noFullCarton(r['id'] as String, r['qty'] as int));
         }()
     ];
     return PageFrame(
@@ -363,7 +366,7 @@ class _LowStockPlanScreenState extends State<LowStockPlanScreen> {
           ListTile(
             dense: true,
             title: Text(r.name, maxLines: 1, overflow: TextOverflow.ellipsis),
-            subtitle: Text('In stock ${r.qty} • minimum ${r.min}${r.supplier != null ? ' • ${r.supplier}' : ' • no supplier set'}'),
+            subtitle: Text('${r.loose ?? 'In stock ${r.qty}'} • minimum ${r.min}${r.supplier != null ? ' • ${r.supplier}' : ' • no supplier set'}'),
             trailing: Text('Buy ${r.buy}', style: TextStyle(fontWeight: FontWeight.w800, color: Z.o2)),
           ),
         const SizedBox(height: 12),

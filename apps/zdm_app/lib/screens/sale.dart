@@ -84,7 +84,12 @@ class _SaleScreenState extends State<SaleScreen> {
     for (final l in widget.initialLines) {
       final p = app.db.one('SELECT * FROM products WHERE id = ?', [l.productId]);
       final u = app.core.products.units(l.productId).where((u) => u['id'] == l.unitId).firstOrNull;
-      if (p != null && u != null && (p['active'] as int? ?? 1) == 1 && l.qty > 0) lines.add(_Line(p, u, l.qty));
+      if (p == null || u == null || (p['active'] as int? ?? 1) != 1 || l.qty <= 0) continue;
+      // A carton whose count was changed since comes back as pieces.
+      final now = app.core.products.pickUnits(l.productId);
+      now.any((x) => x['id'] == u['id'])
+          ? lines.add(_Line(p, u, l.qty))
+          : lines.add(_Line(p, now.first, l.qty * (u['factor'] as int)));
     }
     if (!app.isFieldDevice) {
       final w = app.core.stock.warehouses();
@@ -135,7 +140,7 @@ class _SaleScreenState extends State<SaleScreen> {
 
   /// Adds one of [p] to the cart, or one more if it is already there.
   void _addProduct(AppState app, DbRow p, {int qty = 1}) {
-    final units = app.core.products.units(p['id'] as String);
+    final units = app.core.products.pickUnits(p['id'] as String);
     // A scanned barcode picks its own unit; otherwise default to the largest
     // unit (e.g. carton) since distributors sell by carton.
     final unit = units.where((u) => u['id'] == p['scan_unit_id']).firstOrNull ??
@@ -151,16 +156,21 @@ class _SaleScreenState extends State<SaleScreen> {
   Future<void> _askQty(AppState app, DbRow p) async {
     final ctl = TextEditingController(text: '1');
     ctl.selection = TextSelection(baseOffset: 0, extentOffset: 1);
-    final units = app.core.products.units(p['id'] as String);
-    final unit = units.where((u) => u['id'] == p['scan_unit_id']).firstOrNull ??
+    final units = app.core.products.pickUnits(p['id'] as String);
+    var unit = units.where((u) => u['id'] == p['scan_unit_id']).firstOrNull ??
         units.reduce((a, b) => (b['factor'] as int) > (a['factor'] as int) ? b : a);
     final q = await showDialog<int>(
       context: context,
-      builder: (c) => ZDialog(
+      builder: (c) => StatefulBuilder(builder: (c, set) => ZDialog(
         title: Text(p['name'] as String),
         content: SizedBox(
           width: 320,
-          child: TextField(
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          if (units.length > 1) ...[
+            _unitButtons(units, unit, (u) => set(() => unit = u), 'ask_unit'),
+            const SizedBox(height: 10),
+          ],
+          TextField(
             key: const Key('sale_qty'),
             controller: ctl,
             autofocus: true,
@@ -169,14 +179,15 @@ class _SaleScreenState extends State<SaleScreen> {
             decoration: InputDecoration(labelText: 'Quantity (${unit['name']})', helperText: 'Enter to add'),
             onSubmitted: (v) => Navigator.pop(c, int.tryParse(v.trim()) ?? 0),
           ),
+          ]),
         ),
         actions: [
           OutlinedButton(onPressed: () => Navigator.pop(c), child: Text(context.tr('cancel'))),
           FilledButton(onPressed: () => Navigator.pop(c, int.tryParse(ctl.text.trim()) ?? 0), child: const Text('Add')),
         ],
-      ),
+      )),
     );
-    if (q != null && q > 0) _addProduct(app, p, qty: q);
+    if (q != null && q > 0) _addProduct(app, {...p, 'scan_unit_id': unit['id']}, qty: q);
     _prodFocus.requestFocus();
   }
 
@@ -341,6 +352,7 @@ class _SaleScreenState extends State<SaleScreen> {
       empties.putIfAbsent(t['id'] as String, TextEditingController.new);
     }
     _sees = app.seesBalance;
+    _packs = app.core.products.cartonProducts();
     _last = {
       if (customer != null)
         for (final r in app.isFieldDevice
@@ -512,13 +524,13 @@ class _SaleScreenState extends State<SaleScreen> {
   Widget _cartRow(AppState app, int i, InvoiceDraft? d) {
     final l = lines[i];
     final pid = l.product['id'] as String;
-    final units = app.core.products.units(pid);
+    final units = app.core.products.pickUnits(pid, keep: l.unit['id'] as String);
     final priced = d != null && i < d.lines.length ? d.lines[i] : null;
     final short = _shortText(app, l);
     final name = Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
       Text(_name(app, l.product), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5, height: 1.15)),
       if (units.length > 1)
-        _unitPick(units, l)
+        Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: _unitButtons(units, l.unit, (u) => setState(() => _setUnit(l, u)), 'unit_$i'))
       else
         Text('${l.unit['name']}', style: TextStyle(color: Z.sub(context), fontSize: 11.5)),
       ?_lastRate(pid),
@@ -652,20 +664,24 @@ class _SaleScreenState extends State<SaleScreen> {
     final avail = availableBase(app, id);
     final short = at < 0 ? null : _shortText(app, lines[at]);
     final photo = _photos!.of(id);
+    final packs = _packs.contains(id) ? app.core.products.pickUnits(id).reversed.toList() : const <DbRow>[];
     return ZCard(
       key: Key('cat_${p['sku']}'),
       margin: const EdgeInsets.only(bottom: 7),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       borderColor: at >= 0 ? Z.g1 : null,
       onTap: () => at >= 0 ? _editLine(app, lines[at]) : _askQty(app, p),
-      child: Row(children: [
+      child: Column(children: [
+      Row(children: [
         if (photo != null) ...[ProductThumb(name: p['name'] as String, photo: photo, size: 40, radius: 8), const SizedBox(width: 8)],
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(_name(app, p), maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14, height: 1.15)),
             const SizedBox(height: 2),
             Text(
-                priced == null
+                packs.isNotEmpty
+                    ? '${context.tr('stock')}: ${app.core.products.describeQty(id, avail)}'
+                    : priced == null
                     ? '${rs(p['retail_price'])} • ${app.core.products.describeQty(id, avail)}'
                     : '${rs(priced.price)} / ${priced.unit['name']} • ${app.core.products.describeQty(id, avail)}',
                 style: TextStyle(color: avail > 0 ? Z.sub(context) : Z.red, fontSize: 12)),
@@ -674,22 +690,77 @@ class _SaleScreenState extends State<SaleScreen> {
           ]),
         ),
         const SizedBox(width: 8),
-        if (at >= 0)
-          _stepper(at, removeAtOne: true)
-        else
-          InkWell(
-            key: Key('add_${p['sku']}'),
-            borderRadius: BorderRadius.circular(10),
-            onTap: () => _addProduct(app, p),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
-              decoration: BoxDecoration(color: Z.softOf(context), borderRadius: BorderRadius.circular(10)),
-              child: Text('+ Add', style: TextStyle(color: Z.accent(context), fontWeight: FontWeight.w700)),
-            ),
-          ),
+        if (packs.isEmpty) at >= 0 ? _stepper(at, removeAtOne: true) : _addButton('add_${p['sku']}', () => _addProduct(app, p)),
+      ]),
+      for (final u in packs) _packRow(app, p, u, d),
       ]),
     );
   }
+
+  Widget _addButton(String key, VoidCallback onTap) => InkWell(
+        key: Key(key),
+        borderRadius: BorderRadius.circular(10),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+          decoration: BoxDecoration(color: Z.softOf(context), borderRadius: BorderRadius.circular(10)),
+          child: Text('+ Add', style: TextStyle(color: Z.accent(context), fontWeight: FontWeight.w700)),
+        ),
+      );
+
+  /// Carton and Piece each on their own row, so both can go in one bill.
+  Widget _packRow(AppState app, DbRow p, DbRow u, InvoiceDraft? d) {
+    final id = p['id'] as String;
+    final at = lines.lastIndexWhere((l) => l.product['id'] == id && l.unit['id'] == u['id']);
+    final price = d != null && at >= 0 && at < d.lines.length
+        ? d.lines[at].price
+        : app.core.products.priceFor(id, u['id'] as String, customerId: customer?['id'] as String?);
+    return Padding(
+      padding: const EdgeInsets.only(top: 7),
+      child: Row(children: [
+        Expanded(
+          child: Text.rich(TextSpan(children: [
+            TextSpan(text: _unitText(u), style: const TextStyle(fontWeight: FontWeight.w700)),
+            TextSpan(text: '  ${rs(price)}', style: TextStyle(color: Z.sub(context))),
+          ]), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5)),
+        ),
+        at >= 0
+            ? _stepper(at, removeAtOne: true)
+            : _addButton('add_${p['sku']}_${u['name']}', () => _addProduct(app, {...p, 'scan_unit_id': u['id']})),
+      ]),
+    );
+  }
+
+  Set<String> _packs = const {};
+
+  static String _unitText(DbRow u) => '${u['name']}${u['factor'] == 1 ? '' : ' (${u['factor']})'}';
+
+  /// Another unit has its own rate, so a typed one is dropped.
+  void _setUnit(_Line l, DbRow u) {
+    if (u['id'] == l.unit['id']) return;
+    l.unit = u;
+    l.price = null;
+  }
+
+  /// Carton / Piece buttons.
+  Widget _unitButtons(List<DbRow> units, DbRow now, ValueChanged<DbRow> onPick, String key) => Wrap(spacing: 5, runSpacing: 4, children: [
+        for (final u in units.reversed)
+          InkWell(
+            key: Key('${key}_${u['name']}'),
+            borderRadius: BorderRadius.circular(8),
+            onTap: () => onPick(u),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+              decoration: BoxDecoration(
+                color: u['id'] == now['id'] ? Z.g1 : null,
+                border: Border.all(color: u['id'] == now['id'] ? Z.g1 : Z.lineOf(context)),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(_unitText(u),
+                  style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: u['id'] == now['id'] ? Colors.white : Z.sub(context))),
+            ),
+          ),
+      ]);
 
   Widget _phonePay(AppState app, InvoiceDraft? d) => Column(children: [
         Expanded(
@@ -783,7 +854,7 @@ class _SaleScreenState extends State<SaleScreen> {
 
   /// Quantity, unit and rate of one item, or take it out.
   Future<void> _editLine(AppState app, _Line l) async {
-    final units = app.core.products.units(l.product['id'] as String);
+    final units = app.core.products.pickUnits(l.product['id'] as String, keep: l.unit['id'] as String);
     await showDialog<void>(
       context: context,
       builder: (c) => StatefulBuilder(builder: (c, set) {
@@ -806,10 +877,7 @@ class _SaleScreenState extends State<SaleScreen> {
               ),
               if (units.length > 1) ...[
                 const SizedBox(height: 10),
-                Wrap(spacing: 8, runSpacing: 8, children: [
-                  for (final u in units)
-                    ZPill('${u['name']} (${u['factor']})', selected: u['id'] == l.unit['id'], onTap: () => change(() => l.unit = u)),
-                ]),
+                _unitButtons(units, l.unit, (u) => change(() => _setUnit(l, u)), 'line_unit'),
               ],
               if (_lastRate(l.product['id'] as String) case final last?) ...[const SizedBox(height: 10), last],
               if (app.can(Perm.priceOverride)) ...[
@@ -849,19 +917,12 @@ class _SaleScreenState extends State<SaleScreen> {
     if (widget.orderMode) return null;
     final pid = l.product['id'] as String;
     final avail = availableBase(app, pid);
-    return l.qty * (l.unit['factor'] as int) > avail ? 'Not enough stock here (${app.core.products.describeQty(pid, avail)})' : null;
+    // Cartons and loose pieces of the same product come out of one stock.
+    final want = lines.where((x) => x.product['id'] == pid).fold<int>(0, (a, x) => a + x.qty * (x.unit['factor'] as int));
+    if (want <= avail) return null;
+    final loose = (l.unit['factor'] as int) > 1 ? app.core.products.noFullCarton(pid, avail) : null;
+    return loose ?? 'Not enough stock here (${app.core.products.describeQty(pid, avail)})';
   }
-
-  Widget _unitPick(List<DbRow> units, _Line l) => DropdownButtonHideUnderline(
-        child: DropdownButton<String>(
-          isDense: true,
-          value: l.unit['id'] as String,
-          borderRadius: BorderRadius.circular(10),
-          style: DefaultTextStyle.of(context).style.merge(Theme.of(context).textTheme.bodySmall).copyWith(color: Z.sub(context), fontSize: 12, fontWeight: FontWeight.w600),
-          items: [for (final u in units) DropdownMenuItem(value: u['id'] as String, child: Text('${u['name']} (${u['factor']})'))],
-          onChanged: (v) => setState(() => l.unit = units.firstWhere((u) => u['id'] == v)),
-        ),
-      );
 
   Widget _stepper(int i, {required bool removeAtOne}) {
     final l = lines[i];
@@ -1224,16 +1285,18 @@ class _SaleScreenState extends State<SaleScreen> {
             ? EmptyState(context.tr('no_data'))
             : LayoutBuilder(builder: (context, c) {
                 final cols = (c.maxWidth / 145).floor().clamp(2, 8);
+                final anyPack = rows.any((p) => _packs.contains(p['id']));
                 final anyPhoto = photos && rows.any((p) => _photos!.of(p['id'] as String) != null);
                 return GridView.builder(
                   padding: const EdgeInsets.only(bottom: 12),
-                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: cols, mainAxisSpacing: 8, crossAxisSpacing: 8, mainAxisExtent: _big(anyPhoto ? 166 : 116)),
+                  gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(crossAxisCount: cols, mainAxisSpacing: 8, crossAxisSpacing: 8, mainAxisExtent: _big((anyPhoto ? 166 : 116) + (anyPack ? 30 : 0))),
                   itemCount: rows.length,
                   itemBuilder: (c, i) {
                     final p = rows[i];
                     final id = p['id'] as String;
                     final avail = availableBase(app, id);
-                    final inCart = lines.where((l) => l.product['id'] == id).fold<int>(0, (a, l) => a + l.qty);
+                    final inCart = lines.where((l) => l.product['id'] == id)
+                        .fold<int>(0, (a, l) => a + l.qty * (_packs.contains(id) ? l.unit['factor'] as int : 1));
                     final photo = anyPhoto ? _photos!.of(id) : null;
                     return ZCard(
                       key: Key('cat_${p['sku']}'),
@@ -1254,7 +1317,7 @@ class _SaleScreenState extends State<SaleScreen> {
                                 maxLines: 1, overflow: TextOverflow.ellipsis,
                                 style: TextStyle(color: avail > 0 ? Z.sub(context) : Z.red, fontSize: 11.5, fontWeight: FontWeight.w600)),
                           ),
-                          if (inCart > 0) StatusBadge('× $inCart', color: Z.o2, solid: true),
+                          if (inCart > 0 && !_packs.contains(id)) StatusBadge('× $inCart', color: Z.o2, solid: true),
                         ]),
                         const Spacer(),
                         Row(children: [
@@ -1265,13 +1328,40 @@ class _SaleScreenState extends State<SaleScreen> {
                               child: Text(rs(p['retail_price']), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14.5, color: Z.accent(context))),
                             ),
                           ),
-                          Container(
+                          // Cartons and pieces have their own + buttons below.
+                          if (_packs.contains(id))
+                            inCart > 0 ? StatusBadge(app.core.products.describeQty(id, inCart), color: Z.o2, solid: true) : const SizedBox()
+                          else Container(
                             width: 26,
                             height: 26,
                             decoration: BoxDecoration(color: Z.softOf(context), borderRadius: BorderRadius.circular(8)),
                             child: Icon(Icons.add_rounded, size: 17, color: Z.accent(context)),
                           ),
                         ]),
+                        if (_packs.contains(id)) ...[
+                          const SizedBox(height: 5),
+                          Row(children: [
+                            for (final u in app.core.products.pickUnits(id).reversed)
+                              Expanded(
+                                child: Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 2),
+                                  child: InkWell(
+                                    key: Key('cat_${p['sku']}_${u['name']}'),
+                                    borderRadius: BorderRadius.circular(7),
+                                    onTap: () => _addProduct(app, {...p, 'scan_unit_id': u['id']}),
+                                    child: Container(
+                                      height: 25,
+                                      alignment: Alignment.center,
+                                      padding: const EdgeInsets.symmetric(horizontal: 3),
+                                      decoration: BoxDecoration(color: Z.softOf(context), borderRadius: BorderRadius.circular(7)),
+                                      child: FittedBox(fit: BoxFit.scaleDown,
+                                          child: Text('+ ${u['name']}', style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w700, color: Z.accent(context)))),
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ]),
+                        ],
                       ]),
                     );
                   },

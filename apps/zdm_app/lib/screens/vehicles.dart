@@ -215,7 +215,7 @@ class _VehicleDetailState extends State<VehicleDetail> {
                           [widget.vehicleId, core.ctx.today()]);
                       Navigator.pop(c, guarded(c, () => core.vehicles.createLoading(app.actor!, vehicleId: widget.vehicleId, warehouseId: wh!,
                           kind: existing > 0 ? 'additional' : 'initial',
-                          lines: orderLines ?? [for (final l in lines) LoadLine(l.productId, l.unitId, l.qty)])) != null);
+                          lines: orderLines ?? [for (final l in lines) for (final x in l.parts) LoadLine(l.productId, x.unitId, x.qty)])) != null);
                     },
               child: Text(context.tr('save')),
             ),

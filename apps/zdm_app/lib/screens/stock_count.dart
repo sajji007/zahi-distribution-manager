@@ -16,6 +16,7 @@ class StockCountScreen extends StatefulWidget {
 class _StockCountScreenState extends State<StockCountScreen> {
   String? countId;
   final counted = <String, TextEditingController>{};
+  final cartons = <String, TextEditingController>{}; // full cartons counted, beside the loose pieces
   final reason = TextEditingController(text: 'Monthly count');
   String filter = '';
 
@@ -27,9 +28,19 @@ class _StockCountScreenState extends State<StockCountScreen> {
         [widget.locationId]);
     if (countId != null) {
       for (final l in app.db.query('SELECT product_id, counted_qty FROM stock_count_lines WHERE count_id = ?', [countId])) {
-        counted[l['product_id'] as String] = TextEditingController(text: '${l['counted_qty']}');
+        final pid = l['product_id'] as String, n = l['counted_qty'] as int;
+        final f = app.core.products.carton(pid)?['factor'] as int?;
+        if (f != null) cartons[pid] = TextEditingController(text: '${n ~/ f}');
+        counted[pid] = TextEditingController(text: '${f == null ? n : n % f}');
       }
     }
+  }
+
+  /// What was counted, in pieces; null when nothing was typed.
+  int? _total(AppState app, String pid) {
+    final n = int.tryParse(counted[pid]?.text.trim() ?? ''), c = int.tryParse(cartons[pid]?.text.trim() ?? '');
+    final f = c == null ? null : app.core.products.carton(pid)?['factor'] as int?;
+    return f == null ? n : c! * f + (n ?? 0);
   }
 
   @override
@@ -63,23 +74,39 @@ class _StockCountScreenState extends State<StockCountScreen> {
               final pid = p['id'] as String;
               final sys = core.stock.onHand(pid, widget.locationId);
               final c = counted.putIfAbsent(pid, TextEditingController.new);
-              final n = int.tryParse(c.text.trim());
+              final ctn = core.products.carton(pid);
+              final n = _total(app, pid);
+              String q(int x) => core.products.qtyText(pid, x);
               final diff = n == null ? null : n - sys;
               return ListTile(
                 dense: true,
                 title: Text(p['name'] as String),
-                subtitle: Text('In books: $sys${diff == null || diff == 0 ? '' : ' • difference ${diff > 0 ? '+' : ''}$diff'}',
+                subtitle: Text('In books: ${q(sys)}${diff == null || diff == 0 ? '' : ' • difference ${diff > 0 ? '+' : ''}${q(diff)}'}',
                     style: TextStyle(color: diff == null || diff == 0 ? null : Theme.of(context).colorScheme.error)),
-                trailing: SizedBox(
-                  width: 110,
+                trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                  if (ctn != null) ...[
+                    SizedBox(
+                      width: 80,
+                      child: TextField(
+                        key: Key('count_ctn_$pid'),
+                        controller: cartons.putIfAbsent(pid, TextEditingController.new),
+                        keyboardType: TextInputType.number,
+                        decoration: InputDecoration(labelText: '${ctn['name']}'),
+                        onChanged: (_) => setState(() {}),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                  ],
+                  SizedBox(
+                  width: ctn == null ? 110 : 80,
                   child: TextField(
                     key: Key('count_$pid'),
                     controller: c,
                     keyboardType: TextInputType.number,
-                    decoration: const InputDecoration(labelText: 'Counted'),
+                    decoration: InputDecoration(labelText: ctn == null ? 'Counted' : '${p['base_unit']}'),
                     onChanged: (_) => setState(() {}),
                   ),
-                ),
+                )]),
               );
             }),
           const SizedBox(height: 8),
@@ -111,9 +138,9 @@ class _StockCountScreenState extends State<StockCountScreen> {
   bool _saveLines(BuildContext context) {
     final app = AppScope.read(context);
     final r = guarded(context, () {
-      for (final e in counted.entries) {
-        final n = int.tryParse(e.value.text.trim());
-        if (n != null) app.core.stock.recordCount(app.actor!, countId!, e.key, n);
+      for (final pid in {...counted.keys, ...cartons.keys}) {
+        final n = _total(app, pid);
+        if (n != null) app.core.stock.recordCount(app.actor!, countId!, pid, n);
       }
       return true;
     });

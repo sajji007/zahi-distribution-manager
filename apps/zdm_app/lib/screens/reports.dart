@@ -216,7 +216,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
       case 'damaged':
         a.require(Perm.reportsView);
         return app.db.query(
-            "SELECT m.date, p.name product, m.txn_type, m.qty, m.reason FROM stock_movements m "
+            "SELECT m.date, p.id product_id, p.name product, m.txn_type, m.qty, m.reason FROM stock_movements m "
             "JOIN products p ON p.id = m.product_id JOIN locations l ON l.id = m.to_location_id "
             "WHERE l.type IN ('damaged','expired') AND m.date BETWEEN ? AND ? ORDER BY m.date DESC", [from, to]);
       case 'deposits':
@@ -279,6 +279,19 @@ class _ReportsScreenState extends State<ReportsScreen> {
       rows = _rows(app);
       if (group == 'day' || group == 'month' || group == 'week') {
         rows = [...rows]..sort((a, b) => '${b['grp']}'.compareTo('${a['grp']}'));
+      }
+      // Quantities of a product with a carton show as "2 ctn 5 pc".
+      final packs = app.core.products.cartonProducts();
+      if (packs.isNotEmpty) {
+        rows = [
+          for (final r in rows)
+            !packs.contains(r['product_id']) ? r : {
+              for (final e in r.entries)
+                e.key: const {'qty', 'free_qty', 'returned_qty', 'in_stock'}.contains(e.key) && e.value is int
+                    ? app.core.products.describeQty(r['product_id'] as String, e.value as int)
+                    : e.value,
+            },
+        ];
       }
     } catch (e) {
       error = errorText(e);

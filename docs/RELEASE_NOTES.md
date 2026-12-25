@@ -1,5 +1,25 @@
 # Release notes
 
+## 1.4.21 (25 December 2026, carton and piece in one product, unverified on devices)
+
+- A product can have "1 Carton = how many pieces" with the carton's own purchase
+  and sale rate. Empty sale rate = piece rate x pieces. The cost of a piece is
+  the carton cost divided by the pieces, so profit is right either way.
+- Stock is kept in pieces as before and shown as "2 ctn 5 pc" in stock, reports
+  and lists. Bills print cartons and pieces as their own lines.
+- New Sale and order booking have Carton and Piece buttons on each item, and
+  both can go in one bill. Delivery on the phone moves by carton or by piece.
+- Purchase, opening stock, stock count, transfer and vehicle loading take
+  cartons and loose pieces together.
+- Less than a carton left: "No full carton, only 20 pieces".
+- Changing the pieces in a carton later does not change old bills.
+- Old products and data stay as they are. A product already counted in cartons
+  is added again with the unit Piece to use both.
+- On / Off in Settings > Features ("Carton and piece").
+- Fixed: changing the unit of an item in a sale or purchase now changes its rate
+  with it, and deleting a line in a purchase no longer shows the wrong quantity
+  in the next line.
+
 ## 1.4.20 (25 December 2026, everything fits the screen, unverified on devices)
 
 - Categories in Products and New Sale and the status row in Orders go on to the

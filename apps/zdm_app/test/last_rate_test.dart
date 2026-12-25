@@ -83,7 +83,7 @@ void main() {
       await t.tap(find.text(customer).last);
       await settle(t);
       for (final sku in ['MilkPack1L', 'Butter200g']) {
-        await t.tap(find.byKey(Key('${phone ? 'add' : 'cat'}_$sku')));
+        await t.tap(find.byKey(Key(phone ? 'add_${sku}_Carton' : 'cat_$sku')));
         await settle(t);
       }
     }

@@ -65,7 +65,7 @@ class _CustomerPricesScreenState extends State<CustomerPricesScreen> {
       if (p == null || !context.mounted) return;
       pid = p['id'] as String;
     }
-    final units = core.products.units(pid);
+    final units = core.products.pickUnits(pid, keep: unitId);
     var uid = unitId ?? units.first['id'] as String;
     final amount = TextEditingController(text: price == null ? '' : Money.format(price, symbol: false));
     final form = GlobalKey<FormState>();

@@ -203,7 +203,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ZRow(
             leading: ProductThumb(name: '${top[i]['name']}', size: 44, radius: 14),
             title: '${top[i]['name']}',
-            subtitle: '${context.tr('qty')}: ${top[i]['qty']}',
+            subtitle: '${context.tr('qty')}: ${app.core.products.qtyText(top[i]['product_id'], top[i]['qty'] as int)}',
             trailing: Text(rs(top[i]['amount']), style: TextStyle(fontWeight: FontWeight.w800, color: Z.accent(context))),
             divider: i < top.length - 1,
           ),
