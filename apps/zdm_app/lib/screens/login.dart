@@ -122,6 +122,15 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
           if (app.isFieldDevice) ...[
             const SizedBox(height: 8),
+            if (app.refusedByOffice || app.clearedByOffice)
+              Text(
+                app.refusedByOffice
+                    ? 'The office computer no longer accepts this phone. Make a new QR code there and scan it here.'
+                    : AppState.removedText,
+                key: const Key('phone_refused'),
+                textAlign: TextAlign.center,
+                style: const TextStyle(fontWeight: FontWeight.w600),
+              ),
             TextButton.icon(
               key: const Key('pair_another'),
               onPressed: () => DevicePairScreen.another(context),

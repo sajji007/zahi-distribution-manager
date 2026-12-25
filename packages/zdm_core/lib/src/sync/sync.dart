@@ -138,11 +138,14 @@ class OfficeSync {
   }
 
   /// Takes a phone off the list for good (e.g. the same phone paired twice).
-  /// It can never sync again; what it already sent stays. Its bill-number
-  /// prefix is not given to a new phone.
+  /// What it already sent stays. Its bill-number prefix is not given to a new
+  /// phone. His ask (1.4.19): the phone also loses its old record. The next
+  /// time it reaches the office it may only hand over work not sent yet; it
+  /// gets no data back, clears itself and its key ends ([_leaving]). A blocked
+  /// phone (e.g. a lost one) has no key any more and stays shut out.
   void removeDevice(Actor actor, String deviceId) {
     actor.require(Perm.syncManage);
-    db.exec("UPDATE devices SET status = 'deleted', key_b64 = NULL WHERE id = ?", [deviceId]);
+    db.exec("UPDATE devices SET status = 'deleted' WHERE id = ?", [deviceId]);
     core.ctx.audit(actor, 'sync.remove', entity: 'device', entityId: deviceId);
   }
 
@@ -156,10 +159,13 @@ class OfficeSync {
         counter: int.parse(counter), ts: core.ctx.now(), body: body, kind: kind);
   }
 
-  Future<Map<String, Object?>> _open(Map<String, Object?> env, {required String kind, String via = 'wifi'}) async {
+  /// A deleted phone that has not cleared itself yet.
+  Row? _leaving(String id) => db.one("SELECT * FROM devices WHERE id = ? AND status = 'deleted' AND key_b64 IS NOT NULL", [id]);
+
+  Future<Map<String, Object?>> _open(Map<String, Object?> env, {required String kind, String via = 'wifi', bool leaving = false}) async {
     require(env['kind'] == kind, 'bad_kind', 'Unexpected sync message type');
     final devId = env['from'] as String;
-    final d = device(devId);
+    final d = (leaving ? _leaving(devId) : null) ?? device(devId);
     require(env['to'] == (await identity()).id, 'wrong_office', 'This data is for a different office');
     final counter = env['counter'] as int;
     final last = d['last_counter'] as int;
@@ -176,8 +182,16 @@ class OfficeSync {
   /// One exchange (Wi-Fi, or internet through ZDM Cloud when [via] is
   /// 'cloud'): device events in, results + snapshot out.
   Future<Map<String, Object?>> handle(Map<String, Object?> env, {String via = 'wifi'}) async {
-    final body = await _open(env, kind: 'lan', via: via);
+    final body = await _open(env, kind: 'lan', via: via, leaving: true);
     final devId = env['from'] as String;
+    if (_leaving(devId) != null) {
+      // An app from before 1.4.19 cannot clear itself: refused, as before.
+      if (body['can_clear'] != true) device(devId);
+      final results = applyAll(devId, (body['events'] as List).cast<Map<String, Object?>>());
+      final reply = await _seal(devId, {'results': results, 'removed': true});
+      if (body['cleared'] == true) db.exec('UPDATE devices SET key_b64 = NULL WHERE id = ?', [devId]);
+      return reply;
+    }
     final results = applyAll(devId, (body['events'] as List).cast<Map<String, Object?>>());
     // Device also asks about events that were in conflict earlier.
     for (final id in ((body['check'] as List?) ?? const []).cast<String>()) {
@@ -413,7 +427,9 @@ class OfficeSync {
 
   String? _dispatch(String deviceId, String type, Map<String, Object?> p, String? userId, {Actor? approver}) {
     require(syncEventTypes.contains(type), 'bad_type', 'Unknown event $type');
-    final dev = device(deviceId);
+    // Also work of a phone deleted or blocked since; who may send is checked
+    // when the message is opened.
+    final dev = db.one('SELECT * FROM devices WHERE id = ?', [deviceId]) ?? device(deviceId);
     final actor = core.users.actorFor(userId ?? dev['user_id'] as String, deviceId: deviceId);
     String? vehicleLoc() {
       final v = p['vehicle_id'] as String? ?? dev['vehicle_id'] as String?;

@@ -245,13 +245,15 @@ void main() {
     await expectLater(lanSync(g), throwsA(predicate((e) => e is ZdmException && e.code == 'device_revoked')));
   });
 
-  test('a phone paired twice can be deleted from the list; it cannot sync and a new phone gets a new prefix', () async {
+  test('a phone paired twice can be deleted from the list; it is told to clear itself and a new phone gets a new prefix', () async {
     final (g, actor) = await pair();
     final id = g.sync.deviceId!;
     final prefix = os.devices().firstWhere((d) => d['id'] == id)['number_prefix'];
     os.removeDevice(w.owner, id);
     expect(os.devices().where((d) => d['id'] == id), isEmpty);
-    await expectLater(lanSync(g), throwsA(predicate((e) => e is ZdmException && e.code == 'device_revoked')));
+    final before = g.core.db.intOf('SELECT COUNT(*) FROM customers');
+    await lanSync(g);
+    expect((g.sync.removedByOffice, g.core.db.intOf('SELECT COUNT(*) FROM customers')), (true, before));
     final (h, _) = await pair();
     expect(os.devices().firstWhere((d) => d['id'] == h.sync.deviceId)['number_prefix'], isNot(prefix));
   });
@@ -446,5 +448,33 @@ void main() {
     office.users.setRole(w.owner, userId, DefaultRoles.salesman, denied: [Perm.balanceView]);
     office.users.seedRoles();
     expect(office.users.actorFor(userId).can(Perm.balanceView), isFalse);
+  });
+
+  test('a deleted phone may hand over its last work only: no data back, no office copy, and a conflict can still be settled', () async {
+    final (f, actor) = await pair();
+    final id = f.sync.deviceId!;
+    f.sync.receive(actor, customerId: cust, amount: w.rs(500));
+    f.sync.sell(actor, customerId: cust, lines: [SaleLineInput(productId: product, unitId: unit, qty: 10)]);
+    office.vehicles.unload(w.owner, vehicleId: vehicle, warehouseId: w.warehouse, lines: [(productId: product, baseQty: 45)]);
+    os.removeDevice(w.owner, id);
+    w.customer('Later Shop', salesmanId: staff);
+    await lanSync(f);
+    expect((f.sync.removedByOffice, f.sync.hasUnsent), (true, false));
+    expect(f.core.customers.listFor(actor).length, 1);
+    expect(office.customers.balance(cust), w.rs(1500));
+    final c = os.conflicts().single;
+    office.vehicles.confirmLoading(w.owner, office.vehicles.createLoading(w.owner, vehicleId: vehicle, warehouseId: w.warehouse, lines: [LoadLine(product, unit, 20)]));
+    expect(os.resolve(w.owner, c['id'] as String, retry: true)['status'], 'applied');
+    // Cleared: shut out for good.
+    await client.post('/zdm/sync', await f.sync.buildMessage(cleared: true));
+    await expectLater(lanSync(f), throwsA(predicate((e) => e is ZdmException && e.code == 'device_revoked')));
+  });
+
+  test('a blocked phone stays shut out also after it is deleted', () async {
+    final (f, _) = await pair();
+    os.revoke(w.owner, f.sync.deviceId!);
+    os.removeDevice(w.owner, f.sync.deviceId!);
+    await expectLater(lanSync(f), throwsA(predicate((e) => e is ZdmException && e.code == 'device_revoked')));
+    expect(f.sync.removedByOffice, isFalse);
   });
 }

@@ -12,6 +12,13 @@
   office does not send the balance to his phone. Set in each business on its own.
   For such a user, cash above the bill shows as "Extra, goes to khata", and a
   sale over the credit limit made on the phone waits for the office.
+- Deleting a phone on the PC (Sync > Phones) also clears its old record: at its
+  next office Wi-Fi sync the phone first sends the work it still has, then its
+  data of that business is cleared and it opens on the QR scan. Bills and
+  payments stay in the office. Another business on the phone stays.
+- A phone deleted or blocked earlier can be connected again with a fresh QR code
+  ("Connect another business"); its unsent work comes along.
+- An entry waiting for the office can be settled also after its phone is deleted.
 - Update the PC and the phones both.
 
 ## 1.4.18 (24 December 2026, New Sale on one screen, Fresh start with ticks, return sale, unverified on devices)

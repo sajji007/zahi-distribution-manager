@@ -38,7 +38,7 @@ void main() {
 
     // The code of the same business again: refused, nothing changes.
     final again = await code();
-    expect(() => phone.checkNewOffice(again['office']), throwsA(isA<ZdmException>()));
+    await expectLater(phone.checkNewOffice(again['office']), throwsA(isA<ZdmException>()));
     // A wrong code: nothing is left behind.
     await expectLater(phone.pairAnotherBusiness((c, d) => pair(c, d, {...again, 'code': 'WRONGONE'})), throwsA(anything));
     expect(phone.businesses.list.length, 1);

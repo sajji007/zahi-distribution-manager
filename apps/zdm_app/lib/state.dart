@@ -70,6 +70,7 @@ class AppState extends ChangeNotifier {
     final msg = await d.buildMessage();
     final reply = await SyncClient(host, port, timeout: const Duration(seconds: 15)).post('/zdm/sync', msg);
     await d.handleReply(reply);
+    if (await clearIfRemoved(d)) return removedText;
     lanOnline = true;
     lanLastOk = DateTime.now();
     var office = false;
@@ -96,12 +97,18 @@ class AppState extends ChangeNotifier {
       final reply = await SyncClient(host, port, timeout: const Duration(seconds: 8)).post('/zdm/sync', msg);
       if (!identical(d, _device)) return;
       await d.handleReply(reply);
+      refusedByOffice = false;
+      if (await clearIfRemoved(d)) return;
       if (_lanTicks++ % 3 == 0) await _sendOthers();
       if (_officeCopyOld) unawaited(refreshOfficeView().catchError((_) => false));
       lanOnline = true;
       lanLastOk = DateTime.now();
       notifyListeners();
-    } catch (_) {
+    } catch (e) {
+      if (_isRefusal(e) != refusedByOffice && e is ZdmException) {
+        refusedByOffice = _isRefusal(e);
+        notifyListeners();
+      }
       if (lanOnline != false) {
         lanOnline = false;
         notifyListeners();
@@ -109,6 +116,76 @@ class AppState extends ChangeNotifier {
     } finally {
       _lanBusy = false;
     }
+  }
+
+  static const removedText = 'This phone was deleted on the office computer, so its old data was cleared. '
+      'Scan a new QR code to start again.';
+
+  /// The office refuses this phone (blocked, or deleted before 1.4.19): a
+  /// fresh QR code of the same business puts it right.
+  bool refusedByOffice = false;
+  static bool _isRefusal(Object e) => e is ZdmException && const {'device_revoked', 'unknown_device'}.contains(e.code);
+
+  /// Set after this phone's data was cleared, until it is paired again.
+  bool clearedByOffice = false;
+
+  /// Goes up when the data is cleared, so no page of the old data stays open.
+  int clearedCount = 0;
+
+  /// Deleted on the PC (his ask, 1.4.19): the phone first sends everything it
+  /// still has, then its data of this business is cleared. Another business on
+  /// the phone is not touched. False: not deleted, or not all sent yet (the
+  /// next sync goes on).
+  Future<bool> clearIfRemoved(DeviceSync d) async {
+    if (!d.removedByOffice || dbPath == ':memory:' || !identical(d, _device)) return false;
+    // Nothing new is written from here on, so nothing can be lost.
+    final before = d.core.ctx.writeBlockReason;
+    d.core.ctx.writeBlockReason = () => removedText;
+    if (d.hasUnsent) {
+      d.core.ctx.writeBlockReason = before;
+      return false;
+    }
+    try {
+      final port = int.tryParse(db.setting('sync_office_port') ?? '') ?? 47321;
+      await SyncClient(db.setting('sync_office_host') ?? '', port, timeout: const Duration(seconds: 8)).post('/zdm/sync', await d.buildMessage(cleared: true));
+    } catch (_) {
+      // Only tells the office it is done; everything was sent already.
+    }
+    if (!identical(d, _device)) return false;
+    final b = businesses, old = b.current;
+    final next = b.list.where((x) => x['id'] != old).firstOrNull?['id'] as String? ?? _emptyBusiness();
+    clearedByOffice = true;
+    clearedCount++;
+    await _openBusiness(next);
+    _forgetBusiness(old);
+    notifyListeners();
+    return true;
+  }
+
+  /// A new, empty file that keeps this phone's look and printer.
+  String _emptyBusiness() {
+    final id = businesses.add('');
+    final fresh = ZdmDatabase.open(_fileOf(id));
+    _copyLook(fresh);
+    fresh.close();
+    return id;
+  }
+
+  void _copyLook(ZdmDatabase to) {
+    for (final k in const ['ui_lang', 'ui_theme', 'ui_palette', 'ui_text_scale', 'local_printer_name', 'local_printer_url', 'default_paper']) {
+      final v = db.setting(k);
+      if (v != null) to.setSetting(k, v);
+    }
+  }
+
+  /// Phone: takes a business that is not open off this phone, with its files.
+  void _forgetBusiness(String id) {
+    final view = _viewPathOf(id);
+    for (final p in [for (final x in ['', '-wal', '-shm', '-journal']) '${_fileOf(id)}$x', view, '$view.part']) {
+      final f = File(p);
+      if (f.existsSync()) f.deleteSync();
+    }
+    businesses.remove(id);
   }
 
   /// Phone with more than one business: work left in a business that is not
@@ -165,17 +242,23 @@ class AppState extends ChangeNotifier {
     clean();
     final c = ZdmCore.open(ZdmDatabase.open(path), licensePublicKey: licensePublicKey);
     final String name;
+    String? replaced;
     try {
       await pair(c, DeviceSync(c));
-      final office = c.db.setting('sync_office_id');
-      if (b.list.any((x) => _settingOf(x['id'] as String, 'sync_office_id') == office)) {
-        throw ValidationError('already_here', _alreadyHere);
+      replaced = _businessOf(c.db.setting('sync_office_id'));
+      if (replaced != null) {
+        if (replaced != _mayReplace) throw ValidationError('already_here', _alreadyHere);
+        // Paired again after the office deleted it: unsent work comes along.
+        final open = replaced == b.current;
+        final old = open ? core : ZdmCore.open(ZdmDatabase.open(_fileOf(replaced)), licensePublicKey: licensePublicKey);
+        try {
+          DeviceSync(c).takeOver(DeviceSync(old));
+        } finally {
+          if (!open) old.db.close();
+        }
       }
       // The look and the printer of this phone stay the same.
-      for (final k in const ['ui_lang', 'ui_theme', 'ui_palette', 'ui_text_scale', 'local_printer_name', 'local_printer_url', 'default_paper']) {
-        final v = db.setting(k);
-        if (v != null) c.db.setSetting(k, v);
-      }
+      _copyLook(c.db);
       name = c.db.setting('business_name') ?? c.db.setting('office_business_name') ?? '';
       c.db.close();
     } catch (_) {
@@ -188,15 +271,41 @@ class AppState extends ChangeNotifier {
     final id = b.add(name);
     File(path).renameSync(_fileOf(id));
     await _openBusiness(id);
+    if (replaced != null) _forgetBusiness(replaced);
+    _mayReplace = null;
+    notifyListeners();
   }
 
   static const _alreadyHere = 'This business is already on this phone. On the PC open the other business first, then make its code there.';
 
   /// Stops early, before the code is used up, when the code is for a
-  /// business this phone already has.
-  void checkNewOffice(Object? officeId) {
-    if (officeId != null && businesses.list.any((x) => _settingOf(x['id'] as String, 'sync_office_id') == officeId)) {
-      throw ValidationError('already_here', _alreadyHere);
+  /// business this phone already has. When the office no longer accepts this
+  /// phone there (deleted or blocked), the code replaces that old pairing.
+  Future<void> checkNewOffice(Object? officeId) async {
+    _mayReplace = null;
+    final id = officeId == null ? null : _businessOf(officeId);
+    if (id == null) return;
+    if (!await _goneAtOffice(id)) throw ValidationError('already_here', _alreadyHere);
+    _mayReplace = id;
+  }
+
+  String? _mayReplace;
+  String? _businessOf(Object? officeId) =>
+      businesses.list.where((x) => _settingOf(x['id'] as String, 'sync_office_id') == officeId).firstOrNull?['id'] as String?;
+
+  /// Asks the office whether it still accepts this phone (a normal sync).
+  Future<bool> _goneAtOffice(String id) async {
+    final open = id == businesses.current;
+    final c = open ? core : ZdmCore.open(ZdmDatabase.open(_fileOf(id)), licensePublicKey: licensePublicKey);
+    try {
+      final d = open ? device : DeviceSync(c);
+      final port = int.tryParse(c.db.setting('sync_office_port') ?? '') ?? 47321;
+      await d.handleReply(await SyncClient(c.db.setting('sync_office_host') ?? '', port, timeout: const Duration(seconds: 8)).post('/zdm/sync', await d.buildMessage()));
+      return d.removedByOffice;
+    } catch (e) {
+      return _isRefusal(e);
+    } finally {
+      if (!open) c.db.close();
     }
   }
 
@@ -401,8 +510,8 @@ class AppState extends ChangeNotifier {
   VoidCallback? onLogout;
 
   /// Each business on the phone has its own copy.
-  String get officeViewPath {
-    final id = businesses.current;
+  String get officeViewPath => _viewPathOf(businesses.current);
+  String _viewPathOf(String id) {
     return '$dataDir${Platform.pathSeparator}office_view${id == 'b1' ? '' : '_$id'}.zdb';
   }
 
@@ -778,6 +887,7 @@ class AppState extends ChangeNotifier {
     b.setCurrent(id);
     lanOnline = null;
     lanLastOk = null;
+    refusedByOffice = false;
     _officeViewTried = null;
     _unsent = null;
     dbPath = '$dataDir${Platform.pathSeparator}$file';
@@ -989,6 +1099,12 @@ class Businesses {
       (e['name'] as String? ?? '').isNotEmpty ? e['name'] as String : 'Business ${list.indexWhere((x) => x['id'] == e['id']) + 1}';
   String fileOf(String id) => list.firstWhere((e) => e['id'] == id, orElse: () => list.first)['file'] as String;
   String get currentFile => fileOf(current);
+
+  /// Takes [id] off the list (never the open one).
+  void remove(String id) {
+    if (id == current) return;
+    _write({..._read(), 'list': [for (final e in list) if (e['id'] != id) e]});
+  }
 
   void setCurrent(String id) => _write({..._read(), 'current': id});
 

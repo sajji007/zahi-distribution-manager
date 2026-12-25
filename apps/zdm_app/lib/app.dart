@@ -4,6 +4,7 @@ import 'i18n.dart';
 import 'screens/login.dart';
 import 'screens/setup_wizard.dart';
 import 'screens/shell.dart';
+import 'screens/sync.dart' show DevicePairScreen;
 import 'state.dart';
 import 'ui/zui.dart';
 
@@ -34,11 +35,13 @@ class ZdmApp extends StatelessWidget {
         child: Builder(builder: (context) {
           final app = AppScope.of(context);
           final Widget home = !app.isSetUp
-              ? const SetupWizard()
+              // Deleted on the PC and cleared: straight to the QR scan.
+              ? (app.clearedByOffice ? const DevicePairScreen() : const SetupWizard())
               : app.actor == null
                   ? const LoginScreen()
                   : const Shell();
           return MaterialApp(
+            key: ValueKey(app.clearedCount),
             title: S.text(app.lang, 'app_name'),
             debugShowCheckedModeBanner: false,
             theme: zdmTheme(Brightness.light, urdu: app.rtl),

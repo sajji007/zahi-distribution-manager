@@ -490,11 +490,12 @@ class DeviceSync {
   }
 
   /// Message for a Wi-Fi sync.
-  Future<Map<String, Object?>> buildMessage() async {
+  /// [cleared]: the last message of a phone the office deleted.
+  Future<Map<String, Object?>> buildMessage({bool cleared = false}) async {
     require(paired, 'not_paired', 'Pair this device with the office first');
     final ev = _toSend();
     final check = [for (final r in db.query("SELECT event_id FROM outbox WHERE status = 'conflict'")) r['event_id']];
-    final env = await _seal({'events': ev, 'check': check,
+    final env = await _seal({'events': ev, 'check': check, 'can_clear': true, if (cleared) 'cleared': true,
       'have': {'art': db.setting('m_art_mark') ?? '', 'bills': db.setting('m_bills_mark') ?? ''}}, 'lan');
     _markSent(ev);
     return env;
@@ -524,6 +525,25 @@ class DeviceSync {
   /// The office data mark of the last Wi-Fi sync ([OfficeSync.officeBase]);
   /// null with an older office PC.
   String? officeBaseSeen;
+
+  /// The office deleted this phone (said in its last, sealed reply). What was
+  /// not sent yet still goes; then the app clears this phone's data.
+  bool removedByOffice = false;
+
+  /// Work the office has not answered yet.
+  bool get hasUnsent => db.one("SELECT 1 FROM outbox WHERE status IN ('pending','sent')") != null;
+
+  /// Takes over the unsent work of this same phone's older pairing, exactly as
+  /// it was written, so the office can still tell what it already has.
+  void takeOver(DeviceSync old) {
+    db.tx(() {
+      for (final r in old.db.query("SELECT * FROM outbox WHERE status IN ('pending','sent')")) {
+        db.insert('outbox', {...r, 'status': 'pending'});
+      }
+      final next = old.db.intOf("SELECT next FROM sequences WHERE name = 'outbox_seq'");
+      if (next > 0) db.exec("INSERT OR REPLACE INTO sequences(name, next) VALUES ('outbox_seq', ?)", [next]);
+    });
+  }
 
   /// Applies an office reply: event results then the snapshot.
   Future<Map<String, Object?>> handleReply(Map<String, Object?> env) async {
@@ -557,6 +577,7 @@ class DeviceSync {
     });
     if (newer && body['snapshot'] != null) applySnapshot((body['snapshot'] as Map).cast<String, Object?>());
     if (newer) officeBaseSeen = body['base'] as String?;
+    if (body['removed'] == true) removedByOffice = true;
     db.setSetting('sync_last_ok', core.ctx.now());
     return {'applied': applied, 'conflicts': conflicts, 'rejected': rejected};
   }

@@ -94,11 +94,6 @@ Folders:
   keystore. Making the repo private again and/or rotating keys is undecided.
   Rotating the Android key would break in-place updates, so never do it
   without his clear yes and a plan.
-- Next update, noted but not built yet (his ask, after 1.4.18): deleting a phone
-  on the PC also clears that phone's old record; it starts clean with a fresh
-  QR. Today the PC only takes it off the list, and the phone keeps its data and
-  its old pairing. Posted bills and payments must stay in the office. Waiting
-  for his answer: what to do with work on the phone that was not sent yet.
 - License not yet activated on his PC.
 - "Changaway" (a word he used once) meaning still unclear.
 - ZDM Cloud not deployed. Each customer would get their own free Cloudflare
@@ -162,6 +157,11 @@ Sync
   Sync now button is only an extra (his ask). An open office copy on the
   owner phone is kept live in place; the PC Sync screen shows each
   phone's last sync time. PC off = staff phones save locally.
+- Deleting a phone on the PC also clears that phone (his ask, after 1.4.18):
+  at its next Wi-Fi sync it first sends what it still has (he agreed), then its
+  data of that business is cleared and it asks for a fresh QR. Bills and
+  payments stay in the office; another business on the phone is not touched. A
+  blocked (lost) phone is shut out at once and sends nothing.
 
 Bills and printing
 - Bill order: Subtotal, Total, Previous balance, Total due.

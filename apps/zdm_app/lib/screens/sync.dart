@@ -190,8 +190,9 @@ class _OfficeSyncViewState extends State<_OfficeSyncView> {
         tooltip: 'Delete this phone',
         icon: const Icon(Icons.delete_outline, color: Colors.red),
         onPressed: () async {
-          if (!await confirm(context, 'Delete ${d['name']} (${d['number_prefix']}) from the list? It cannot sync again. '
-                  'Bills and recovery it already sent stay. Pair it again if needed.') ||
+          if (!await confirm(context, 'Delete ${d['name']} (${d['number_prefix']})? The next time it is on the office Wi-Fi it first sends the work it still has, '
+                  'then its old data is cleared by itself. Bills and recovery stay in the office. '
+                  'To use the phone again, scan a new QR code. (Lost phone? Use Block.)') ||
               !context.mounted) return;
           guarded(context, () {
             app.office.removeDevice(app.actor!, d['id'] as String);
@@ -328,7 +329,9 @@ class _DeviceSyncViewState extends State<_DeviceSyncView> {
     final r = await guardedAsync(context, () async {
       final msg = await app.device.buildMessage();
       final reply = await SyncClient(host, port).post('/zdm/sync', msg);
-      final res = await app.device.handleReply(reply);
+      final d = app.device;
+      final res = await d.handleReply(reply);
+      if (await app.clearIfRemoved(d)) return res;
       // Owner/admin phone: bring the office copy too.
       await app.refreshOfficeView(force: true);
       return res;
@@ -499,7 +502,7 @@ class _DevicePairScreenState extends State<DevicePairScreen> {
     }
     setState(() => busy = true);
     final ok = await guardedAsync(context, () async {
-      if (widget.more) app.checkNewOffice(qr['office']);
+      if (widget.more) await app.checkNewOffice(qr['office']);
       if (qr['host'] != null) {
         try {
           await _on(app, (core, device) async {
@@ -526,6 +529,7 @@ class _DevicePairScreenState extends State<DevicePairScreen> {
     setState(() => busy = false);
     if (ok == true) {
       toast(context, 'Connected to ${qr['company']}. Log in with your office username.');
+      app.clearedByOffice = false;
       app.changed();
       Navigator.of(context).popUntil((r) => r.isFirst);
     }
@@ -536,6 +540,10 @@ class _DevicePairScreenState extends State<DevicePairScreen> {
     return Scaffold(
       appBar: AppBar(title: Text(widget.more ? context.tr('pair_another') : 'Connect to office')),
       body: ListView(padding: const EdgeInsets.all(16), children: [
+        if (AppScope.of(context).clearedByOffice) ...[
+          const Text(AppState.removedText, key: Key('phone_cleared'), style: TextStyle(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 12),
+        ],
         if (widget.more) ...[
           const Text('On the office computer open the other business first, then make its code there. '
               'The business already on this phone stays as it is.', style: TextStyle(fontWeight: FontWeight.w700)),
@@ -593,6 +601,7 @@ class _DevicePairScreenState extends State<DevicePairScreen> {
                   setState(() => busy = false);
                   if (ok == true) {
                     toast(this.context, 'Connected. Log in with your office username.');
+                    app.clearedByOffice = false;
                     app.changed();
                     Navigator.of(this.context).popUntil((r) => r.isFirst);
                   }
