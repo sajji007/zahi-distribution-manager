@@ -388,4 +388,63 @@ void main() {
     final p = jsonDecode(f.core.db.one("SELECT payload FROM outbox WHERE type = 'invoice.create'")!['payload'] as String) as Map;
     expect((p['payload'] as Map)['invoice_discount'], w.rs(50));
   });
+
+  test('user permission "see customer credit": without it the phone gets no balance, and bills and reports leave it out', () async {
+    String sell(int qty) => office.sales.createInvoice(w.owner, customerId: cust, kind: 'counter', locationId: w.warehouse,
+        lines: [SaleLineInput(productId: product, unitId: unit, qty: qty)], payments: [PaymentInput('cash', w.rs(100))]);
+    final inv = sell(2);
+    office.db.exec('UPDATE customers SET credit_limit = ? WHERE id = ?', [w.rs(2300), cust]);
+    final (f, _) = await pair();
+    await lanSync(f);
+    expect((f.sync.hidesBalance, f.sync.customerBalance(cust)), (false, w.rs(2200)));
+    List<String> labels(PrintDoc d) => [for (final t in d.totals) t.label];
+    expect(labels(f.core.printing.phoneBill(f.sync.oldBills(cust).single, customer: 'x')), containsAll(['Previous balance', 'Total due', 'Total balance']));
+
+    // Unticked for this user: at the next sync the phone has no balance at all.
+    office.users.setRole(w.owner, userId, DefaultRoles.salesman, denied: [Perm.balanceView]);
+    await lanSync(f);
+    expect((f.sync.hidesBalance, f.sync.customerBalance(cust)), (true, 0));
+    expect(f.core.db.query('SELECT 1 FROM m_customer_balances WHERE balance <> 0'), isEmpty);
+    final old = f.sync.oldBills(cust).single;
+    expect(old['b'], w.rs(200)); // this bill alone, not the 2,000 from before
+    final hidden = labels(f.core.printing.phoneBill(old, customer: 'x'));
+    expect(hidden, containsAll(['Subtotal', 'Total', 'Paid']));
+    for (final l in ['Previous balance', 'Total due', 'Total balance']) {
+      expect(hidden, isNot(contains(l)));
+    }
+    final user = office.users.actorFor(userId);
+    expect(labels(office.printing.invoice(user, inv)), isNot(contains('Previous balance')));
+    expect(labels(office.printing.invoice(w.owner, inv)), contains('Previous balance'));
+    expect(() => office.printing.statement(user, cust, const [], from: '2026-01-01', to: '2026-01-31'), throwsA(isA<PermissionDenied>()));
+
+    // He still sells and collects. Over the credit limit: the office decides.
+    final actor = f.core.users.actorFor(userId, deviceId: f.sync.deviceId);
+    f.sync.receive(actor, customerId: cust, amount: w.rs(150));
+    f.sync.sell(actor, customerId: cust, lines: [SaleLineInput(productId: product, unitId: unit, qty: 3)]);
+    await lanSync(f);
+    expect(office.customers.balance(cust), w.rs(2050));
+    expect(office.db.intOf("SELECT COUNT(*) FROM sync_conflicts WHERE status = 'open'"), 1);
+
+    // Ticked again: it comes back.
+    office.users.setRole(w.owner, userId, DefaultRoles.salesman);
+    await lanSync(f);
+    expect(f.sync.hidesBalance, isFalse);
+    expect(f.sync.customerBalance(cust), greaterThan(w.rs(2000)));
+  });
+
+  test('update to 1.4.19: everyone who saw customers still sees the credit; an unticked user stays unticked', () {
+    final db = office.db;
+    db.exec("UPDATE roles SET permissions = REPLACE(permissions, '\"customers.balance\",', '')");
+    office.db.insert('roles', {'id': 'own', 'name': 'Own role', 'permissions': jsonEncode([Perm.customersView]), 'created_at': office.ctx.now()});
+    db.exec("DELETE FROM settings WHERE key = 'roles_v1419'");
+    expect(office.users.actorFor(userId).can(Perm.balanceView), isFalse);
+    office.users.seedRoles();
+    office.users.markRolesUpgraded();
+    expect(office.users.actorFor(userId).can(Perm.balanceView), isTrue);
+    expect(office.users.rolePermissions('Own role'), contains(Perm.balanceView));
+    expect(office.users.rolePermissions(DefaultRoles.warehouse), isNot(contains(Perm.balanceView)));
+    office.users.setRole(w.owner, userId, DefaultRoles.salesman, denied: [Perm.balanceView]);
+    office.users.seedRoles();
+    expect(office.users.actorFor(userId).can(Perm.balanceView), isFalse);
+  });
 }

@@ -347,6 +347,9 @@ class AppState extends ChangeNotifier {
   }
 
   bool can(String perm) => actor?.can(perm) ?? false;
+  /// May the logged-in user see what a customer owes (user permission, 1.4.19)?
+  /// A phone follows what the office sends for its user.
+  bool get seesBalance => isFieldDevice ? !device.hidesBalance : can(Perm.balanceView);
   bool moduleOn(String m) => isFieldDevice || core.setup.moduleOn(m);
   bool featureOn(String key) => core.setup.featureOn(key);
 

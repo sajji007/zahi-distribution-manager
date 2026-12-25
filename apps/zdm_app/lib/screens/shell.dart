@@ -164,7 +164,7 @@ class _ShellState extends State<Shell> {
       if (can(Perm.dispatchManage) && app.moduleOn('orders')) const _Dest('dispatch', Icons.alt_route, DispatchScreen.new),
       if ((can(Perm.loadingManage) || can(Perm.closingApprove)) && app.moduleOn('vehicles')) const _Dest('vehicles', Icons.local_shipping, VehiclesScreen.new),
       if (can(Perm.routesManage)) const _Dest('route', Icons.alt_route, RoutesScreen.new),
-      if (can(Perm.reportsView) && can(Perm.recoveryCreate)) const _Dest('recovery_list', Icons.savings, RecoveryListScreen.new),
+      if (can(Perm.reportsView) && can(Perm.recoveryCreate) && can(Perm.balanceView)) const _Dest('recovery_list', Icons.savings, RecoveryListScreen.new),
       if (can(Perm.teamView)) const _Dest('team_today', Icons.groups, TeamTodayScreen.new),
       if (can(Perm.reportsView)) const _Dest('activity', Icons.history, ActivityScreen.new),
       if (can(Perm.expensesCreate)) const _Dest('expenses', Icons.receipt_long, ExpensesScreen.new),

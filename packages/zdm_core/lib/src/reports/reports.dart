@@ -162,7 +162,7 @@ class ReportService {
           "FROM customers c JOIN invoices i ON i.customer_id = c.id AND i.status = 'posted'${_new('i')} AND i.date BETWEEN ? AND ? "
           "GROUP BY c.id ORDER BY amount DESC LIMIT ?",
           [from, to, from, to, limit]))
-        {...r, 'balance': customers.balance(r['id'] as String)}..remove('id'),
+        {...r, if (actor.can(Perm.balanceView)) 'balance': customers.balance(r['id'] as String)}..remove('id'),
     ];
   }
 
@@ -235,6 +235,7 @@ class ReportService {
 
   List<Row> receivables(Actor actor, {String? asOf}) {
     actor.require(Perm.reportsView);
+    actor.require(Perm.balanceView);
     return customers.aging(asOf: asOf);
   }
 
@@ -321,6 +322,7 @@ class ReportService {
   /// [salesmanId] limits it to one salesman's shops.
   List<Row> recoveryList(Actor actor, {String? salesmanId}) {
     actor.require(Perm.reportsView);
+    actor.require(Perm.balanceView);
     final info = {
       for (final c in db.query('SELECT c.id, c.salesman_id, c.shop_name, r.name route, s.name salesman FROM customers c '
           'LEFT JOIN routes r ON r.id = c.route_id LEFT JOIN staff s ON s.id = c.salesman_id WHERE c.archived = 0'))
@@ -355,7 +357,8 @@ class ReportService {
             final last = db.one(
                 "SELECT date, total FROM invoices WHERE customer_id = ? AND status = 'posted' ORDER BY date DESC, created_at DESC LIMIT 1", [c['id']]);
             return <String, Object?>{
-              'seq': c['visit_seq'], 'shop': c['name'], 'mobile': c['mobile'], 'address': c['address'], 'balance': customers.balance(c['id'] as String),
+              'seq': c['visit_seq'], 'shop': c['name'], 'mobile': c['mobile'], 'address': c['address'],
+              if (actor.can(Perm.balanceView)) 'balance': customers.balance(c['id'] as String),
               'last_bill': last?['date'], 'last_amount': last?['total'],
             };
           }()
@@ -395,7 +398,7 @@ class ReportService {
       rows.add({
         'route': route ?? 'General', 'shop': c['name'], 'mobile': c['mobile'], 'last_bill': last ?? 'never',
         'days': last == null ? null : DateTime.parse(ctx.today()).difference(DateTime.parse(last)).inDays,
-        'balance': customers.balance(c['id'] as String),
+        if (actor.can(Perm.balanceView)) 'balance': customers.balance(c['id'] as String),
       });
     }
     rows.sort((a, b) => '${a['route']}'.compareTo('${b['route']}'));

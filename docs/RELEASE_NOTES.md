@@ -5,6 +5,14 @@
 - Tap a bill to see what went on it: every item with quantity, rate and
   amount, discount, returned goods, total and paid. On the phone in the
   customer's Old bills; on the PC in the customer's khata and in Activity.
+- New user permission "Can see customer credit (udhaar)" (Settings > Users >
+  the user, on top). Everyone has it after the update; take the tick off for a
+  user and he sees the customers but no balance, khata, udhaar lists or reports,
+  and his bills, receipts and WhatsApp messages leave out the old balance. The
+  office does not send the balance to his phone. Set in each business on its own.
+  For such a user, cash above the bill shows as "Extra, goes to khata", and a
+  sale over the credit limit made on the phone waits for the office.
+- Update the PC and the phones both.
 
 ## 1.4.18 (24 December 2026, New Sale on one screen, Fresh start with ticks, return sale, unverified on devices)
 

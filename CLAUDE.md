@@ -108,6 +108,11 @@ Privacy and roles
   Salesman phone: no Previous balance field unless he asks.
 - Settings > Features On/Off for every module (Owner/Admin only).
   Per-person access in Users > role permissions.
+- A customer's own credit (udhaar) is a permission of each user, not a general
+  switch (his pick, after 1.4.18): Users > the user > "Can see customer credit".
+  Without it: customers show, but no balance, khata, reports or previous
+  balance on bills, and the phone is not sent the amounts. Separate in each
+  business. New screens that show a balance must check `app.seesBalance`.
 - Login locks after 10 wrong tries (not 3). No sync limit or lockout.
 - Owner/Admin same username and password across both businesses. Switching
   business still asks for login. A salesman has one username; an owner tick

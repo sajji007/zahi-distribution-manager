@@ -523,6 +523,7 @@ class OfficeSync {
       'at': core.ctx.now(),
       'dash': core.reports.dashboard(actor, date: d),
       'top_due': () {
+        if (!actor.can(Perm.balanceView)) return const <Row>[];
         final rows = [
           for (final c in db.query('SELECT c.id, c.name, c.shop_name, r.name route FROM customers c LEFT JOIN routes r ON r.id = c.route_id WHERE c.archived = 0'))
             {...c, 'balance': core.customers.balance(c['id'] as String)},
@@ -557,12 +558,20 @@ class OfficeSync {
       ids.add(r['id'] as String);
       keys.add('${r['id']}:${r['back']}');
     }
-    final billMark = sha256Hex(utf8.encode(keys.join(',')));
+    final hide = !actor.can(Perm.balanceView);
+    final billMark = sha256Hex(utf8.encode('${keys.join(',')}${hide ? '|hide' : ''}'));
     if (have['bills'] != billMark) {
       _bills.removeWhere((k, _) => !keys.contains(k) && _bills.length > 5000);
       out['bills'] = {
         'mark': billMark,
-        'data': [for (var i = 0; i < ids.length; i++) _bills[keys[i]] ??= core.printing.billFor(ids[i])],
+        'data': [
+          for (var i = 0; i < ids.length; i++)
+            () {
+              final b = _bills[keys[i]] ??= core.printing.billFor(ids[i]);
+              // Without the old balance: what is left of this bill alone.
+              return hide ? {...b, 'hide': 1, 'b': (b['t'] as int) - (b['cr'] as int) - (b['p'] as int)} : b;
+            }(),
+        ],
       };
     }
     return out;
@@ -605,6 +614,8 @@ class OfficeSync {
           'strn', 'receipt_footer', 'print_header', 'print_thanks', 'print_font', 'print_font_scale', 'print_style_a4', 'print_style_roll',
           'print_roll_items', 'print_layout', 'print_qr_label', for (final p in ['logo', 'qr', 'address', 'phone', 'thanks', 'previous', 'paid', 'salesman']) 'print_show_$p'])
           k: db.setting(k),
+        // 1.4.19: this user may not see what customers owe.
+        'hide_balance': actor.can(Perm.balanceView) ? '0' : '1',
         'purchase_orders_on': core.setup.featureOn('reorder_low_stock') ? '1' : '0',
       },
       'tables': {
@@ -664,7 +675,8 @@ class OfficeSync {
       'balances': [
         for (final id in ids)
           {
-            'customer_id': id, 'balance': core.customers.balance(id),
+            // Not sent at all to a user who may not see it.
+            'customer_id': id, 'balance': actor.can(Perm.balanceView) ? core.customers.balance(id) : 0,
             'containers': db.intOf("SELECT COALESCE(SUM(qty),0) FROM container_balances WHERE holder_type = 'customer' AND holder_id = ?", [id]),
           }
       ],

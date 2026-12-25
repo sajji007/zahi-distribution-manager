@@ -101,6 +101,10 @@ class DeviceSync {
     return q;
   }
 
+  /// The office does not send balances to this phone's user (user
+  /// permission "see customer's udhaar", 1.4.19).
+  bool get hidesBalance => db.setting('office_hide_balance') == '1';
+
   int customerBalance(String customerId) {
     var b = db.intOf('SELECT COALESCE(balance,0) FROM m_customer_balances WHERE customer_id = ?', [customerId]);
     for (final r in _open()) {
@@ -146,7 +150,8 @@ class DeviceSync {
     // More than the bill is allowed: the office puts the rest against the old balance.
     final limit = c['credit_limit'] as int;
     final newBal = customerBalance(customerId) + draft.total - paid;
-    if (limit > 0 && newBal > limit && draft.total > paid && !actor.can(Perm.creditOverride)) {
+    // Balance not known here: the office checks the limit when the bill arrives.
+    if (!hidesBalance && limit > 0 && newBal > limit && draft.total > paid && !actor.can(Perm.creditOverride)) {
       throw ValidationError('credit_limit', 'Credit limit ${Money.format(limit)} exceeded (balance would be ${Money.format(newBal)})');
     }
     var containers = 0;

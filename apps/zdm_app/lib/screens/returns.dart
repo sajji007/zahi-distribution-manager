@@ -110,7 +110,7 @@ class _SalesReturnScreenState extends State<SalesReturnScreen> {
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(chosen['name'] as String, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15.5)),
-                Text('${context.tr('balance')}: ${rs(customerBalance(app, customerId!))}', style: TextStyle(color: Z.sub(context), fontSize: 12.5)),
+                if (app.seesBalance) Text('${context.tr('balance')}: ${rs(customerBalance(app, customerId!))}', style: TextStyle(color: Z.sub(context), fontSize: 12.5)),
               ]),
             ),
             if (widget.customerId == null)
@@ -146,7 +146,7 @@ class _SalesReturnScreenState extends State<SalesReturnScreen> {
             LetterAvatar(c['name'] as String, size: 36),
             const SizedBox(width: 10),
             Expanded(child: Text(c['name'] as String, style: const TextStyle(fontWeight: FontWeight.w700))),
-            Text(rs(customerBalance(app, c['id'] as String)), style: TextStyle(color: Z.sub(context), fontWeight: FontWeight.w600)),
+            if (app.seesBalance) Text(rs(customerBalance(app, c['id'] as String)), style: TextStyle(color: Z.sub(context), fontWeight: FontWeight.w600)),
             const Icon(Icons.chevron_right_rounded),
           ]),
         ),
@@ -247,8 +247,8 @@ class _SalesReturnScreenState extends State<SalesReturnScreen> {
       ZCard(
         child: Column(children: [
           row('Return amount', rs(settlement == 'replacement' ? 0 : amount)),
-          row('${context.tr('balance')} now', rs(bal)),
-          row('${context.tr('balance')} after return', rs(settlement == 'credit_note' ? bal - amount : bal), bold: true, color: Z.accent(context)),
+          if (app.seesBalance) row('${context.tr('balance')} now', rs(bal)),
+          if (app.seesBalance) row('${context.tr('balance')} after return', rs(settlement == 'credit_note' ? bal - amount : bal), bold: true, color: Z.accent(context)),
         ]),
       ),
       const SizedBox(height: 12),
@@ -336,7 +336,7 @@ class _SalesReturnScreenState extends State<SalesReturnScreen> {
       context: context,
       builder: (c) => ZDialog(
         title: const Text('Return saved'),
-        content: Text('${bill['customer']} • ${bill['invoice_no']}\nReturn amount: ${rs(amount)}\n${context.tr('balance')}: ${rs(customerBalance(app, cust))}'),
+        content: Text('${bill['customer']} • ${bill['invoice_no']}\nReturn amount: ${rs(amount)}${app.seesBalance ? '\n${context.tr('balance')}: ${rs(customerBalance(app, cust))}' : ''}'),
         actions: [
           OutlinedButton.icon(key: const Key('return_print'), icon: const Icon(Icons.print), onPressed: () => Navigator.pop(c, true), label: const Text('Print bill')),
           FilledButton(key: const Key('return_done'), onPressed: () => Navigator.pop(c, false), child: Text(context.tr('done'))),

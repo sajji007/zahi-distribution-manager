@@ -259,7 +259,7 @@ class SalesService {
       final approver = creditApprover ?? actor;
       if (!approver.can(Perm.creditOverride)) {
         throw ValidationError('credit_limit',
-            'Credit limit ${Money.format(draft.creditLimit)} exceeded (balance would be ${Money.format(newBalance)})');
+            'Credit limit ${Money.format(draft.creditLimit)} exceeded${actor.can(Perm.balanceView) ? ' (balance would be ${Money.format(newBalance)})' : ''}');
       }
       overrideBy = approver.userId;
     }

@@ -255,7 +255,7 @@ class _SaleScreenState extends State<SaleScreen> {
 
   Future<void> _afterSale(DbRow c, {String? invoiceId, required String invoiceNo, required int total, required int paid}) async {
     final app = AppScope.read(context);
-    final balance = customerBalance(app, c['id'] as String);
+    final balance = app.seesBalance ? customerBalance(app, c['id'] as String) : null;
     final snapshot = [for (final l in lines) _Line(l.product, l.unit, l.qty)..price = l.price];
     _reset();
     if (!mounted) return;
@@ -266,7 +266,7 @@ class _SaleScreenState extends State<SaleScreen> {
           ListTile(
             leading: const Icon(Icons.check_circle, color: Colors.green),
             title: Text('${context.tr('sale_saved')}: $invoiceNo'),
-            subtitle: Text('${context.tr('total')} ${rs(total)} • ${context.tr('paid')} ${rs(paid)} • ${context.tr('balance')} ${rs(balance)}'),
+            subtitle: Text('${context.tr('total')} ${rs(total)} • ${context.tr('paid')} ${rs(paid)}${balance == null ? '' : ' • ${context.tr('balance')} ${rs(balance)}'}'),
           ),
           ListTile(
             leading: const Icon(Icons.print),
@@ -302,8 +302,8 @@ class _SaleScreenState extends State<SaleScreen> {
               Navigator.pop(s);
               openWhatsApp(context, c['whatsapp'] as String? ?? c['mobile'] as String?,
                   '${app.businessName} bill $invoiceNo\n'
-                      'Previous balance: ${rs(balance - total + paid)}\nThis bill: ${rs(total)}\n'
-                      'Total due: ${rs(balance + paid)}\nPaid (cash): ${rs(paid)}\nBalance: ${rs(balance)}');
+                      '${balance == null ? 'This bill: ${rs(total)}\nPaid (cash): ${rs(paid)}' : 'Previous balance: ${rs(balance - total + paid)}\nThis bill: ${rs(total)}\n'
+                          'Total due: ${rs(balance + paid)}\nPaid (cash): ${rs(paid)}\nBalance: ${rs(balance)}'}');
             },
           ),
         ]),
@@ -313,7 +313,7 @@ class _SaleScreenState extends State<SaleScreen> {
 
   /// A phone has no posted invoice yet (the office posts it at sync), so its
   /// bill is built from what was just sold.
-  PrintDoc _phoneInvoice(AppState app, String lang, DbRow c, String no, List<_Line> ls, int total, int paid, int balance) {
+  PrintDoc _phoneInvoice(AppState app, String lang, DbRow c, String no, List<_Line> ls, int total, int paid, int? balance) {
     final lines = app.core.sales.price(app.actor!, customerId: c['id'] as String, lines: [for (final l in ls) l.input]).lines;
     final subtotal = lines.fold<int>(0, (a, pl) => a + pl.net);
     return app.core.printing.phoneInvoice(
@@ -340,7 +340,8 @@ class _SaleScreenState extends State<SaleScreen> {
     for (final t in _containerTypes) {
       empties.putIfAbsent(t['id'] as String, TextEditingController.new);
     }
-    _bal = customer == null ? 0 : customerBalance(app, customer!['id'] as String);
+    _sees = app.seesBalance;
+    _bal = customer == null || !_sees ? 0 : customerBalance(app, customer!['id'] as String);
     WidgetsBinding.instance.addPostFrameCallback((_) => _syncRates());
     // One screen, nothing to scroll for (his ask, 1.4.18). PC: products left,
     // cart and payment right. Phone: products first, then the payment page.
@@ -963,7 +964,9 @@ class _SaleScreenState extends State<SaleScreen> {
         if (_bal != 0) ('Previous balance', _bal, null),
         (context.tr('paid'), paid, null),
         if (change > 0) ('Change to give back', change, Z.red),
-        ('${context.tr('balance')} (after)', after, after > 0 ? Z.o2 : null),
+        if (_sees) ('${context.tr('balance')} (after)', after, after > 0 ? Z.o2 : null),
+        // The old balance is not shown to this user, so nothing is cut off here.
+        if (!_sees && paid > d.total) ('Extra, goes to khata', paid - d.total, null),
       ],
     ];
   }
@@ -1022,7 +1025,7 @@ class _SaleScreenState extends State<SaleScreen> {
                           leading: LetterAvatar(r['name'] as String, size: 34),
                           title: Text(r['name'] as String, style: const TextStyle(fontWeight: FontWeight.w700)),
                           subtitle: Text([r['mobile'], r['shop_name'], r['code']].where((e) => e != null && '$e'.isNotEmpty).join(' • ')),
-                          trailing: Text(rs(app.core.ledger.customerBalance(r['id'] as String))),
+                          trailing: app.seesBalance ? Text(rs(app.core.ledger.customerBalance(r['id'] as String))) : null,
                           onTap: () => onSelect(r),
                         ),
                     ]),
@@ -1048,8 +1051,9 @@ class _SaleScreenState extends State<SaleScreen> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Text(c['name'] as String, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15.5)),
             Text.rich(TextSpan(children: [
-              TextSpan(text: '${context.tr('balance')}: ', style: TextStyle(color: Z.sub(context), fontSize: 12.5)),
-              TextSpan(text: rs(bal), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5, color: bal > 0 ? Z.o2 : Z.accent(context))),
+              if (_sees) TextSpan(text: '${context.tr('balance')}: ', style: TextStyle(color: Z.sub(context), fontSize: 12.5)),
+              if (_sees) TextSpan(text: rs(bal), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 12.5, color: bal > 0 ? Z.o2 : Z.accent(context))),
+              if (!_sees) TextSpan(text: '${c['code']}', style: TextStyle(color: Z.sub(context), fontSize: 12.5)),
               if (limit > 0) TextSpan(text: '  •  Limit ${rs(limit)}', style: TextStyle(color: Z.sub(context), fontSize: 12.5)),
               if (route != null) TextSpan(text: '  •  $route${(c['visit_seq'] as int? ?? 0) > 0 ? ' #${c['visit_seq']}' : ''}',
                   style: TextStyle(color: Z.sub(context), fontSize: 12.5)),
@@ -1096,11 +1100,13 @@ class _SaleScreenState extends State<SaleScreen> {
 
   InvoiceDraft? _lastDraft;
   int _bal = 0;
+  bool _sees = true;
 
   /// What the customer owes now: this bill plus the old balance.
   int _owed(InvoiceDraft d) => d.total + _bal;
 
   int _cashTaken(InvoiceDraft d) {
+    if (!_sees) return paisa(cash);
     final maxCash = _owed(d) - paisa(digital);
     final c = paisa(cash);
     return maxCash <= 0 ? (c < d.total - paisa(digital) ? c : 0) : (c > maxCash ? maxCash : c);

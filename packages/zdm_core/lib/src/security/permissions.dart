@@ -62,6 +62,11 @@ abstract class Perm {
   /// Approve taking damaged, expired or missing stock off the books.
   static const stockLossApprove = 'stock.loss_approve';
 
+  /// 1.4.19 (his ask): see what a customer owes. Without it a user sees the
+  /// customers but no balance, statement or previous balance on bills. Every
+  /// role that sees customers has it; it is unticked for single users.
+  static const balanceView = 'customers.balance';
+
   /// Added in 1.4.5; merged into the built-in roles of older companies.
   static const added146 = <String, List<String>>{'Owner': [stockLossApprove], 'Administrator': [stockLossApprove], 'Manager': [stockLossApprove]};
   /// 1.4.8: company totals only for Owner and Administrator (his rule);
@@ -83,7 +88,7 @@ abstract class Perm {
 
   static const all = <String>[
     setup, usersManage, settingsManage, productsView, productsManage, pricesView,
-    customersView, customersManage, customersAll, suppliersManage, purchasesManage,
+    customersView, balanceView, customersManage, customersAll, suppliersManage, purchasesManage,
     supplierPay, stockView, stockManage, stockAdjust, stockNegative, ordersCreate,
     ordersApprove, salesCreate, salesDiscount, priceOverride, creditOverride,
     salesReturn, returnAuthorize, recoveryCreate, refunds, loadingManage,
@@ -111,7 +116,7 @@ class DefaultRoles {
         owner: Perm.all,
         admin: Perm.all.where((p) => p != Perm.licenseManage).toList(),
         manager: [
-          Perm.productsView, Perm.productsManage, Perm.pricesView, Perm.customersView,
+          Perm.productsView, Perm.productsManage, Perm.pricesView, Perm.customersView, Perm.balanceView,
           Perm.customersManage, Perm.customersAll, Perm.suppliersManage, Perm.purchasesManage,
           Perm.stockView, Perm.stockManage, Perm.stockAdjust, Perm.ordersCreate, Perm.ordersApprove,
           Perm.salesCreate, Perm.salesDiscount, Perm.priceOverride, Perm.creditOverride,
@@ -123,7 +128,7 @@ class DefaultRoles {
           Perm.stockLossApprove,
         ],
         accountant: [
-          Perm.productsView, Perm.pricesView, Perm.customersView, Perm.customersAll,
+          Perm.productsView, Perm.pricesView, Perm.customersView, Perm.balanceView, Perm.customersAll,
           Perm.supplierPay, Perm.recoveryCreate, Perm.refunds, Perm.closingApprove,
           Perm.expensesCreate, Perm.expensesApprove, Perm.accountingView, Perm.accountingPost,
           Perm.accountingReverse, Perm.reportsView, Perm.reportsFinancial, Perm.depositsManage,
@@ -134,22 +139,22 @@ class DefaultRoles {
           Perm.loadingManage, Perm.containersManage, Perm.purchasesManage, Perm.reportsView,
         ],
         salesman: [
-          Perm.productsView, Perm.customersView, Perm.ordersCreate, Perm.salesCreate,
+          Perm.productsView, Perm.customersView, Perm.balanceView, Perm.ordersCreate, Perm.salesCreate,
           Perm.recoveryCreate, Perm.expensesCreate, Perm.closingSubmit, Perm.salesReturn,
           Perm.containersManage, Perm.visitsCreate,
         ],
         driver: [
-          Perm.productsView, Perm.customersView, Perm.salesCreate, Perm.recoveryCreate,
+          Perm.productsView, Perm.customersView, Perm.balanceView, Perm.salesCreate, Perm.recoveryCreate,
           Perm.expensesCreate, Perm.closingSubmit, Perm.containersManage, Perm.deliveryRun,
         ],
         // Pre-sales: visits shops on the route, books orders and collects
         // payments. Does not sell from a vehicle or deliver.
         orderBooker: [
-          Perm.productsView, Perm.customersView, Perm.customersManage, Perm.ordersCreate, Perm.recoveryCreate,
+          Perm.productsView, Perm.customersView, Perm.balanceView, Perm.customersManage, Perm.ordersCreate, Perm.recoveryCreate,
           Perm.visitsCreate, Perm.expensesCreate,
         ],
         cashier: [
-          Perm.productsView, Perm.customersView, Perm.customersAll, Perm.salesCreate,
+          Perm.productsView, Perm.customersView, Perm.balanceView, Perm.customersAll, Perm.salesCreate,
           Perm.recoveryCreate, Perm.reportsView,
         ],
       };

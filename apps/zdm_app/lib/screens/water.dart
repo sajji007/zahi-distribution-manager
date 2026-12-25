@@ -181,8 +181,8 @@ class _WaterScreenState extends State<WaterScreen> {
     return ListTile(
       title: Text('${b['bill_no']} • ${b['customer']}'),
       subtitle: Text('Delivered ${data['delivered_qty']} • ${rs(data['delivered_amount'])} • Rent ${rs(data['rent'])} • '
-          'Opening ${rs(b['opening_balance'])} • Due ${rs(b['closing_balance'])}${cont.isEmpty ? '' : '\nBottles: $cont'}'),
-      trailing: IconButton(
+          '${app.seesBalance ? 'Opening ${rs(b['opening_balance'])} • Due ${rs(b['closing_balance'])}' : ''}${cont.isEmpty ? '' : '\nBottles: $cont'}'),
+      trailing: !app.seesBalance ? null : IconButton(
         icon: const Icon(Icons.chat),
         tooltip: context.tr('whatsapp'),
         onPressed: () => openWhatsApp(context, b['whatsapp'] as String? ?? b['mobile'] as String?,

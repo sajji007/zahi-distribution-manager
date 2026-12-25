@@ -108,7 +108,7 @@ class _InsightsScreenState extends State<InsightsScreen> {
       panel('Best sellers ($days days)', Icons.trending_up, rank(top, good: true)),
       panel('Slow sellers ($days days)', Icons.trending_down, rank(slow, good: false)),
       panel('Top customers ($days days)', Icons.emoji_events_outlined,
-          list(topCust, 'customer', (r) => rs(r['amount']), sub: (r) => '${r['bills']} bills • paid ${rs(r['paid'])} • owes ${rs(r['balance'])}')),
+          list(topCust, 'customer', (r) => rs(r['amount']), sub: (r) => '${r['bills']} bills • paid ${rs(r['paid'])}${r['balance'] == null ? '' : ' • owes ${rs(r['balance'])}'}')),
       panel('Top payments ($days days)', Icons.payments_outlined, Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Wrap(spacing: 8, runSpacing: 6, children: [
           for (final m in methods) Chip(label: Text('${PrintLabels.of(m['method'] as String, app.lang)}: ${rs(m['amount'])}')),

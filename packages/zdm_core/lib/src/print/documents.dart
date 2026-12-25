@@ -237,7 +237,7 @@ class PrintService {
       no: b['no'] as String, customer: customer, date: b['d'] as String, salesman: b['m'] as String?, lang: lang,
       lines: [for (final l in (b['l'] as List)) PrintLine('${(l as List)[0]}', '${l[1]}', '${l[2]}', '${l[3]}')],
       subtotal: b['s'] as int, discount: b['dis'] as int, tax: b['x'] as int, total: b['t'] as int, paid: b['p'] as int,
-      credited: b['cr'] as int, refunded: b['rf'] as int, balance: b['b'] as int);
+      credited: b['cr'] as int, refunded: b['rf'] as int, balance: b['hide'] == 1 ? null : b['b'] as int);
 
   List<PrintLine> _billLines(String invoiceId, String lang) {
     final lines = <PrintLine>[];
@@ -274,6 +274,8 @@ class PrintService {
     if (inv == null) throw ValidationError('not_found', 'Invoice not found');
     var (bn, bl) = _business();
     if (inv['business'] == 2 && (db.setting('business2_name') ?? '').isNotEmpty) bn = db.setting('business2_name')!;
+    // The old balance only for users who may see it (his ask, 1.4.19).
+    final prev = show('previous') && actor.can(Perm.balanceView);
     final lines = _billLines(invoiceId, lang);
     final total = inv['total'] as int;
     final paid = inv['paid_at_sale'] as int;
@@ -308,11 +310,11 @@ class PrintService {
         PrintKV(_l('total', lang), _m(total), strong: true),
         if (credited + refunded > 0) PrintKV(_l('returned', lang), _m(-credited - refunded)),
         if (credited + refunded > 0) PrintKV(_l('after_return', lang), _m(total - credited - refunded), strong: true),
-        if (show('previous')) PrintKV(_l('previous', lang), _m(previous)),
-        if (show('previous')) PrintKV(_l('total_due', lang), _m(previous + total - credited - refunded), strong: true),
+        if (prev) PrintKV(_l('previous', lang), _m(previous)),
+        if (prev) PrintKV(_l('total_due', lang), _m(previous + total - credited - refunded), strong: true),
         if (show('paid')) PrintKV(_l('paid', lang), _m(paid)),
         if (refunded > 0) PrintKV(_l('refunded', lang), _m(refunded)),
-        if (show('paid') && show('previous')) PrintKV(_l('balance', lang), _m(bal), strong: true),
+        if (show('paid') && prev) PrintKV(_l('balance', lang), _m(bal), strong: true),
         if (show('containers')) ..._containers(inv['customer_id'] as String, lang),
       ],
       footer: _footer('invoice_footer', lang),
@@ -506,21 +508,22 @@ class PrintService {
     actor.require(Perm.customersView);
     final (bn, bl) = _business();
     final total = rows.fold<int>(0, (a, r) => a + ((r['balance'] as int?) ?? 0));
+    final sees = actor.can(Perm.balanceView);
     return PrintDoc(
       lang: lang, businessName: bn, businessLines: bl, logo: companyLogo(db),
       title: '${_l('route_list', lang)}: $routeName',
       meta: [PrintKV(_l('date', lang), ctx.today()), PrintKV(_l('shops', lang), '${rows.length}')],
-      columns: [_l('customer', lang), _l('mobile', lang), _l('address', lang), _l('shop_balance', lang)],
+      columns: [_l('customer', lang), _l('mobile', lang), _l('address', lang), sees ? _l('shop_balance', lang) : ''],
       lines: [
         for (var i = 0; i < rows.length; i++)
           PrintLine(
             '${((rows[i]['visit_seq'] as int?) ?? 0) > 0 ? rows[i]['visit_seq'] : i + 1}. ${rows[i]['name']}',
             '${rows[i]['mobile'] ?? ''}',
             '${rows[i]['address'] ?? ''}',
-            Money.format((rows[i]['balance'] as int?) ?? 0, symbol: false),
+            sees ? Money.format((rows[i]['balance'] as int?) ?? 0, symbol: false) : '',
           ),
       ],
-      totals: [if (actor.can(Perm.totalsView)) PrintKV(_l('total_udhaar', lang), _m(total), strong: true)],
+      totals: [if (sees && actor.can(Perm.totalsView)) PrintKV(_l('total_udhaar', lang), _m(total), strong: true)],
       footer: [_l('software', lang)],
     );
   }
@@ -553,6 +556,7 @@ class PrintService {
   /// CustomerService.statement (opening line first, running balance).
   PrintDoc statement(Actor actor, String customerId, List<Row> rows, {required String from, required String to, String lang = 'en'}) {
     actor.require(Perm.customersView);
+    actor.require(Perm.balanceView);
     final c = db.one('SELECT name, code, mobile FROM customers WHERE id = ?', [customerId]) ??
         (throw ValidationError('not_found', 'Customer not found'));
     final (bn, bl) = _business();
@@ -586,10 +590,11 @@ class PrintService {
   /// Bill made on a phone just now, before the office posts it. Same look
   /// as the office bill: the business on top, the Zahi Tech line at the end.
   PrintDoc phoneInvoice({required String no, required String customer, required List<PrintLine> lines, required int subtotal,
-      int discount = 0, int tax = 0, required int total, required int paid, required int balance, String? salesman, String? date,
+      int discount = 0, int tax = 0, required int total, required int paid, required int? balance, String? salesman, String? date,
       int credited = 0, int refunded = 0, String lang = 'en'}) {
     final (bn, bl) = _business();
-    final previous = balance - total + credited + paid, back = credited + refunded;
+    final prev = show('previous') && balance != null; // null: this user may not see it
+    final previous = (balance ?? 0) - total + credited + paid, back = credited + refunded;
     return PrintDoc(
       lang: lang, businessName: bn, businessLines: bl,
       logo: show('logo') ? companyLogo(db) : null, qr: show('qr') ? printQr(db) : null, qrLabel: _qrLabel(lang),
@@ -610,18 +615,18 @@ class PrintService {
         PrintKV(_l('total', lang), _m(total), strong: true),
         if (back > 0) PrintKV(_l('returned', lang), _m(-back)),
         if (back > 0) PrintKV(_l('after_return', lang), _m(total - back), strong: true),
-        if (show('previous')) PrintKV(_l('previous', lang), _m(previous)),
-        if (show('previous')) PrintKV(_l('total_due', lang), _m(previous + total - back), strong: true),
+        if (prev) PrintKV(_l('previous', lang), _m(previous)),
+        if (prev) PrintKV(_l('total_due', lang), _m(previous + total - back), strong: true),
         if (show('paid')) PrintKV(_l('paid', lang), _m(paid)),
         if (refunded > 0) PrintKV(_l('refunded', lang), _m(refunded)),
-        if (show('paid') && show('previous')) PrintKV(_l('balance', lang), _m(balance), strong: true),
+        if (show('paid') && prev) PrintKV(_l('balance', lang), _m(balance), strong: true),
       ],
       footer: _footer('invoice_footer', lang),
     );
   }
 
   /// Payment receipt made on a phone just now.
-  PrintDoc phoneReceipt({required String customer, required int amount, required String method, String? ref, required int balance, String lang = 'en'}) {
+  PrintDoc phoneReceipt({required String customer, required int amount, required String method, String? ref, required int? balance, String lang = 'en'}) {
     final (bn, bl) = _business();
     return PrintDoc(
       lang: lang, businessName: bn, businessLines: bl, logo: companyLogo(db),
@@ -633,9 +638,9 @@ class PrintService {
         if ((ref ?? '').isNotEmpty) PrintKV('Ref', ref!),
       ],
       totals: [
-        PrintKV(_l('previous', lang), _m(balance + amount)),
+        if (balance != null) PrintKV(_l('previous', lang), _m(balance + amount)),
         PrintKV(_l('received', lang), _m(amount), strong: true),
-        PrintKV(_l('balance', lang), _m(balance), strong: true),
+        if (balance != null) PrintKV(_l('balance', lang), _m(balance), strong: true),
       ],
       footer: _footer('receipt_footer', lang),
     );
@@ -647,7 +652,7 @@ class PrintService {
     if (r == null) throw ValidationError('not_found', 'Receipt not found');
     final (bn, bl) = _business();
     final bal = customerBalance(r['customer_id'] as String);
-    final amt = r['amount'] as int;
+    final amt = r['amount'] as int, sees = actor.can(Perm.balanceView);
     return PrintDoc(
       lang: lang,
       businessName: bn,
@@ -663,9 +668,9 @@ class PrintService {
         if (r['status'] != 'posted') PrintKV(_l('status', lang), '${r['status']}'.toUpperCase(), strong: true),
       ],
       totals: [
-        PrintKV(_l('previous', lang), _m(bal + (r['status'] == 'posted' ? amt : 0))),
+        if (sees) PrintKV(_l('previous', lang), _m(bal + (r['status'] == 'posted' ? amt : 0))),
         PrintKV(_l('received', lang), _m(amt), strong: true),
-        PrintKV(_l('balance', lang), _m(bal), strong: true),
+        if (sees) PrintKV(_l('balance', lang), _m(bal), strong: true),
         ..._containers(r['customer_id'] as String, lang),
       ],
       footer: _footer('receipt_footer', lang),

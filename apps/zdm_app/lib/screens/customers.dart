@@ -33,6 +33,8 @@ class _CustomersScreenState extends State<CustomersScreen> {
     final app = AppScope.of(context);
     final all = app.core.customers.listFor(app.actor!, q: q);
     final bals = {for (final r in all) r['id'] as String: customerBalance(app, r['id'] as String)};
+    final sees = app.seesBalance;
+    if (!sees) filter = 'all';
     final rows = all.where((r) {
       final b = bals[r['id']]!;
       if (biz != null && ((r['business'] as int?) ?? 1) != biz) return false;
@@ -101,7 +103,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
           : null,
       body: ListView(padding: EdgeInsets.fromLTRB(wide ? 20 : Z.compact ? 10 : 16, 4, wide ? 20 : Z.compact ? 10 : 16, 90), children: [
         // Company totals only for owner, admin, manager and accountant.
-        if (app.can(Perm.totalsView)) HeroBanner(
+        if (sees && app.can(Perm.totalsView)) HeroBanner(
           label: '${context.tr('receivables')} • ${context.tr('udhaar')}',
           value: rs(due.fold<int>(0, (a, b) => a + b)),
           minis: [
@@ -116,10 +118,12 @@ class _CustomersScreenState extends State<CustomersScreen> {
         ),
         const SizedBox(height: 12),
         Wrap(spacing: 8, children: [
+          if (sees) ...[
           ZPill(context.tr('all'), selected: filter == 'all', onTap: () => setState(() => filter = 'all')),
           ZPill(context.tr('udhaar'), selected: filter == 'due', onTap: () => setState(() => filter = 'due')),
           ZPill(key: const Key('cust_over_limit'), 'Over limit', selected: filter == 'over', onTap: () => setState(() => filter = 'over')),
           ZPill('Clear', selected: filter == 'clear', onTap: () => setState(() => filter = 'clear')),
+          ],
           if (b2.isNotEmpty) ...[
             ZPill(app.db.setting('business_name') ?? 'Business 1', selected: biz == 1, onTap: () => setState(() => biz = biz == 1 ? null : 1)),
             ZPill(b2, selected: biz == 2, onTap: () => setState(() => biz = biz == 2 ? null : 2)),
@@ -164,7 +168,7 @@ class _CustomersScreenState extends State<CustomersScreen> {
                 width: w,
                 child: _CustomerCard(
                   r: r,
-                  balance: bals[r['id']]!,
+                  balance: sees ? bals[r['id']]! : null,
                   onTap: () async {
                     await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => CustomerDetail(customerId: r['id'] as String)));
                     setState(() {});
@@ -180,11 +184,12 @@ class _CustomersScreenState extends State<CustomersScreen> {
 
 class _CustomerCard extends StatelessWidget {
   final DbRow r;
-  final int balance;
+  final int? balance; // null: not shown to this user
   final VoidCallback onTap;
   const _CustomerCard({required this.r, required this.balance, required this.onTap});
   @override
   Widget build(BuildContext context) {
+    final balance = this.balance;
     final sub = [r['code'], routeLabel(AppScope.read(context), r), r['shop_name'], r['mobile']].where((e) => e != null && '$e'.isNotEmpty).join(' • ');
     if (Z.compact) {
       // Phone: one slim row per shop, like a contacts list.
@@ -209,7 +214,7 @@ class _CustomerCard extends StatelessWidget {
                 ]),
               ),
               const SizedBox(width: 8),
-              Text(rs(balance), style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5, color: balance > 0 ? Z.o2 : Colors.green.shade700)),
+              if (balance != null) Text(rs(balance), style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5, color: balance > 0 ? Z.o2 : Colors.green.shade700)),
             ]),
           ),
         ),
@@ -228,7 +233,7 @@ class _CustomerCard extends StatelessWidget {
           ]),
         ),
         const SizedBox(width: 8),
-        Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+        if (balance != null) Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
           Text(rs(balance), style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15, color: balance > 0 ? Z.o2 : Z.accent(context))),
           const SizedBox(height: 3),
           StatusBadge(balance > 0 ? context.tr('udhaar') : balance < 0 ? 'Advance' : 'Clear', color: balance > 0 ? Z.o2 : Z.g2),
@@ -468,6 +473,7 @@ class _CustomerDetailState extends State<CustomerDetail> {
     final core = app.core;
     final c = core.customers.get(widget.customerId);
     final bal = customerBalance(app, widget.customerId);
+    final sees = app.seesBalance;
     final containers = app.isFieldDevice ? app.device.customerContainers(widget.customerId) : null;
     final held = app.isFieldDevice
         ? const <DbRow>[]
@@ -485,7 +491,7 @@ class _CustomerDetailState extends State<CustomerDetail> {
           await receivePayment(context, widget.customerId);
           setState(() {});
         }),
-      if (!app.isFieldDevice && app.featureOn('khata_pdf'))
+      if (sees && !app.isFieldDevice && app.featureOn('khata_pdf'))
         ('customer_statement', Icons.picture_as_pdf_rounded, 3, 'Khata PDF', () {
           final to = core.ctx.today();
           final from = '${to.substring(0, 7)}-01';
@@ -500,13 +506,13 @@ class _CustomerDetailState extends State<CustomerDetail> {
               builder: (_) => AppScope(state: app, child: SalesReturnScreen(customerId: widget.customerId))));
           setState(() {});
         }),
-      if (!app.isFieldDevice && app.can(Perm.returnAuthorize) && bal > 0)
+      if (!app.isFieldDevice && sees && app.can(Perm.returnAuthorize) && bal > 0)
         ('khata_discount', Icons.percent_rounded, 4, 'Khata discount', () => _khataEntry(context, bal, refund: false)),
-      if (!app.isFieldDevice && app.can(Perm.refunds) && bal < 0)
+      if (!app.isFieldDevice && sees && app.can(Perm.refunds) && bal < 0)
         ('return_advance', Icons.undo_rounded, 2, 'Return advance', () => _khataEntry(context, -bal, refund: true)),
       ('customer_whatsapp', Icons.chat_rounded, 5, context.tr('whatsapp'),
           () => openWhatsApp(context, c['whatsapp'] as String? ?? c['mobile'] as String?,
-              WhatsApp.render('reminder', app.lang, {'customer': c['name'], 'balance': bal, 'business': business}))),
+              sees ? WhatsApp.render('reminder', app.lang, {'customer': c['name'], 'balance': bal, 'business': business}) : '')),
       if (app.can(Perm.productsManage) && !app.isFieldDevice)
         ('customer_prices', Icons.sell_rounded, 4, 'Special rates',
             () => Navigator.of(context).push(MaterialPageRoute<void>(
@@ -550,7 +556,10 @@ class _CustomerDetailState extends State<CustomerDetail> {
           ]),
         ),
         const SizedBox(height: 14),
-        HeroBanner(
+        if (!sees) ...[
+          if (containers != null && containers != 0) Text('Bottles: $containers'),
+          for (final h in held) Text('${h['name']}: ${h['qty']}'),
+        ] else HeroBanner(
           label: context.tr('balance'),
           value: rs(bal),
           minis: [
@@ -584,8 +593,18 @@ class _CustomerDetailState extends State<CustomerDetail> {
         if (app.isFieldDevice && app.can(Perm.salesCreate)) OldBills(customerId: widget.customerId),
         if (!app.isFieldDevice) ...[
           ProofList(customerId: widget.customerId),
-          SectionTitle('Statement'),
-          RowsTable(
+          if (!sees) ...[
+            // The khata shows the balance; this user gets the bills only.
+            SectionTitle('Bills'),
+            RowsTable(
+              rows: core.db.query("SELECT id source_id, 'invoice' source_type, date, invoice_no, total FROM invoices WHERE customer_id = ? "
+                  "AND status = 'posted' ORDER BY rowid DESC LIMIT 50", [widget.customerId]),
+              columns: const ['date', 'invoice_no', 'total'],
+              money: const {'total'},
+              onTap: (r) => _editRecovery(context, r),
+            ),
+          ] else SectionTitle('Statement'),
+          if (sees) RowsTable(
             rows: core.customers.statement(widget.customerId).reversed.take(200).toList(),
             columns: const ['date', 'entry_no', 'memo', 'debit', 'credit', 'balance'],
             money: const {'debit', 'credit', 'balance'},
@@ -700,7 +719,7 @@ Future<void> receivePayment(BuildContext context, String customerId) async {
         content: Form(
           key: form,
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            Container(
+            if (app.seesBalance) Container(
               width: double.infinity,
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(color: Z.softOf(d), borderRadius: BorderRadius.circular(16)),
@@ -762,13 +781,13 @@ Future<void> receivePayment(BuildContext context, String customerId) async {
   );
   if (saved == null || !context.mounted) return;
   toast(context, context.tr('receipt_saved'));
-  final after = customerBalance(app, customerId);
+  final after = app.seesBalance ? customerBalance(app, customerId) : null;
   final business = app.businessName;
   await showModalBottomSheet<void>(
     context: context,
     builder: (s) => SafeArea(
       child: Wrap(children: [
-        ListTile(title: Text('${context.tr('receipt_saved')}: ${rs(saved)} • ${context.tr('balance')} ${rs(after)}')),
+        ListTile(title: Text('${context.tr('receipt_saved')}: ${rs(saved)}${after == null ? '' : ' • ${context.tr('balance')} ${rs(after)}'}')),
         if (!app.isFieldDevice)
           ListTile(
             leading: const Icon(Icons.print),
@@ -802,7 +821,7 @@ Future<void> receivePayment(BuildContext context, String customerId) async {
           onTap: () {
             Navigator.pop(s);
             openWhatsApp(context, c['whatsapp'] as String? ?? c['mobile'] as String?,
-                WhatsApp.render('receipt', app.lang, {'customer': c['name'], 'receipt_no': '', 'date': app.core.ctx.today(),
+                WhatsApp.render(after == null ? 'receipt_only' : 'receipt', app.lang, {'customer': c['name'], 'receipt_no': '', 'date': app.core.ctx.today(),
                   'amount': saved, 'balance': after, 'business': business}));
           },
         ),

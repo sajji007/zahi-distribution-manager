@@ -27,7 +27,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Future<void> _receive() async {
     final app = AppScope.read(context);
     final c = await pickRow(context, context.tr('receive_payment'), app.core.customers.listFor(app.actor!), (r) => r['name'] as String,
-        subtitle: (r) => [r['shop_name'], r['mobile'], rs(app.core.customers.balance(r['id'] as String))].where((e) => e != null && e != '').join(' • '));
+        subtitle: (r) => [r['shop_name'], r['mobile'], if (app.seesBalance) rs(app.core.customers.balance(r['id'] as String))].where((e) => e != null && e != '').join(' • '));
     if (c != null && mounted) await receivePayment(context, c['id'] as String);
   }
 

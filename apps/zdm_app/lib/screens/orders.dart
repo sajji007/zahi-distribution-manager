@@ -245,7 +245,7 @@ class _OrdersScreenState extends State<OrdersScreen> {
                   builder: (d) => ZDialog(
                     title: Text(context.tr('deliver')),
                     content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('Order ${rs(o['total'])} • old balance ${rs(oldBal)} • total due ${rs(oldBal + (o['total'] as int))}'),
+                      Text('Order ${rs(o['total'])}${app.seesBalance ? ' • old balance ${rs(oldBal)} • total due ${rs(oldBal + (o['total'] as int))}' : ''}'),
                       const SizedBox(height: 8),
                       MoneyField(key: const Key('deliver_cash'), controller: cashCtl,
                           label: 'Cash received now (more than the order clears the old balance)'),

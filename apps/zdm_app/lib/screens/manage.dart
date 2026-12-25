@@ -978,12 +978,12 @@ class RouteSheetScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     final rows = app.core.reports.routeSheet(app.actor!, routeId);
-    final total = rows.fold<int>(0, (a, r) => a + (r['balance'] as int));
-    final showTotal = app.can(Perm.totalsView);
+    final total = rows.fold<int>(0, (a, r) => a + (r['balance'] as int? ?? 0));
+    final sees = app.seesBalance, showTotal = sees && app.can(Perm.totalsView);
     String text() {
       final b = StringBuffer('*Route sheet: $name* (${app.core.ctx.today()})\n');
       for (final r in rows) {
-        b.writeln('${r['seq']}. ${r['shop']}: ${rs(r['balance'])}${r['last_bill'] != null ? ' (last bill ${r['last_bill']})' : ''}');
+        b.writeln('${r['seq']}. ${r['shop']}${sees ? ': ${rs(r['balance'])}' : ''}${r['last_bill'] != null ? ' (last bill ${r['last_bill']})' : ''}');
       }
       if (showTotal) b.writeln('Total udhaar: ${rs(total)}');
       return b.toString();
@@ -1007,7 +1007,7 @@ class RouteSheetScreen extends StatelessWidget {
             leading: CircleAvatar(radius: 14, child: Text('${r['seq']}', style: const TextStyle(fontSize: 12))),
             title: Text(r['shop'] as String, maxLines: 1, overflow: TextOverflow.ellipsis),
             subtitle: Text(r['last_bill'] == null ? 'No bill yet' : 'Last bill ${r['last_bill']} • ${rs(r['last_amount'])}'),
-            trailing: Text(rs(r['balance']), style: TextStyle(fontWeight: FontWeight.w700, color: (r['balance'] as int) > 0 ? Z.o2 : null)),
+            trailing: sees ? Text(rs(r['balance']), style: TextStyle(fontWeight: FontWeight.w700, color: (r['balance'] as int) > 0 ? Z.o2 : null)) : null,
           ),
       ]),
     );

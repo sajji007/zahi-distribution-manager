@@ -20,9 +20,9 @@ const _reports = [
   _Report('sales', 'Sales', Perm.reportsView, groups: ['day', 'month', 'customer', 'salesman', 'route', 'vehicle', 'product', 'category', 'kind', 'business']),
   _Report('credit_day', 'Credit (udhaar) day by day', Perm.reportsView),
   _Report('recovery', 'Recovery', Perm.reportsView, groups: ['salesman', 'day', 'method', 'vehicle', 'customer']),
-  _Report('receivables', 'Receivables (customer balances)', Perm.reportsView, dates: false),
-  _Report('outstanding_route', 'Market outstanding by route', Perm.reportsView, dates: false),
-  _Report('aging', 'Receivables by age', Perm.reportsView, dates: false),
+  _Report('receivables', 'Receivables (customer balances)', Perm.balanceView, dates: false),
+  _Report('outstanding_route', 'Market outstanding by route', Perm.balanceView, dates: false),
+  _Report('aging', 'Receivables by age', Perm.balanceView, dates: false),
   _Report('stock', 'Stock', Perm.reportsView, dates: false),
   _Report('top_items', 'Best selling items', Perm.reportsView),
   _Report('slow_items', 'Slow selling items', Perm.reportsView),
@@ -132,7 +132,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
       case 'receivables':
         return r.receivables(a);
       case 'outstanding_route':
-        a.require(Perm.reportsView);
+        a.require(Perm.balanceView);
         final by = <String, int>{};
         final routes = {for (final x in app.core.routes.routes()) x['id']: x['name'] as String};
         for (final c in app.core.customers.listFor(a)) {
@@ -143,7 +143,7 @@ class _ReportsScreenState extends State<ReportsScreen> {
         }
         return [for (final e in by.entries) {'route': e.key, 'outstanding': e.value}];
       case 'aging':
-        a.require(Perm.reportsView);
+        a.require(Perm.balanceView);
         return app.core.customers.aging();
       case 'stock':
         // Item, quantity and its value at cost and at sale price, with totals at the bottom.

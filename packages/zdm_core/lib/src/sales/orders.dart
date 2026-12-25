@@ -51,7 +51,7 @@ class OrderService {
       final a = creditApprover ?? actor;
       if (!a.can(Perm.creditOverride)) {
         throw ValidationError('credit_limit',
-            'Credit limit ${Money.format(draft.creditLimit)} would be exceeded (balance ${Money.format(draft.previousBalance)} + order ${Money.format(draft.total)})');
+            'Credit limit ${Money.format(draft.creditLimit)} would be exceeded${actor.can(Perm.balanceView) ? ' (balance ${Money.format(draft.previousBalance)} + order ${Money.format(draft.total)})' : ''}');
       }
       override = a.userId;
     }

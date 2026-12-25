@@ -31,6 +31,11 @@ class WhatsApp {
       'en': 'Assalam-o-Alaikum {customer},\nWe received {amount} on {date} (receipt {receipt_no}).\nRemaining balance: {balance}\n— {business}',
       'ur': 'السلام علیکم {customer}،\n{date} کو {amount} وصول ہوئے (رسید {receipt_no})۔\nباقی رقم: {balance}\n— {business}',
     },
+    // From a user who may not see the customer's balance.
+    'receipt_only': {
+      'en': 'Assalam-o-Alaikum {customer},\nWe received {amount} on {date}.\n— {business}',
+      'ur': 'السلام علیکم {customer}،\n{date} کو {amount} وصول ہوئے۔\n— {business}',
+    },
     'reminder': {
       'en': 'Assalam-o-Alaikum {customer},\nThis is a gentle reminder that your balance with {business} is {balance}. Please arrange payment at your convenience. Thank you.',
       'ur': 'السلام علیکم {customer}،\n{business} کے ساتھ آپ کا بقایا {balance} ہے۔ برائے مہربانی سہولت کے مطابق ادائیگی کر دیں۔ شکریہ۔',

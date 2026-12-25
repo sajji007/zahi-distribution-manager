@@ -114,6 +114,21 @@ class UserService {
         'id': Ids.newId(), 'name': e.key, 'permissions': jsonEncode(e.value), 'is_system': 1, 'created_at': ctx.now(),
       });
     }
+    _balancePermission();
+  }
+
+  /// 1.4.19: seeing a customer's balance got its own permission. Everyone who
+  /// sees customers keeps it (also own roles and single users), once.
+  void _balancePermission() {
+    if (db.setting('roles_v1419') != null) return;
+    for (final (table, col) in [('roles', 'permissions'), ('users', 'extra_permissions')]) {
+      for (final r in db.query('SELECT id, $col perms FROM $table')) {
+        final cur = (jsonDecode(r['perms'] as String) as List).cast<String>();
+        if (cur.contains(Perm.customersView) && !cur.contains(Perm.balanceView)) {
+          db.exec('UPDATE $table SET $col = ? WHERE id = ?', [jsonEncode([...cur, Perm.balanceView]), r['id']]);
+        }
+      }
+    }
   }
 
   /// Marks the 1.2 role upgrade done so an owner who later removes one of
@@ -123,6 +138,7 @@ class UserService {
     if (db.setting('roles_v145') == null) db.setSetting('roles_v145', '1');
     if (db.setting('roles_v146') == null) db.setSetting('roles_v146', '1');
     if (db.setting('roles_v148') == null) db.setSetting('roles_v148', '1');
+    if (db.setting('roles_v1419') == null) db.setSetting('roles_v1419', '1');
   }
 
   String roleId(String name) =>

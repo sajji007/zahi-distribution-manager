@@ -93,7 +93,7 @@ class _RouteVisitsScreenState extends State<RouteVisitsScreen> {
                       style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
                   Text([p['name'], p['address']].where((e) => e != null && '$e'.isNotEmpty && e != p['shop_name']).join(' • '),
                       maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Z.sub(context), fontSize: 12.5)),
-                  if ((p['balance'] as int? ?? 0) > 0)
+                  if (app.seesBalance && (p['balance'] as int? ?? 0) > 0)
                     Text('${context.tr('balance')}: ${rs(p['balance'])}', style: TextStyle(color: Z.o2, fontSize: 12.5, fontWeight: FontWeight.w600)),
                 ]),
               ),
@@ -143,7 +143,7 @@ Future<void> shopVisit(BuildContext context, Map<String, Object?> shop) async {
             ),
           ]),
           const SizedBox(height: 10),
-          Text('${c.tr('balance')}: ${rs(balance)}', style: TextStyle(fontWeight: FontWeight.w700, color: balance > 0 ? Z.o2 : Z.g2)),
+          if (app.seesBalance) Text('${c.tr('balance')}: ${rs(balance)}', style: TextStyle(fontWeight: FontWeight.w700, color: balance > 0 ? Z.o2 : Z.g2)),
           const SizedBox(height: 12),
           if (can(Perm.ordersCreate))
             GradientButton(key: const Key('visit_order'), label: c.tr('book_order'), icon: Icons.assignment_rounded,

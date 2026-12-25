@@ -917,10 +917,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       },
                     ),
               ],
+              // His ask, 1.4.19: the one looked for most, on top.
+              const SizedBox(height: 12),
+              CheckboxListTile(
+                key: const Key('perm_balance'),
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Can see customer credit (udhaar)', style: TextStyle(fontWeight: FontWeight.w700)),
+                subtitle: const Text('Without the tick: customers show, but no balance, khata or previous balance on bills. For this business only.'),
+                value: granted.contains(Perm.balanceView),
+                onChanged: self || !app.can(Perm.balanceView)
+                    ? null
+                    : (v) => set(() => v! ? granted.add(Perm.balanceView) : granted.remove(Perm.balanceView)),
+              ),
               const SizedBox(height: 12),
               const Text('Permissions', style: TextStyle(fontWeight: FontWeight.bold)),
               const Text('Ticked by the role; you can add or remove single ones for this user.'),
               for (final p in Perm.all)
+                if (p != Perm.balanceView)
                 CheckboxListTile(
                   dense: true,
                   contentPadding: EdgeInsets.zero,
