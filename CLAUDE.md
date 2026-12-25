@@ -94,6 +94,11 @@ Folders:
   keystore. Making the repo private again and/or rotating keys is undecided.
   Rotating the Android key would break in-place updates, so never do it
   without his clear yes and a plan.
+- Next update, noted but not built yet (his ask, after 1.4.18): deleting a phone
+  on the PC also clears that phone's old record; it starts clean with a fresh
+  QR. Today the PC only takes it off the list, and the phone keeps its data and
+  its old pairing. Posted bills and payments must stay in the office. Waiting
+  for his answer: what to do with work on the phone that was not sent yet.
 - License not yet activated on his PC.
 - "Changaway" (a word he used once) meaning still unclear.
 - ZDM Cloud not deployed. Each customer would get their own free Cloudflare
