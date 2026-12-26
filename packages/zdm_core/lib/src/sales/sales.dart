@@ -468,6 +468,7 @@ class SalesService {
     final loc = locationId ?? inv['location_id'] as String;
     final rid = id ?? Ids.newId();
     if (db.one('SELECT 1 FROM sales_returns WHERE id = ?', [rid]) != null) return rid;
+    if (db.one('SELECT 1 FROM journal_entries WHERE source_key = ?', ['sales_return:$rid']) != null) return rid; // deleted since
     return db.tx(() {
       var amount = 0, cost = 0, taxBack = 0;
       final vehicleId = stock.location(loc)['vehicle_id'] as String? ?? inv['vehicle_id'] as String?;
@@ -563,20 +564,20 @@ class SalesService {
   }
 
   /// Manual credit note (allowance) without goods coming back.
-  String creditNote(Actor actor, {required String customerId, required int amount, required String reason}) {
+  String creditNote(Actor actor, {required String customerId, required int amount, required String reason, String? date}) {
     actor.require(Perm.returnAuthorize);
     ctx.guardWrite();
     require(amount > 0, 'amount_positive', 'Amount must be more than zero');
     require(reason.trim().length >= 3, 'reason_required', 'Reason required');
     return db.tx(() {
       final id = Ids.newId();
-      final jid = ledger.post(date: ctx.today(), sourceType: 'credit_note', sourceId: id, sourceKey: 'credit_note:$id',
+      final jid = ledger.post(date: date ?? ctx.today(), sourceType: 'credit_note', sourceId: id, sourceKey: 'credit_note:$id',
           memo: 'Credit note: $reason', createdBy: actor.userId, lines: [
         JLine.dr(Acc.salesReturns, amount),
         JLine.cr(Acc.receivable, amount, partyType: 'customer', partyId: customerId),
       ]);
       db.insert('credit_notes', {
-        'id': id, 'note_no': ctx.docNo('cnote', 'CN-'), 'customer_id': customerId, 'date': ctx.today(),
+        'id': id, 'note_no': ctx.docNo('cnote', 'CN-'), 'customer_id': customerId, 'date': date ?? ctx.today(),
         'amount': amount, 'reason': reason, 'source': 'manual', 'journal_id': jid, 'created_by': actor.userId,
         'created_at': ctx.now(),
       });
@@ -587,7 +588,7 @@ class SalesService {
 
   /// Refund of a customer's advance (credit balance).
   String refundAdvance(Actor actor, {required String customerId, required int amount, String method = 'cash',
-      required String reason, String? vehicleId}) {
+      required String reason, String? vehicleId, String? date}) {
     actor.require(Perm.refunds);
     ctx.guardWrite();
     final bal = customers.balance(customerId);
@@ -595,13 +596,13 @@ class SalesService {
     return db.tx(() {
       final id = Ids.newId();
       final acct = ledger.accountForMethod(method, vehicleId: vehicleId);
-      final jid = ledger.post(date: ctx.today(), sourceType: 'refund', sourceId: id, sourceKey: 'refund:$id',
+      final jid = ledger.post(date: date ?? ctx.today(), sourceType: 'refund', sourceId: id, sourceKey: 'refund:$id',
           memo: 'Advance refund: $reason', createdBy: actor.userId, lines: [
         JLine.dr(Acc.receivable, amount, partyType: 'customer', partyId: customerId),
         JLine.cr(acct, amount, vehicleId: vehicleId),
       ]);
       db.insert('customer_refunds', {
-        'id': id, 'refund_no': ctx.docNo('refund', 'RF-'), 'customer_id': customerId, 'date': ctx.today(),
+        'id': id, 'refund_no': ctx.docNo('refund', 'RF-'), 'customer_id': customerId, 'date': date ?? ctx.today(),
         'amount': amount, 'method': method, 'account_id': acct, 'reason': reason, 'kind': 'advance',
         'vehicle_id': vehicleId, 'journal_id': jid, 'created_by': actor.userId, 'created_at': ctx.now(),
       });
@@ -620,7 +621,7 @@ class SalesService {
     final inv = db.one('SELECT * FROM invoices WHERE id = ?', [invoiceId]);
     require(inv != null && inv['status'] == 'posted', 'invoice_missing', 'Invoice not found or already cancelled');
     require(db.one('SELECT 1 FROM sales_returns WHERE invoice_id = ?', [invoiceId]) == null, 'has_returns',
-        'Invoice has returns; use returns instead');
+        'Goods were returned on this bill. Delete the return first');
     require(db.one("SELECT 1 FROM receipt_allocations a JOIN receipts r ON r.id = a.receipt_id WHERE a.invoice_id = ? AND r.kind <> 'sale_payment'",
             [invoiceId]) == null,
         'has_recoveries', 'Recoveries are allocated to this invoice');
@@ -660,7 +661,7 @@ class SalesService {
         if (dl == 0) db.exec("UPDATE orders SET status = 'loaded', rev = rev + 1 WHERE id = ?", [inv['order_id']]);
       }
       ctx.audit(actor, 'invoice.cancel', entity: 'invoice', entityId: invoiceId,
-          details: {'reason': reason, if (approver != null) 'approved_by': approver.displayName});
+          details: {'no': inv['invoice_no'], 'amount': inv['total'], 'reason': reason, if (approver != null) 'approved_by': approver.displayName});
     });
   }
 
@@ -680,7 +681,122 @@ class SalesService {
       db.exec("UPDATE receipts SET status = 'reversed' WHERE id = ?", [receiptId]);
       db.exec('DELETE FROM receipt_allocations WHERE receipt_id = ?', [receiptId]);
       ctx.audit(actor, 'receipt.cancel', entity: 'receipt', entityId: receiptId,
-          details: {'reason': reason, 'amount': r['amount']});
+          details: {'no': r['receipt_no'], 'amount': r['amount'], 'reason': reason});
+    });
+  }
+
+  // ---------- wrong entries deleted by the Owner/Admin (1.4.23) ----------
+  // The entry is gone from every list; the change log keeps who, when and
+  // how much.
+
+  Row _wrong(Actor actor, String table, String id, String reason) {
+    actor.require(Perm.setup);
+    ctx.guardWrite();
+    require(reason.trim().length >= 3, 'reason_required', 'Reason required');
+    final r = db.one('SELECT x.*, c.name customer FROM $table x JOIN customers c ON c.id = x.customer_id WHERE x.id = ?', [id]);
+    require(r != null, 'not_found', 'Entry not found or already deleted');
+    return r!;
+  }
+
+  void _logDelete(Actor actor, String what, Row r, String no, int amount, String reason, int? newAmount) =>
+      ctx.audit(actor, '$what.${newAmount == null ? 'delete' : 'edit'}', entity: 'customer', entityId: r['customer_id'] as String,
+          details: {'no': r[no], 'customer': r['customer'], 'amount': amount, 'new_amount': ?newAmount, 'reason': reason});
+
+  /// Deletes a wrong Khata discount, or puts [newAmount] in its place.
+  void deleteCreditNote(Actor actor, String id, String reason, {int? newAmount}) {
+    final n = _wrong(actor, 'credit_notes', id, reason);
+    require(n['source'] == 'manual', 'has_return', 'This belongs to a returned sale. Delete the return instead');
+    final jid = n['journal_id'] as String;
+    db.tx(() {
+      final left = ledger.profitLeftOut(jid);
+      ledger.takeBack(jid, reason: reason, createdBy: actor.userId);
+      db.exec('DELETE FROM credit_notes WHERE id = ?', [id]);
+      if (newAmount != null) {
+        ledger.remake(jid, () {
+          final now = creditNote(actor, customerId: n['customer_id'] as String, amount: newAmount, reason: n['reason'] as String, date: n['date'] as String);
+          if (left) {
+            ledger.keepOldProfit(db.one('SELECT journal_id FROM credit_notes WHERE id = ?', [now])!['journal_id'] as String,
+                createdBy: actor.userId, opposite: true, date: n['date'] as String);
+          }
+        }, createdBy: actor.userId);
+      }
+      _logDelete(actor, 'khata_discount', n, 'note_no', n['amount'] as int, reason, newAmount);
+    });
+  }
+
+  /// Deletes a wrong "Return advance", or puts [newAmount] in its place.
+  void deleteRefund(Actor actor, String id, String reason, {int? newAmount}) {
+    final n = _wrong(actor, 'customer_refunds', id, reason);
+    require(n['kind'] == 'advance', 'has_return', 'This belongs to another entry. Delete that one instead');
+    ctx.ensureVehicleDayOpen(n['vehicle_id'] as String?, n['date'] as String);
+    final jid = n['journal_id'] as String;
+    db.tx(() {
+      ledger.takeBack(jid, reason: reason, createdBy: actor.userId);
+      db.exec('DELETE FROM customer_refunds WHERE id = ?', [id]);
+      if (newAmount != null) {
+        ledger.remake(jid, () => refundAdvance(actor, customerId: n['customer_id'] as String, amount: newAmount, method: n['method'] as String,
+            reason: n['reason'] as String, vehicleId: n['vehicle_id'] as String?, date: n['date'] as String), createdBy: actor.userId);
+      }
+      _logDelete(actor, 'return_advance', n, 'refund_no', n['amount'] as int, reason, newAmount);
+    });
+  }
+
+  /// Deletes a wrong sale return: the khata (or the cash given back) and the
+  /// bill are as before it, and the goods go out of stock again. Refused when
+  /// those goods are no longer there.
+  void deleteReturn(Actor actor, String id, String reason) {
+    final r = _wrong(actor, 'sales_returns', id, reason);
+    ctx.ensureVehicleDayOpen(r['vehicle_id'] as String?, r['date'] as String);
+    final jid = r['journal_id'] as String?;
+    final left = jid != null && ledger.profitLeftOut(jid);
+    db.tx(() {
+      final moves = db.query("SELECT rowid rid, * FROM stock_movements WHERE txn_id = ? AND txn_type IN ('sales_return','replacement') "
+          "ORDER BY CASE txn_type WHEN 'replacement' THEN 0 ELSE 1 END, rowid", [id]);
+      // What the return put into stock value, and what goes out of it now.
+      var put = 0, out = 0;
+      for (final m in moves) {
+        final pid = m['product_id'] as String, n = m['qty'] as int, v = m['value'] as int, batch = m['batch_id'] as String;
+        final back = m['txn_type'] == 'sales_return';
+        put += back ? v : -v;
+        // Stock set to 0 by a fresh start since then: these goods are out already.
+        if (stock.clearedSince(pid, m['rid'] as int)) continue;
+        if (!back) {
+          stock.receive(txnId: 'rdelete:$id', txnType: 'return_delete', productId: pid, locationId: m['from_location_id'] as String,
+              qty: n, value: v, batchId: batch, by: actor.userId, reason: reason);
+          out -= v;
+          continue;
+        }
+        final loc = m['to_location_id'] as String, have = stock.onHand(pid, loc, batchId: batch);
+        if (have < n) {
+          throw ValidationError('goods_gone', '${products.get(pid)['name']}: ${products.describeQty(pid, n)} came back with this return but only '
+              '${products.describeQty(pid, have < 0 ? 0 : have)} is in stock now (the rest is sold or moved), so it cannot be deleted');
+        }
+        out += stock.issue(txnId: 'rdelete:$id', txnType: 'return_delete', productId: pid, locationId: loc, qty: n, batchId: batch,
+            by: actor.userId, reason: reason).cost;
+      }
+      for (final m in db.query('SELECT * FROM container_movements WHERE txn_id = ?', [id])) {
+        containers.move(txnId: 'rdelete:$id', txnType: 'return_delete', typeId: m['container_type_id'] as String,
+            from: Holder(m['to_holder_type'] as String, m['to_holder_id'] as String, m['to_state'] as String),
+            to: Holder(m['from_holder_type'] as String, m['from_holder_id'] as String, m['from_state'] as String),
+            qty: m['qty'] as int, by: actor.userId, allowNegative: true);
+      }
+      if (jid != null) ledger.takeBack(jid, reason: reason, createdBy: actor.userId);
+      // The average cost may have changed since: the books follow the stock.
+      if (out != put) {
+        final other = left ? Acc.openingEquity : Acc.cogs, d = out - put;
+        ledger.post(date: ctx.today(), sourceType: 'return_cost', sourceId: id, sourceKey: 'return_cost:$id',
+            memo: 'Stock cost of deleted return ${r['return_no']}', createdBy: actor.userId,
+            lines: d > 0 ? [JLine.dr(other, d), JLine.cr(Acc.inventory, d)] : [JLine.dr(Acc.inventory, -d), JLine.cr(other, -d)]);
+      }
+      final lines = db.query('SELECT * FROM sales_return_lines WHERE return_id = ?', [id]);
+      for (final l in lines) {
+        db.exec('UPDATE invoice_lines SET returned_base_qty = returned_base_qty - ? WHERE id = ?', [l['base_qty'], l['invoice_line_id']]);
+      }
+      db.exec("DELETE FROM credit_notes WHERE ref_id = ? AND source = 'sales_return'", [id]);
+      db.exec("DELETE FROM customer_refunds WHERE ref_id = ? AND kind = 'sales_return'", [id]);
+      db.exec('DELETE FROM sales_return_lines WHERE return_id = ?', [id]);
+      db.exec('DELETE FROM sales_returns WHERE id = ?', [id]);
+      _logDelete(actor, 'sale_return', r, 'return_no', r['total'] as int, reason, null);
     });
   }
 

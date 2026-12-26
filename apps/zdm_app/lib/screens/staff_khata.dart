@@ -183,7 +183,7 @@ class _StaffKhataScreenState extends State<StaffKhataScreen> {
           onTap: owner
               ? (r) async {
                   if (r['can_delete'] != true) return toast(context, 'This entry cannot be deleted here.');
-                  final why = await askReason(context, 'Delete "${r['memo']}"?', action: 'Delete', note: 'The money goes back to cash or bank. The entry stays on record as reversed.');
+                  final why = await askReason(context, 'Delete "${r['memo']}"?', action: 'Delete', note: 'The money goes back to cash or bank.');
                   if (why == null || !context.mounted) return;
                   final ok = guarded(context, () {
                     staff.cancelEntry(app.actor!, r['id'] as String, why);

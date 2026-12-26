@@ -404,6 +404,12 @@ class StockService {
     _mirror(txnId, txnType, productId, null, locationId, qty);
   }
 
+  /// True when a fresh start set this product's stock to 0 after the
+  /// movement with this [rowid] (not when it kept the stock).
+  bool clearedSince(String productId, int rowid) => db.one(
+      "SELECT 1 FROM stock_movements r WHERE r.product_id = ? AND r.txn_type = 'stock_reset' AND r.rowid > ? AND NOT EXISTS "
+      "(SELECT 1 FROM stock_movements k WHERE k.txn_id = r.txn_id AND k.txn_type = 'stock_kept')", [productId, rowid]) != null;
+
   /// Works out the cost pool of a product again from its stock movements
   /// (since the last stock reset), leaving out cancelled purchases. Used to
   /// find how much the pool changes when a purchase bill is corrected.

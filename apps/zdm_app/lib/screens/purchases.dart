@@ -64,10 +64,9 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
                 const Padding(padding: EdgeInsets.fromLTRB(12, 4, 12, 4), child: Text('Tap a bill to see, edit, delete or return its goods.')),
                 RowsTable(
                   rows: [
-                    for (final p in core.purchases.purchases(withCancelled: true)) {...p, 'status': p['status'] == 'posted' ? '' : p['status']},
+                    ...core.purchases.purchases(),
                   ],
-                  columns: const ['date', 'purchase_no', 'supplier', 'supplier_invoice_no', 'total', 'paid', 'status'],
-                  headers: const {'status': 'Status'},
+                  columns: const ['date', 'purchase_no', 'supplier', 'supplier_invoice_no', 'total', 'paid'],
                   money: const {'total', 'paid'},
                   onTap: (p) async {
                     await Navigator.of(context).push(MaterialPageRoute<void>(
@@ -160,9 +159,9 @@ class _PurchasesScreenState extends State<PurchasesScreen> {
         const Padding(padding: EdgeInsets.fromLTRB(12, 4, 12, 4), child: Text('Tap a payment to edit or delete it.')),
       RowsTable(
         rows: [for (final p in core.suppliers.payments()) if (p['status'] == '') {...p, 'method': PrintLabels.of(p['method'] as String, app.lang)}],
-        columns: const ['date', 'payment_no', 'supplier', 'amount', 'method', 'ref', 'status'],
+        columns: const ['date', 'payment_no', 'supplier', 'amount', 'method', 'ref'],
         headers: const {'date': 'Date', 'payment_no': 'No', 'supplier': 'Supplier', 'amount': 'Amount', 'method': 'Method',
-          'ref': 'Reference', 'status': 'Status'},
+          'ref': 'Reference'},
         money: const {'amount'},
         onTap: app.can(Perm.setup)
             ? (p) async {
@@ -439,7 +438,7 @@ class _PurchaseFormState extends State<PurchaseForm> {
             }
             if (widget.editId != null) {
               final why = await askReason(context, 'Save the corrected bill?', action: context.tr('save'),
-                  note: "Stock, the supplier's khata and cash are corrected. The old bill stays on record as cancelled.");
+                  note: "Stock, the supplier's khata and cash are corrected.");
               if (why == null || !context.mounted) return;
               final id = guarded(context, () => app.core.purchases.editPurchase(app.actor!, widget.editId!, reason: why,
                   supplierId: supplier!['id'] as String, supplierInvoiceNo: invoiceNo.text.trim(), warehouseId: warehouseId!,

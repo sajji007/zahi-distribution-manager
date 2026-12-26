@@ -323,7 +323,7 @@ void main() {
     expect(() => c.suppliers.cancelPayment(w.owner, pay, 'again'), throwsA(anything));
     final d = c.ctx.today();
     final act = c.team.activity(w.owner, from: d, to: d);
-    expect(act.where((r) => r['type'] == 'supplier_payment').single['status'], 'cancelled');
+    expect(act.where((r) => r['type'] == 'supplier_payment'), isEmpty); // deleted (1.4.23)
     final jid = c.ledger.manualJournal(w.owner, date: d, memo: 'Cash to bank', lines: [JLine.dr(Acc.bank, w.rs(300)), JLine.cr(Acc.cash, w.rs(300))]);
     expect(c.team.activity(w.owner, from: d, to: d).where((r) => r['type'] == 'bank_transfer').single['id'], jid);
     c.ledger.reverseManual(w.owner, jid, 'wrong');

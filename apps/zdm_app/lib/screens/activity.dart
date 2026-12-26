@@ -154,7 +154,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
     if (json == null) return '';
     try {
       final m = jsonDecode(json) as Map;
-      return m.entries.map((e) => '${e.key}: ${e.key == 'amount' ? rs(e.value) : e.value}').join(', ');
+      return m.entries.map((e) => '${e.key}: ${const {'amount', 'new_amount', 'total', 'old_total'}.contains(e.key) && e.value is int ? rs(e.value) : e.value}').join(', ');
     } catch (_) {
       return json;
     }
@@ -164,6 +164,7 @@ class _ActivityScreenState extends State<ActivityScreen> {
 const entryLabels = {
   'invoice': 'Sale', 'payment': 'Payment with sale', 'recovery': 'Recovery', 'expense': 'Expense',
   'order': 'Order', 'cash_handover': 'Cash to office', 'supplier_payment': 'Supplier payment', 'bank_transfer': 'Cash to bank',
+  'credit_note': 'Khata discount', 'sales_return': 'Sale return', 'refund': 'Return advance', 'opening': 'Opening balance',
 };
 
 /// Edit or delete one entry (Activity, Expenses, Recovery and other screens).
@@ -188,11 +189,12 @@ Future<bool> editEntry(BuildContext context, Map<String, Object?> r) async {
   final canDelete = switch (type) {
     'invoice' => app.can(Perm.accountingReverse) || app.can(Perm.salesCreate),
     'order' => app.can(Perm.ordersApprove),
-    'recovery' || 'expense' || 'cash_handover' || 'supplier_payment' || 'bank_transfer' => owner,
+    'recovery' || 'expense' || 'cash_handover' || 'supplier_payment' || 'bank_transfer' ||
+    'credit_note' || 'sales_return' || 'refund' || 'opening' => owner,
     _ => false,
   };
-  // Amount edit for money entries. A sale is deleted and made again.
-  final canEdit = canDelete && type != 'invoice' && type != 'order';
+  // Amount edit for money entries. A sale or a return is deleted and made again.
+  final canEdit = canDelete && !const {'invoice', 'order', 'sales_return'}.contains(type);
   final canPrint = type == 'invoice' || type == 'recovery' || type == 'payment';
   if (!canDelete && !canPrint) {
     toast(context, 'You cannot change this entry.');
@@ -213,6 +215,15 @@ Future<bool> editEntry(BuildContext context, Map<String, Object?> r) async {
             const Padding(
               padding: EdgeInsets.only(top: 8),
               child: Text('To change a sale, delete it here and make it again. Stock and the customer balance go back.'),
+            ),
+          if (type == 'sales_return')
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text([
+                for (final l in core.db.query('SELECT product_id, base_qty FROM sales_return_lines WHERE return_id = ?', [id]))
+                  '${core.products.get(l['product_id'] as String)['name']}: ${core.products.describeQty(l['product_id'] as String, l['base_qty'] as int)}',
+                'If you delete this return, the bill and the khata are as before it and the goods go out of stock again.',
+              ].join('\n')),
             ),
           if (canEdit) TextField(key: const Key('act_amount'), controller: amount, keyboardType: TextInputType.number,
               decoration: const InputDecoration(labelText: 'New amount (for edit)')),
@@ -313,6 +324,16 @@ Future<bool> editEntry(BuildContext context, Map<String, Object?> r) async {
                       debit: (l['debit'] as int) > 0 ? newAmount : 0, credit: (l['credit'] as int) > 0 ? newAmount : 0),
               ]));
             }
+          case 'credit_note':
+            core.sales.deleteCreditNote(app.actor!, id, why, newAmount: choice == 'edit' ? newAmount : null);
+          case 'refund':
+            core.sales.deleteRefund(app.actor!, id, why, newAmount: choice == 'edit' ? newAmount : null);
+          case 'sales_return':
+            core.sales.deleteReturn(app.actor!, id, why);
+          case 'opening':
+            // An advance (we owe the shop) stays an advance.
+            final was = core.customers.opening(id)?['amount'] as int? ?? 0;
+            core.customers.cancelOpening(app.actor!, id, why, newAmount: choice != 'edit' ? null : was < 0 ? -newAmount : newAmount);
           case 'cash_handover':
             final h = core.db.one('SELECT * FROM cash_handovers WHERE id = ?', [id])!;
             core.team.cancelHandover(app.actor!, id, why);
@@ -323,6 +344,6 @@ Future<bool> editEntry(BuildContext context, Map<String, Object?> r) async {
         }
         return true;
       }));
-  if (ok == true && context.mounted) toast(context, choice == 'edit' ? 'Saved. The old entry is kept as cancelled.' : 'Deleted.');
+  if (ok == true && context.mounted) toast(context, choice == 'edit' ? 'Saved.' : 'Deleted.');
   return ok == true;
 }

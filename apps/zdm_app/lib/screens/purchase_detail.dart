@@ -104,7 +104,7 @@ class _PurchaseDetailState extends State<PurchaseDetail> {
                   label: const Text('Delete'),
                   onPressed: () async {
                     final why = await askReason(context, 'Delete ${p['purchase_no']}?', action: 'Delete',
-                        note: "Stock, the supplier's khata and money paid with this bill go back. The bill stays on record as cancelled.");
+                        note: "Stock, the supplier's khata and money paid with this bill go back.");
                     if (why == null || !context.mounted) return;
                     final ok = guarded(context, () {
                       core.purchases.cancelPurchase(app.actor!, widget.purchaseId, why);

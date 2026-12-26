@@ -19,7 +19,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     final core = app.core;
-    final rows = core.expenses.list(status: status);
+    final rows = [for (final e in core.expenses.list(status: status)) if (e['status'] != 'cancelled') e];
     return PageFrame(
       title: context.tr('expenses'),
       fab: app.can(Perm.expensesCreate)
@@ -35,7 +35,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
         Padding(
           padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
           child: Wrap(spacing: 6, runSpacing: 6, children: [
-            for (final s in [null, 'pending', 'posted', 'rejected', 'cancelled'])
+            for (final s in [null, 'pending', 'posted', 'rejected'])
               ChoiceChip(label: Text(s == null ? 'All' : s == 'posted' ? 'Approved' : s[0].toUpperCase() + s.substring(1)), selected: status == s, onSelected: (_) => setState(() => status = s)),
           ]),
         ),
@@ -72,7 +72,7 @@ class _ExpensesScreenState extends State<ExpensesScreen> {
                                   }),
                             ])
                           : null,
-                      // Owner/Admin: tap to edit or delete (kept as cancelled with the reason).
+                      // Owner/Admin: tap to edit or delete (the change log keeps the reason).
                       onTap: app.can(Perm.setup) && (e['status'] == 'posted' || e['status'] == 'pending')
                           ? () async {
                               if (await editEntry(context, {

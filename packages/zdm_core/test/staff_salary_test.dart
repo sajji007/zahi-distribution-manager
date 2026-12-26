@@ -58,8 +58,7 @@ void main() {
     expect(staff.salaryRecorded(id, '2026-12'), 0);
     staff.cancelEntry(w.owner, st[0]['id'] as String, 'mistake');
     expect((staff.khataBalance(id), bal(Acc.cash), bal(Acc.salaries)), (0, 0, 0));
-    expect(staff.statement(id).last['balance'], 0);
-    expect(staff.statement(id).where((r) => r['can_delete'] == true), isEmpty);
+    expect(staff.statement(id), isEmpty); // deleted entries are not shown (1.4.23)
   });
 
   test('fresh start clears staff khata and keeps customers udhaar; work goes on after it', () {

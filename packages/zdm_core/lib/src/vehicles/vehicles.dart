@@ -572,7 +572,7 @@ class ExpenseService {
         ledger.keepOldProfit(e['journal_id'] as String, createdBy: actor.userId);
       }
       db.exec("UPDATE expenses SET status = 'cancelled' WHERE id = ?", [expenseId]);
-      ctx.audit(actor, 'expense.cancel', entity: 'expense', entityId: expenseId, details: {'reason': reason, 'amount': e['amount']});
+      ctx.audit(actor, 'expense.cancel', entity: 'expense', entityId: expenseId, details: {'no': e['expense_no'], 'amount': e['amount'], 'reason': reason});
     });
   }
 

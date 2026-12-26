@@ -1,5 +1,16 @@
 # Release notes
 
+## Next update (not released yet)
+
+- Owner/Admin can also delete a wrong Khata discount, sale return, return
+  advance and a customer's opening balance: tap the line in the customer's
+  khata or in Activity. Khata, cash, stock and profit go back as if the entry
+  was never made, also after a fresh start. The amount can be corrected too.
+- Khata discount, sale returns and returned advances are listed in Activity.
+- Deleted entries are no longer shown in khatas and lists. The Change log
+  keeps who deleted what, when and how much.
+- No change to saved data.
+
 ## 1.4.22 (26 December 2026, audit file and small fixes, unverified on devices)
 
 - Audit file: Backup page on the PC, one Excel file with all accounts of the

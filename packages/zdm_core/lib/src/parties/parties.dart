@@ -111,12 +111,38 @@ class CustomerService {
   }
 
   /// Opening balance: positive = customer owes us, negative = advance.
-  void postOpening(Actor actor, String customerId, int amount) {
+  void postOpening(Actor actor, String customerId, int amount, {String? date}) {
+    final n = db.intOf("SELECT COUNT(*) FROM journal_entries WHERE source_type = 'opening_customer' AND source_id = ?", [customerId]);
     final lines = amount > 0
         ? [JLine.dr(Acc.receivable, amount, partyType: 'customer', partyId: customerId), JLine.cr(Acc.openingEquity, amount)]
         : [JLine.dr(Acc.openingEquity, -amount), JLine.cr(Acc.receivable, -amount, partyType: 'customer', partyId: customerId)];
-    ledger.post(date: ctx.today(), sourceType: 'opening_customer', sourceId: customerId,
-        sourceKey: 'opening_customer:$customerId', memo: 'Opening balance', createdBy: actor.userId, lines: lines);
+    ledger.post(date: date ?? ctx.today(), sourceType: 'opening_customer', sourceId: customerId,
+        sourceKey: 'opening_customer:$customerId${n == 0 ? '' : ':$n'}', memo: 'Opening balance', createdBy: actor.userId, lines: lines);
+  }
+
+  /// The customer's opening balance entry, or null when there is none (or it
+  /// was deleted). amount is minus for an advance.
+  Row? opening(String customerId) => db.one(
+      'SELECT e.id, e.date, l.debit - l.credit amount, u.display_name by_name FROM journal_entries e '
+      "JOIN journal_lines l ON l.entry_id = e.id AND l.party_type = 'customer' LEFT JOIN users u ON u.id = e.created_by "
+      "WHERE e.source_type = 'opening_customer' AND e.source_id = ? AND e.reversed_by IS NULL", [customerId]);
+
+  /// Deletes a wrong opening balance, or puts [newAmount] in its place
+  /// (Owner/Admin). Today's khata changes by the difference.
+  void cancelOpening(Actor actor, String customerId, String reason, {int? newAmount}) {
+    actor.require(Perm.setup);
+    ctx.guardWrite();
+    require(reason.trim().length >= 3, 'reason_required', 'Reason required');
+    final o = opening(customerId);
+    require(o != null, 'not_found', 'Opening balance not found or already deleted');
+    db.tx(() {
+      ledger.takeBack(o!['id'] as String, reason: reason, createdBy: actor.userId);
+      if (newAmount != null && newAmount != 0) {
+        ledger.remake(o['id'] as String, () => postOpening(actor, customerId, newAmount, date: o['date'] as String), createdBy: actor.userId);
+      }
+      ctx.audit(actor, newAmount == null ? 'opening.delete' : 'opening.edit', entity: 'customer', entityId: customerId,
+          details: {'customer': get(customerId)['name'], 'amount': o['amount'], 'new_amount': ?newAmount, 'reason': reason});
+    });
   }
 
   void update(Actor actor, String id, CustomerInput c) {
@@ -232,10 +258,11 @@ class CustomerService {
 
   /// Ledger statement with running balance.
   List<Row> statement(String customerId, {String? from, String? to}) {
-    final opening = from == null
-        ? 0
-        : ledger.customerBalance(customerId, toDate: Clock.dateKey(DateTime.parse(from).subtract(const Duration(days: 1))));
-    final lines = ledger.ledgerLines(Acc.receivable, partyType: 'customer', partyId: customerId, from: from, to: to);
+    // Deleted entries are not shown and not counted, whatever the dates.
+    final all = Ledger.withoutDeleted(ledger.ledgerLines(Acc.receivable, partyType: 'customer', partyId: customerId));
+    bool before(Row l) => from != null && (l['date'] as String).compareTo(from) < 0;
+    final opening = all.where(before).fold<int>(0, (a, l) => a + (l['debit'] as int) - (l['credit'] as int));
+    final lines = all.where((l) => !before(l) && (to == null || (l['date'] as String).compareTo(to) <= 0));
     var run = opening;
     final out = <Row>[
       {'date': from ?? '', 'entry_no': '', 'memo': 'Opening balance', 'debit': 0, 'credit': 0, 'balance': opening}
@@ -371,17 +398,13 @@ class SupplierService {
 
   List<Row> statement(String supplierId) {
     final freshAt = db.setting('supplier_from_at');
-    final lines = db.query(
-        'SELECT e.date, e.entry_no, e.memo, e.source_type, e.source_id, l.debit, l.credit FROM journal_lines l JOIN journal_entries e ON e.id = l.entry_id '
+    final lines = Ledger.withoutDeleted(db.query(
+        'SELECT e.id, e.date, e.entry_no, e.memo, e.source_type, e.source_id, e.reversed_by, l.debit, l.credit FROM journal_lines l JOIN journal_entries e ON e.id = l.entry_id '
         "JOIN accounts a ON a.id = l.account_id WHERE l.party_type = 'supplier' AND l.party_id = ? AND a.code IN (?, ?) "
-        // Corrections of entries from before the fresh start cancel out; leave them out of the khata.
-        "AND e.source_type NOT IN ('old_money_kept','old_money_new') "
-        "AND NOT EXISTS (SELECT 1 FROM journal_entries k WHERE k.source_id = CASE e.source_type WHEN 'reversal' THEN e.source_id ELSE e.id END "
-        "AND k.source_type = CASE e.source_type WHEN 'reversal' THEN 'old_money_kept' ELSE 'old_money_new' END) "
         // After a fresh start the khata starts empty (1.4.18).
         "${ctx.sinceFreshStart('e', 'supplier_from_at')} ${freshAt == null ? '' : "AND NOT (e.source_type = 'balances_reset' AND e.created_at = '$freshAt') "}"
         'ORDER BY e.date, e.created_at',
-        [supplierId, Acc.payable, Acc.supplierAdvance]);
+        [supplierId, Acc.payable, Acc.supplierAdvance]));
     var run = 0;
     return [
       for (final l in lines) {...l, 'balance': run += (l['credit'] as int) - (l['debit'] as int)}
@@ -613,8 +636,8 @@ class StaffService {
 
   /// Staff khata, oldest first: earned, given and the running balance.
   List<Row> statement(String staffId) {
-    final rows = db.query(
-        'SELECT e.id, e.date, e.memo, e.source_type, e.reversed_by, o.source_type original, '
+    final rows = Ledger.withoutDeleted(db.query(
+        'SELECT e.id, e.date, e.memo, e.source_type, e.source_id, e.reversed_by, o.source_type original, '
         "COALESCE(SUM(CASE WHEN l.party_type = 'staff' AND l.party_id = ?1 THEN l.credit - l.debit END),0) change, "
         "COALESCE(SUM(CASE WHEN a.subtype IN ('cash','bank','wallet') THEN l.credit - l.debit END),0) cash "
         'FROM journal_entries e JOIN journal_lines l ON l.entry_id = e.id JOIN accounts a ON a.id = l.account_id '
@@ -624,7 +647,7 @@ class StaffService {
         'UNION SELECT r.reversed_by FROM journal_entries r JOIN staff_transactions t ON t.journal_id = r.id '
         'WHERE t.staff_id = ?1 AND r.reversed_by IS NOT NULL) '
         'GROUP BY e.id ORDER BY e.date, e.created_at, e.rowid',
-        [staffId]);
+        [staffId]));
     var run = 0;
     return [
       for (final r in rows)

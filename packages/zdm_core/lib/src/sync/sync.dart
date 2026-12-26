@@ -574,7 +574,7 @@ class OfficeSync {
     final since = Clock.dateKey(DateTime.parse(core.ctx.today()).subtract(const Duration(days: 60)));
     final ids = <String>[], keys = <String>[];
     for (final r in db.query(
-        "SELECT id, customer_id, (SELECT COUNT(*) FROM sales_returns s WHERE s.invoice_id = b.id) back FROM ("
+        "SELECT id, customer_id, (SELECT COALESCE(GROUP_CONCAT(return_no), '') FROM sales_returns s WHERE s.invoice_id = b.id) back FROM ("
         'SELECT id, customer_id, ROW_NUMBER() OVER (PARTITION BY customer_id ORDER BY rowid DESC) n FROM invoices '
         "WHERE status = 'posted' AND date >= ?) b WHERE n <= 5", [since])) {
       if (!mine.contains(r['customer_id'])) continue;

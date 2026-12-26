@@ -608,7 +608,7 @@ class _CustomerDetailState extends State<CustomerDetail> {
             rows: core.customers.statement(widget.customerId).reversed.take(200).toList(),
             columns: const ['date', 'entry_no', 'memo', 'debit', 'credit', 'balance'],
             money: const {'debit', 'credit', 'balance'},
-            // Tap a bill to reprint or send it; a recovery to print, edit or delete (Owner/Admin).
+            // Tap a bill to reprint or send it; any wrong entry to edit or delete (Owner/Admin).
             onTap: (r) => _editRecovery(context, r),
           ),
         ],
@@ -684,8 +684,28 @@ class _CustomerDetailState extends State<CustomerDetail> {
       if (changed && context.mounted) setState(() {});
       return;
     }
+    // Khata discount, return, returned advance or opening balance (1.4.23).
+    const other = {
+      'credit_note': ('credit_note', 'credit_notes', 'note_no', 'amount'),
+      'sales_return': ('sales_return', 'sales_returns', 'return_no', 'total'),
+      'refund': ('refund', 'customer_refunds', 'refund_no', 'amount'),
+    };
+    final kind = other[line['source_type']];
+    final opening = line['source_type'] == 'opening_customer' ? app.core.customers.opening(widget.customerId) : null;
+    if (kind != null || opening != null) {
+      final x = opening ?? app.core.db.one('SELECT x.*, u.display_name by_name FROM ${kind!.$2} x LEFT JOIN users u ON u.id = x.created_by '
+          'WHERE x.id = ?', [line['source_id']]);
+      if (x == null) return;
+      final changed = await editEntry(context, {
+        'type': kind?.$1 ?? 'opening', 'id': opening != null ? widget.customerId : x['id'], 'status': '',
+        'amount': (x[kind?.$4 ?? 'amount'] as int).abs(), 'no': kind == null ? '' : x[kind.$3],
+        'party': app.core.customers.get(widget.customerId)['name'], 'date': x['date'], 'by_name': x['by_name'],
+      });
+      if (changed && context.mounted) setState(() {});
+      return;
+    }
     if (line['source_type'] != 'receipt') {
-      toast(context, 'Tap a bill or a recovery to print it.');
+      toast(context, 'This line cannot be changed here.');
       return;
     }
     final r = app.core.db.one(

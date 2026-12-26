@@ -235,6 +235,22 @@ class Ledger {
     });
   }
 
+  /// Khata rows without the entries that were deleted (1.4.23): the wrong
+  /// entry and its reversal are both left out, so the balance stays right.
+  /// An entry from before a fresh start that cleared this khata stays; only
+  /// its later corrections, which cancel out, are left out.
+  /// Rows need id, source_type, source_id and reversed_by.
+  static List<Row> withoutDeleted(List<Row> rows) {
+    Set<Object?> of(String type) => {for (final r in rows) if (r['source_type'] == type) r['source_id']};
+    final kept = of('old_money_kept'), made = of('old_money_new');
+    return [
+      for (final r in rows)
+        if (!const {'reversal', 'old_money_kept', 'old_money_new'}.contains(r['source_type']) &&
+            !made.contains(r['id']) && (r['reversed_by'] == null || kept.contains(r['id'])))
+          r,
+    ];
+  }
+
   /// What a fresh start can set to 0, by account.
   static String moneyGroup(String code) => switch (code) {
         Acc.receivable => 'udhaar',
@@ -356,7 +372,9 @@ class Ledger {
     ctx.guardWrite();
     require(reason.trim().isNotEmpty, 'reason_required', 'Reason required');
     final id = reverse(entryId, date: ctx.today(), reason: reason, createdBy: actor.userId);
-    ctx.audit(actor, 'journal.reverse', entity: 'journal', entityId: entryId, details: {'reason': reason});
+    ctx.audit(actor, 'journal.reverse', entity: 'journal', entityId: entryId, details: {
+      'amount': db.intOf('SELECT COALESCE(SUM(debit),0) FROM journal_lines WHERE entry_id = ?', [entryId]), 'reason': reason,
+    });
     return id;
   }
 
@@ -494,7 +512,7 @@ class Ledger {
   /// stays as it was (1.4.13).
   /// [opposite] is for goods returned on such an old bill: the return's own
   /// lines are taken out of today's profit.
-  void keepOldProfit(String journalId, {String? createdBy, bool opposite = false}) {
+  void keepOldProfit(String journalId, {String? createdBy, bool opposite = false, String? date}) {
     final lines = db.query(
         'SELECT l.* FROM journal_lines l JOIN accounts a ON a.id = l.account_id '
         "WHERE l.entry_id = ? AND a.type IN ('income','expense')", [journalId]);
@@ -508,8 +526,32 @@ class Ledger {
     final net = jl.fold<int>(0, (a, l) => a + l.debit - l.credit);
     if (net > 0) jl.add(JLine.cr(Acc.openingEquity, net));
     if (net < 0) jl.add(JLine.dr(Acc.openingEquity, -net));
-    post(date: ctx.today(), sourceType: 'old_profit_kept', sourceId: journalId, sourceKey: 'old_profit_kept:$journalId',
+    post(date: date ?? ctx.today(), sourceType: 'old_profit_kept', sourceId: journalId, sourceKey: 'old_profit_kept:$journalId',
         memo: 'Cancelled entry from before profit start: today\'s profit unchanged', createdBy: createdBy, lines: jl);
+  }
+
+  /// True when this entry is not part of today's profit: made before the
+  /// profit start, or on a bill from before it.
+  bool profitLeftOut(String entryId) {
+    final e = db.one('SELECT date, created_at FROM journal_entries WHERE id = ?', [entryId])!;
+    return beforeProfitStart(e['date'] as String, e['created_at'] as String?) ||
+        db.one('SELECT 1 FROM journal_entries WHERE source_key = ?', ['old_profit_kept:$entryId']) != null;
+  }
+
+  /// Deletes an entry made by mistake: reversed on its own day, as if it was
+  /// never made. One from before the profit start does not change today's
+  /// profit, nor does one whose profit was left out when it was made.
+  void takeBack(String entryId, {required String reason, String? createdBy}) {
+    final e = db.one('SELECT date, created_at FROM journal_entries WHERE id = ?', [entryId])!;
+    final old = beforeProfitStart(e['date'] as String, e['created_at'] as String?);
+    final date = old ? ctx.today() : e['date'] as String;
+    reverse(entryId, date: date, reason: reason, createdBy: createdBy);
+    final left = db.one("SELECT id, date FROM journal_entries WHERE source_key = ? AND reversed_by IS NULL", ['old_profit_kept:$entryId']);
+    if (left != null) {
+      reverse(left['id'] as String, date: old ? date : left['date'] as String, reason: reason, createdBy: createdBy);
+    } else if (old) {
+      keepOldProfit(entryId, createdBy: createdBy);
+    }
   }
 
   /// Profit & loss for a period. All figures in paisa.
@@ -619,7 +661,7 @@ class Ledger {
       args.add(to);
     }
     return db.query(
-        'SELECT e.date, e.entry_no, e.source_type, e.source_id, e.memo, l.debit, l.credit, l.memo line_memo '
+        'SELECT e.id, e.date, e.entry_no, e.source_type, e.source_id, e.reversed_by, e.memo, l.debit, l.credit, l.memo line_memo '
         'FROM journal_lines l JOIN journal_entries e ON e.id = l.entry_id WHERE ${where.join(' AND ')} '
         'ORDER BY e.date, e.created_at, e.entry_no',
         args);

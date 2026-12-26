@@ -100,13 +100,6 @@ Folders:
   discount" (balance down, off profit) and "Return advance". Ask him before
   building: should it go both ways (balance up and down), does the difference
   count in profit, and who may do it (owner/admin only?).
-- PROPOSED, waiting for his yes (his point, after 1.4.22): owner/admin can
-  permanently delete any wrong entry. Bills, payments, expenses, supplier
-  payments, purchases, staff money and cash to bank can be deleted already
-  (kept as "cancelled"). Missing: Khata discount, sale return, return advance
-  and a customer's opening balance; Khata discount and returns are also not
-  listed in Activity. Proposal: Delete for these too, deleted entries hidden
-  from khata and lists, one line stays in the Change log (who, when, amount).
 - NOTED, not done (his point, after 1.4.21): the shop's own logo picture (the
   one set in Printer settings, not the app's) has "KBP" in its bottom strip;
   it must say only "KB". Needs the logo file from him; no app change. Never
@@ -241,6 +234,13 @@ Money, profit and fresh start
 - Deleting or editing money entries from before the fresh start must not
   change today's cash, bank or supplier khata (after 1.4.17). Deleted
   supplier payments are not listed.
+- Owner/Admin can delete any wrong entry for good (he said yes, after 1.4.22):
+  also Khata discount, sale return, return advance and a customer's opening
+  balance (tap the line in the khata or Activity). Khata, cash, stock and
+  profit go back as if it was never made. A deleted entry is not shown in any
+  khata or list; only the Change log keeps who, when and how much. New khata
+  lists must go through `Ledger.withoutDeleted`, new deletes through
+  `Ledger.takeBack`. A returned sale whose goods are sold again is refused.
 - Reports > Profit and accounts > Profit check (owner/admin).
 - Return sale (his ask, after 1.4.17): customer name or bill number on top,
   pick the bill, enter the return. Khata goes down, good stock comes back,

@@ -928,11 +928,11 @@ class _TeamTodayScreenState extends State<TeamTodayScreen> {
         SectionTitle('Cash received from staff (last 30 days)'),
         RowsTable(
           rows: app.core.db.query(
-              "SELECT h.id, h.date, u.display_name staff, h.amount, CASE h.status WHEN 'posted' THEN '' ELSE h.status END status, "
+              "SELECT h.id, h.date, u.display_name staff, h.amount, '' status, "
               'r.display_name by_name FROM cash_handovers h LEFT JOIN users u ON u.id = h.user_id LEFT JOIN users r ON r.id = h.received_by '
-              "WHERE h.date >= date('now','-30 day') ORDER BY h.created_at DESC LIMIT 100"),
-          columns: const ['date', 'staff', 'amount', 'by_name', 'status'],
-          headers: const {'date': 'Date', 'staff': 'Staff', 'amount': 'Amount', 'by_name': 'Received by', 'status': 'Status'},
+              "WHERE h.status = 'posted' AND h.date >= date('now','-30 day') ORDER BY h.created_at DESC LIMIT 100"),
+          columns: const ['date', 'staff', 'amount', 'by_name'],
+          headers: const {'date': 'Date', 'staff': 'Staff', 'amount': 'Amount', 'by_name': 'Received by'},
           money: const {'amount'},
           onTap: (h) async {
             if (await editEntry(context, {

@@ -248,17 +248,20 @@ class TeamService {
     actor.require(Perm.closingApprove);
     ctx.guardWrite();
     require(reason.trim().length >= 3, 'reason_required', 'Reason required');
+    final h = db.one('SELECT h.amount, u.display_name staff FROM cash_handovers h LEFT JOIN users u ON u.id = h.user_id WHERE h.id = ?', [id]);
     db.exec("UPDATE cash_handovers SET status = 'cancelled', note = COALESCE(note,'') || ? WHERE id = ? AND status = 'posted'",
         [' (cancelled: $reason)', id]);
-    ctx.audit(actor, 'cash.handover_cancel', entity: 'cash_handover', entityId: id, details: {'reason': reason});
+    ctx.audit(actor, 'cash.handover_cancel', entity: 'cash_handover', entityId: id,
+        details: {'staff': h?['staff'], 'amount': h?['amount'], 'reason': reason});
   }
 
-  /// Every money and order activity in one list, newest first, with who did it.
+  /// Every money and order activity in one list, newest first, with who did
+  /// it. Deleted entries are not listed; the change log has them (1.4.23).
   List<Row> activity(Actor actor, {required String from, required String to, String? userId}) {
     actor.require(Perm.reportsView);
     final u = userId == null ? '' : ' AND x.created_by = ?';
     final args = <Object?>[];
-    for (var i = 0; i < 7; i++) {
+    for (var i = 0; i < 10; i++) {
       args.addAll([from, to]);
       if (userId != null) args.add(userId);
     }
@@ -286,7 +289,16 @@ SELECT y.*, us.display_name by_name FROM (
   SELECT 'bank_transfer', je.id, je.entry_no, je.date, je.memo, (SELECT SUM(debit) FROM journal_lines l WHERE l.entry_id = je.id),
     CASE WHEN je.reversed_by IS NULL THEN 'posted' ELSE 'cancelled' END, je.created_by, je.created_at FROM journal_entries je
     WHERE je.source_type = 'manual' AND je.memo LIKE 'Cash to bank%' AND je.date BETWEEN ? AND ?${u.replaceAll('x.', 'je.')}
-) y LEFT JOIN users us ON us.id = y.created_by ORDER BY y.created_at DESC LIMIT 500''', args);
+  UNION ALL
+  SELECT 'credit_note', x.id, x.note_no, x.date, c.name, x.amount, 'posted', x.created_by, x.created_at
+    FROM credit_notes x JOIN customers c ON c.id = x.customer_id WHERE x.source = 'manual' AND x.date BETWEEN ? AND ?$u
+  UNION ALL
+  SELECT 'sales_return', x.id, x.return_no, x.date, c.name, x.total, 'posted', x.created_by, x.created_at
+    FROM sales_returns x JOIN customers c ON c.id = x.customer_id WHERE x.date BETWEEN ? AND ?$u
+  UNION ALL
+  SELECT 'refund', x.id, x.refund_no, x.date, c.name, x.amount, 'posted', x.created_by, x.created_at
+    FROM customer_refunds x JOIN customers c ON c.id = x.customer_id WHERE x.kind = 'advance' AND x.date BETWEEN ? AND ?$u
+) y LEFT JOIN users us ON us.id = y.created_by WHERE y.status NOT IN ('cancelled','reversed') ORDER BY y.created_at DESC LIMIT 500''', args);
   }
 
   /// Who changed or cancelled what (the audit log), newest first.
