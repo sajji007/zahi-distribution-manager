@@ -1,5 +1,20 @@
 # Release notes
 
+## 1.4.22 (26 December 2026, audit file and small fixes, unverified on devices)
+
+- Audit file: Backup page on the PC, one Excel file with all accounts of the
+  business (summary, every entry that moved profit, journal, khata, discounts,
+  bills, payments, purchases, expenses, stock). It opens on any PC without a
+  code. Owner/Admin only. No passwords, codes or phone numbers in it. It cannot
+  be restored; the locked backup stays as it was.
+- Fixed: the bill and receipt picture looked empty on WhatsApp's black screen.
+  It is on white now.
+- After a sale or a payment: "Send SMS" for shops without WhatsApp. The phone's
+  message app opens filled in; the PC shows a QR code for the phone.
+- A permission changed on the PC works on the phone at its next sync, without
+  logging out and in.
+- No change to saved data.
+
 ## 1.4.21 (25 December 2026, carton and piece in one product, unverified on devices)
 
 - A product can have "1 Carton = how many pieces" with the carton's own purchase

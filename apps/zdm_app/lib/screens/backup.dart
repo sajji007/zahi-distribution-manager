@@ -51,6 +51,19 @@ class _BackupScreenState extends State<BackupScreen> {
     }
   }
 
+  Future<void> _auditFile() async {
+    final app = AppScope.read(context);
+    setState(() => busy = true);
+    await Future<void>.delayed(const Duration(milliseconds: 50)); // shows the wait sign first
+    if (!mounted) return;
+    final bytes = guarded(context, () => AuditFile(app.core).build(app.actor!));
+    setState(() => busy = false);
+    if (bytes == null) return;
+    final name = app.businessName.replaceAll(RegExp(r'[^A-Za-z0-9]+'), '-');
+    final to = await saveOrShareFile(context, bytes, 'ZDM-Audit-$name-${app.core.ctx.today()}.xlsx');
+    if (to != null && mounted) toast(context, 'Audit file saved: $to');
+  }
+
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
@@ -143,6 +156,22 @@ class _BackupScreenState extends State<BackupScreen> {
               label: Text(context.tr('restore')),
             ),
           ]),
+        // His ask, 1.4.22: a backup is locked; this one an accountant can open.
+        if (!isPhone && !app.isFieldDevice && AuditFile.allowed(app.actor!)) ...[
+          const SizedBox(height: 8),
+          Card(
+            child: ListTile(
+              key: const Key('audit_file'),
+              leading: const Icon(Icons.table_view_rounded, color: Color(0xFF1D6F42)),
+              title: Text(context.tr('audit_file')),
+              subtitle: const Text('All accounts of this business in one Excel file: profit, khata, bills, payments, stock. '
+                  'Opens on any PC without a code, so give it only to someone you trust. '
+                  'It is for checking only; keep the normal backup to restore your data.'),
+              trailing: const Icon(Icons.download_rounded),
+              onTap: busy ? null : _auditFile,
+            ),
+          ),
+        ],
         const SizedBox(height: 8),
         const Text('Google Drive: on Android, tap Backup now and choose Drive in the share menu to keep a copy in your own Drive. '
             'Direct automatic upload to Google Drive is not built in yet.'),

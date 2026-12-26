@@ -2,7 +2,7 @@
 
 This file is the handover for any new Claude session working on this repo.
 Everything below was agreed with the owner, Sajjad (Zahi Tech), during the
-work up to version 1.4.21 (25 Dec 2026). Keep it current: when he decides
+work up to version 1.4.22 (26 Dec 2026). Keep it current: when he decides
 something new, add it here in the same commit as the change.
 
 ## Most important rules
@@ -70,7 +70,7 @@ Folders:
   matters for this.
 - Version bump touches 4 places:
   1. `apps/zdm_app/pubspec.yaml` `version: X+N` (N = versionCode, always +1;
-     1.4.21 is versionCode 26)
+     1.4.22 is versionCode 27)
   2. `installer/zdm_setup.iss` `#define AppVersion "X"`
   3. `const appVersion = 'X'` in `apps/zdm_app/lib/state.dart` (About text and
      the phone version check use it; a test compares it with pubspec)
@@ -172,6 +172,10 @@ Businesses and data
   installed off C:). Backups are encrypted with a recovery code: never ask
   him for that code.
 - Backup, license and phone pairing are PC-only.
+- Audit file (his ask, 1.4.22): Backup page > one Excel file of all accounts
+  that opens anywhere without a code (`AuditFile`), for an accountant.
+  Owner/Admin on the PC only; no passwords, codes or phone numbers in it. The
+  normal backup stays encrypted.
 
 Sync
 - Phones sync only through the PC: by itself every 5 s on the same Wi-Fi, the
