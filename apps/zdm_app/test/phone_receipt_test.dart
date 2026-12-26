@@ -79,6 +79,21 @@ void main() {
     await t.tap(find.byKey(const Key('wa_text')));
     await t.pumpAndSettle();
     expect(find.textContaining('Madina Traders'), findsOneWidget);
+    Navigator.of(ctx).pop();
+    await t.pump(const Duration(seconds: 6)); // the "saved" bar goes away
+    await t.pumpAndSettle();
+
+    // A shop without WhatsApp: SMS (on a PC a QR code for the phone).
+    receivePayment(ctx, shop);
+    await t.pumpAndSettle();
+    await t.enterText(find.byType(TextFormField).first, '500');
+    await t.tap(find.byKey(const Key('r_save')));
+    await t.pumpAndSettle();
+    await t.tap(find.byKey(const Key('sms_text')));
+    await t.pumpAndSettle();
+    expect(find.byKey(const Key('sms_qr')), findsOneWidget);
+    expect(find.textContaining('Madina Traders\nReceived: Rs 500'), findsOneWidget);
+    expect(find.textContaining('Balance: Rs 3,500'), findsOneWidget);
     expect(t.takeException(), isNull);
     phone.dispose();
   });

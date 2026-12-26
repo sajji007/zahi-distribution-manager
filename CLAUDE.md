@@ -193,6 +193,9 @@ Bills and printing
   a text message is a separate button (his ask, after 1.4.17). The top of every
   bill, also from a phone, is the shop's own business name, never "Zahi
   Distribution"; Zahi Tech and the number stay only at the bottom.
+- After a sale or a recovery: "Send SMS" for shops without WhatsApp (his ask,
+  after 1.4.21). The phone's message app opens filled in (own SIM, he presses
+  Send); the PC shows a QR code that opens the same SMS on a phone.
 - Bill and receipt pictures must be on solid white (`whitePng`): a page from
   the printing plugin is see-through and looked empty on WhatsApp's black
   screen (his report, after 1.4.21).

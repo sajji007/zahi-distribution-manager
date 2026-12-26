@@ -785,6 +785,7 @@ Future<void> receivePayment(BuildContext context, String customerId) async {
   final business = app.businessName;
   await showModalBottomSheet<void>(
     context: context,
+    isScrollControlled: true,
     builder: (s) => SafeArea(
       child: Wrap(children: [
         ListTile(title: Text('${context.tr('receipt_saved')}: ${rs(saved)}${after == null ? '' : ' • ${context.tr('balance')} ${rs(after)}'}')),
@@ -823,6 +824,16 @@ Future<void> receivePayment(BuildContext context, String customerId) async {
             openWhatsApp(context, c['whatsapp'] as String? ?? c['mobile'] as String?,
                 WhatsApp.render(after == null ? 'receipt_only' : 'receipt', app.lang, {'customer': c['name'], 'receipt_no': '', 'date': app.core.ctx.today(),
                   'amount': saved, 'balance': after, 'business': business}));
+          },
+        ),
+        ListTile(
+          key: const Key('sms_text'),
+          leading: const Icon(Icons.sms_outlined),
+          title: Text(context.tr('sms_text')),
+          onTap: () {
+            Navigator.pop(s);
+            sendSms(context, c['mobile'] as String? ?? c['whatsapp'] as String?, '$business\nReceived: ${rs(saved)} (${app.core.ctx.today()})'
+                '${after == null ? '' : '\nBalance: ${rs(after)}'}');
           },
         ),
       ]),

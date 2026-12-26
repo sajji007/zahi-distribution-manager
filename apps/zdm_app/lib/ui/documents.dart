@@ -8,6 +8,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:printing/printing.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:zdm_core/zdm_core.dart' hide Row;
 import 'package:zdm_print/zdm_print.dart';
@@ -118,6 +119,40 @@ Future<void> openWhatsApp(BuildContext context, String? phone, String text) asyn
     if (ok == true && !await launchUrl(uri, mode: LaunchMode.externalApplication)) {
       throw ZdmException('whatsapp', 'WhatsApp could not be opened on this device');
     }
+  });
+}
+
+/// Sends [text] as an SMS, for a customer without WhatsApp (his ask, after
+/// 1.4.21). Phone: the message app opens with number and text filled in. A PC
+/// has no SIM, so it shows a QR code that does the same on any phone.
+Future<void> sendSms(BuildContext context, String? phone, String text) async {
+  await guardedAsync(context, () async {
+    if (isPhone) {
+      if (!await launchUrl(WhatsApp.smsLink(phone ?? '', text), mode: LaunchMode.externalApplication)) {
+        throw ZdmException('sms', 'The message app could not be opened on this phone');
+      }
+      return;
+    }
+    final qr = WhatsApp.smsQr(phone ?? '', text);
+    await showDialog<void>(
+      context: context,
+      builder: (c) => ZDialog(
+        title: Text(context.tr('sms_text')),
+        content: SizedBox(
+          width: 320,
+          child: SingleChildScrollView(
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              const Text('Scan with your phone camera. The message opens on the phone, then press Send.'),
+              const SizedBox(height: 10),
+              Container(key: const Key('sms_qr'), color: Colors.white, padding: const EdgeInsets.all(8), child: QrImageView(data: qr, size: 220)),
+              const SizedBox(height: 10),
+              SelectableText(text),
+            ]),
+          ),
+        ),
+        actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text('OK'))],
+      ),
+    );
   });
 }
 

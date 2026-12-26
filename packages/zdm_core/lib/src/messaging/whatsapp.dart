@@ -22,6 +22,16 @@ class WhatsApp {
     return Uri.https('wa.me', '/$n', text.isEmpty ? null : {'text': text});
   }
 
+  /// SMS to the customer's SIM, for shops without WhatsApp: opens the phone's
+  /// own message app with the text filled in; the user taps Send.
+  static Uri smsLink(String phone, String text) => Uri.parse('sms:+${_mobile(phone)}?body=${Uri.encodeComponent(text)}');
+
+  /// The same as a QR code for the PC: a phone camera reads it and opens the SMS.
+  static String smsQr(String phone, String text) => 'SMSTO:+${_mobile(phone)}:$text';
+
+  static String _mobile(String phone) =>
+      normalize(phone) ?? (throw ValidationError('bad_phone', 'Enter a valid Pakistani mobile number'));
+
   static const templates = <String, Map<String, String>>{
     'invoice': {
       'en': 'Assalam-o-Alaikum {customer},\nInvoice {invoice_no} dated {date}\nAmount: {amount}\nPaid: {paid}\nBalance due: {balance}\nThank you — {business}',

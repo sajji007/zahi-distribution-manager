@@ -270,8 +270,12 @@ class _SaleScreenState extends State<SaleScreen> {
     final snapshot = [for (final l in lines) _Line(l.product, l.unit, l.qty)..price = l.price];
     _reset();
     if (!mounted) return;
+    final text = '${app.businessName} bill $invoiceNo\n'
+        '${balance == null ? 'This bill: ${rs(total)}\nPaid (cash): ${rs(paid)}' : 'Previous balance: ${rs(balance - total + paid)}\nThis bill: ${rs(total)}\n'
+            'Total due: ${rs(balance + paid)}\nPaid (cash): ${rs(paid)}\nBalance: ${rs(balance)}'}';
     await showModalBottomSheet<void>(
       context: context,
+      isScrollControlled: true,
       builder: (s) => SafeArea(
         child: Wrap(children: [
           ListTile(
@@ -312,9 +316,16 @@ class _SaleScreenState extends State<SaleScreen> {
             onTap: () {
               Navigator.pop(s);
               openWhatsApp(context, c['whatsapp'] as String? ?? c['mobile'] as String?,
-                  '${app.businessName} bill $invoiceNo\n'
-                      '${balance == null ? 'This bill: ${rs(total)}\nPaid (cash): ${rs(paid)}' : 'Previous balance: ${rs(balance - total + paid)}\nThis bill: ${rs(total)}\n'
-                          'Total due: ${rs(balance + paid)}\nPaid (cash): ${rs(paid)}\nBalance: ${rs(balance)}'}');
+                  text);
+            },
+          ),
+          ListTile(
+            key: const Key('sms_text'),
+            leading: const Icon(Icons.sms_outlined),
+            title: Text(context.tr('sms_text')),
+            onTap: () {
+              Navigator.pop(s);
+              sendSms(context, c['mobile'] as String? ?? c['whatsapp'] as String?, text);
             },
           ),
         ]),
