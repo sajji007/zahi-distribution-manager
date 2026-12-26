@@ -64,6 +64,7 @@ class AppState extends ChangeNotifier {
     if (host.isEmpty) {
       if (deviceCloud.ready) {
         await deviceCloud.syncNow();
+        refreshAccess();
         changed();
         return 'Synced over the internet';
       }
@@ -75,6 +76,7 @@ class AppState extends ChangeNotifier {
     final reply = await SyncClient(host, port, timeout: const Duration(seconds: 15)).post('/zdm/sync', msg);
     await d.handleReply(reply);
     if (await clearIfRemoved(d)) return removedText;
+    refreshAccess();
     lanOnline = true;
     lanLastOk = DateTime.now();
     var office = false;
@@ -103,6 +105,7 @@ class AppState extends ChangeNotifier {
       await d.handleReply(reply);
       refusedByOffice = false;
       if (await clearIfRemoved(d)) return;
+      refreshAccess();
       if (_lanTicks++ % 3 == 0) await _sendOthers();
       if (_officeCopyOld) unawaited(refreshOfficeView().catchError((_) => false));
       lanOnline = true;
@@ -119,6 +122,19 @@ class AppState extends ChangeNotifier {
       }
     } finally {
       _lanBusy = false;
+    }
+  }
+
+  /// Permissions changed on the PC work on the phone right after a sync,
+  /// without logging out (his report, after 1.4.21: "Customers: all" was
+  /// ticked but the salesman still saw only his own shops).
+  void refreshAccess() {
+    final a = actor;
+    if (a == null || !isFieldDevice) return;
+    try {
+      actor = core.users.actorFor(a.userId, deviceId: a.deviceId);
+    } on ZdmException {
+      // Not in the office's list (yet): stays as logged in.
     }
   }
 
@@ -398,6 +414,7 @@ class AppState extends ChangeNotifier {
         }
       } else if (deviceCloud.ready && db.setting('cloud_phone_auto') != 'off' && (force || _cloudTicks % 10 == 0)) {
         final r = await deviceCloud.syncNow();
+        refreshAccess();
         if (r['waiting'] != true) notifyListeners();
       }
     } catch (_) {

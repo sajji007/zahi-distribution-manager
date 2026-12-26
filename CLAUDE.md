@@ -178,6 +178,8 @@ Sync
   Sync now button is only an extra (his ask). An open office copy on the
   owner phone is kept live in place; the PC Sync screen shows each
   phone's last sync time. PC off = staff phones save locally.
+- A permission changed on the PC works on the phone at its next sync, without
+  logging out (`refreshAccess`; his report, after 1.4.21).
 - Deleting a phone on the PC also clears that phone (his ask, after 1.4.18):
   at its next Wi-Fi sync it first sends what it still has (he agreed), then its
   data of that business is cleared and it asks for a fresh QR. Bills and
