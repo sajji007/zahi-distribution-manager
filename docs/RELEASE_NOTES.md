@@ -1,6 +1,6 @@
 # Release notes
 
-## Next update (not released yet)
+## 1.4.23 (26 December 2026, delete any wrong entry, unverified on devices)
 
 - Owner/Admin can also delete a wrong Khata discount, sale return, return
   advance and a customer's opening balance: tap the line in the customer's

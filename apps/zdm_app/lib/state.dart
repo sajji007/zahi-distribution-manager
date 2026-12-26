@@ -14,7 +14,7 @@ const _publicKeyOverride = String.fromEnvironment('ZDM_LICENSE_PUBLIC_KEY');
 const licensePublicKey = _publicKeyOverride == '' ? zahiTechLicensePublicKey : _publicKeyOverride;
 
 /// Version of this app (the same as in pubspec.yaml; a test checks it).
-const appVersion = '1.4.22';
+const appVersion = '1.4.23';
 
 /// Everything the screens share: the business core, who is logged in,
 /// language, theme and license state.

@@ -2,7 +2,7 @@
 
 This file is the handover for any new Claude session working on this repo.
 Everything below was agreed with the owner, Sajjad (Zahi Tech), during the
-work up to version 1.4.22 (26 Dec 2026). Keep it current: when he decides
+work up to version 1.4.23 (26 Dec 2026). Keep it current: when he decides
 something new, add it here in the same commit as the change.
 
 ## Most important rules
@@ -70,7 +70,7 @@ Folders:
   matters for this.
 - Version bump touches 4 places:
   1. `apps/zdm_app/pubspec.yaml` `version: X+N` (N = versionCode, always +1;
-     1.4.22 is versionCode 27)
+     1.4.23 is versionCode 28)
   2. `installer/zdm_setup.iss` `#define AppVersion "X"`
   3. `const appVersion = 'X'` in `apps/zdm_app/lib/state.dart` (About text and
      the phone version check use it; a test compares it with pubspec)
