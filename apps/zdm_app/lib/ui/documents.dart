@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'dart:typed_data';
+import 'dart:ui' as ui;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart' show MethodChannel, rootBundle;
@@ -120,6 +121,21 @@ Future<void> openWhatsApp(BuildContext context, String? phone, String text) asyn
   });
 }
 
+/// The picture as PNG on white paper. The page itself is see-through, and
+/// WhatsApp shows pictures on black, so black text could not be read.
+Future<Uint8List> whitePng(ui.Image page) async {
+  final rec = ui.PictureRecorder();
+  final size = Size(page.width.toDouble(), page.height.toDouble());
+  Canvas(rec)
+    ..drawRect(Offset.zero & size, Paint()..color = Colors.white)
+    ..drawImage(page, Offset.zero, Paint());
+  final img = await rec.endRecording().toImage(page.width, page.height);
+  final data = await img.toByteData(format: ui.ImageByteFormat.png);
+  page.dispose();
+  img.dispose();
+  return data!.buffer.asUint8List();
+}
+
 bool get isPhone => Platform.isAndroid || Platform.isIOS;
 
 const _whatsApp = MethodChannel('zdm/whatsapp');
@@ -135,7 +151,7 @@ Future<void> sendDocOnWhatsApp(BuildContext context, {required String? phone, re
   await guardedAsync(context, () async {
     final pdf = await PdfRenderer.render(build(app.lang), Paper.roll80, await loadFonts(app), scale: printScale(app), style: printStyle(app, Paper.roll80), layout: printLayout(app));
     final page = await Printing.raster(pdf, dpi: 200).first;
-    final png = await page.toPng();
+    final png = await whitePng(await page.toImage());
     final safe = fileName.replaceAll(RegExp(r'[^A-Za-z0-9_.-]'), '_');
     if (isPhone) {
       // android BillProvider hands out only this folder.
@@ -313,7 +329,7 @@ class _BillPreviewState extends State<BillPreview> {
       final doc = app.core.printing.sampleBill(app.actor!, lang: app.lang == 'ur' ? 'ur' : 'en');
       final bytes = await PdfRenderer.render(doc, p, await loadFonts(app), scale: printScale(app), style: printStyle(app, p), layout: printLayout(app));
       await for (final page in Printing.raster(bytes, pages: [0], dpi: p == Paper.a4 ? 60 : 110)) {
-        return await page.toPng();
+        return await whitePng(await page.toImage());
       }
     } catch (_) {}
     return null;

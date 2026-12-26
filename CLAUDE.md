@@ -193,6 +193,9 @@ Bills and printing
   a text message is a separate button (his ask, after 1.4.17). The top of every
   bill, also from a phone, is the shop's own business name, never "Zahi
   Distribution"; Zahi Tech and the number stay only at the bottom.
+- Bill and receipt pictures must be on solid white (`whitePng`): a page from
+  the printing plugin is see-through and looked empty on WhatsApp's black
+  screen (his report, after 1.4.21).
 - Payment QR with a tick; 1 or 2 copies (Shop copy + Office copy); deposit
   slips (bank and salesman cash, tick off by default).
 - Route customer list prints whole, or as slips of 10/20/30 shops with a
