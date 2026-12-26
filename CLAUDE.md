@@ -94,6 +94,12 @@ Folders:
   keystore. Making the repo private again and/or rotating keys is undecided.
   Rotating the Android key would break in-place updates, so never do it
   without his clear yes and a plan.
+- NOTED, DO NOT BUILD until he says so (his point, after 1.4.21): Khata
+  settlement for customers and for staff, to adjust a payment or set right a
+  difference in the balance. Today a customer's khata only has "Khata
+  discount" (balance down, off profit) and "Return advance". Ask him before
+  building: should it go both ways (balance up and down), does the difference
+  count in profit, and who may do it (owner/admin only?).
 - License not yet activated on his PC.
 - "Changaway" (a word he used once) meaning still unclear.
 - ZDM Cloud not deployed. Each customer would get their own free Cloudflare
