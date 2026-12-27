@@ -1,3 +1,4 @@
+import 'dart:io' show Platform;
 import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
@@ -48,11 +49,53 @@ class Z {
       0xFF07141D, 0xFF0F2130, 0xFF1D3A50, 0xFFE6F3FB, 0xFF8FA9BC, 0xFF0F2C40]),
   };
 
+  /// The PC's own colour sets (his pick, after 1.4.23): dark main colours,
+  /// near-black text and clear lines. The first one is the default. The phone
+  /// keeps [palettes].
+  static const pcPalettes = <String, (String, List<int>)>{
+    'navy': ('Navy Blue', [0xFF3B82F6, 0xFF1E40AF, 0xFFFBBF24, 0xFFEA580C, 0xFFEDF1F6, 0xFF0A0F1A, 0xFF334155, 0xFFD6E2FB, 0xFFBCC7D6, 0xFF0F172A,
+      0xFF0E1022, 0xFF181B33, 0xFF2A2E52, 0xFFEEF0FF, 0xFFB4BBD6, 0xFF23264A]),
+    'green': ('Dark Green', [0xFF10B981, 0xFF047857, 0xFFFBBF24, 0xFFEA580C, 0xFFEDF3F0, 0xFF07130E, 0xFF33443C, 0xFFCDEBDD, 0xFFBACBC2, 0xFF064E3B,
+      0xFF0E1022, 0xFF181B33, 0xFF2A2E52, 0xFFEEF0FF, 0xFFB4BBD6, 0xFF23264A]),
+    'blue': ('Deep Blue', [0xFF3B82F6, 0xFF1D4ED8, 0xFFFBBF24, 0xFFEA580C, 0xFFE9F0FA, 0xFF07111F, 0xFF30405A, 0xFFCFE0FF, 0xFFB7C6DE, 0xFF1E3A8A,
+      0xFF0E1022, 0xFF181B33, 0xFF2A2E52, 0xFFEEF0FF, 0xFFB4BBD6, 0xFF23264A]),
+    'violet': ('Deep Indigo', [0xFF818CF8, 0xFF4338CA, 0xFFFBBF24, 0xFFD97706, 0xFFEBEDF7, 0xFF0B0A1F, 0xFF343A4D, 0xFFD5DAFE, 0xFFBFC4DB, 0xFF312E81,
+      0xFF0E1022, 0xFF181B33, 0xFF2A2E52, 0xFFEEF0FF, 0xFFB4BBD6, 0xFF23264A]),
+    'teal_dark': ('Teal', [0xFF22D3EE, 0xFF155E75, 0xFFFBBF24, 0xFFEA580C, 0xFFEBF2F4, 0xFF06151A, 0xFF30464E, 0xFFC9E8EF, 0xFFB5CAD0, 0xFF083344,
+      0xFF0E1022, 0xFF181B33, 0xFF2A2E52, 0xFFEEF0FF, 0xFFB4BBD6, 0xFF23264A]),
+    'maroon': ('Maroon', [0xFFFB7185, 0xFF9F1239, 0xFFFBBF24, 0xFFD97706, 0xFFF5F0F1, 0xFF18090D, 0xFF4A3A3E, 0xFFF9D7DF, 0xFFD3C3C7, 0xFF4C0519,
+      0xFF0E1022, 0xFF181B33, 0xFF2A2E52, 0xFFEEF0FF, 0xFFB4BBD6, 0xFF23264A]),
+    'black': ('Black and Orange', [0xFFFB923C, 0xFFC2410C, 0xFFFBBF24, 0xFFEA580C, 0xFFF1F1F1, 0xFF111111, 0xFF3F3F46, 0xFFFFDFC8, 0xFFC6C6CB, 0xFF27272A,
+      0xFF0E1022, 0xFF181B33, 0xFF2A2E52, 0xFFEEF0FF, 0xFFB4BBD6, 0xFF23264A]),
+  };
+
+  /// PC side menu in a dark colour: the menu and the mark of the open page.
+  static const _menus = <String, (int, int)>{
+    'navy': (0xFF0F1B33, 0xFF2563EB), 'green': (0xFF06281C, 0xFF059669), 'teal_dark': (0xFF062A30, 0xFF0E7490),
+    'maroon': (0xFF3B0A17, 0xFFBE123C), 'black': (0xFF18181B, 0xFFEA580C),
+  };
+  static (Color, Color)? get darkMenu {
+    final m = desktop && !compact ? _menus[current] : null;
+    return m == null ? null : (Color(m.$1), Color(m.$2));
+  }
+
+  /// The PC program (not a phone); decides the colour sets and bigger text.
+  static bool desktop = !Platform.isAndroid && !Platform.isIOS;
+
+  static Map<String, (String, List<int>)> get choices => desktop ? pcPalettes : palettes;
+
+  /// The colour set in use for a saved name. On the PC the older light sets
+  /// turn into the nearest new one.
+  static String keyFor(String? name) {
+    final n = desktop ? const {'hara': 'green', 'teal': 'teal_dark', 'gold': 'black', 'sky': 'blue'}[name] ?? name : name;
+    return choices.containsKey(n) ? n! : choices.keys.first;
+  }
+
   static String current = 'indigo';
 
   static void apply(String? name) {
-    final p = palettes[name] ?? palettes['indigo']!;
-    current = palettes.containsKey(name) ? name! : 'indigo';
+    current = keyFor(name);
+    final p = choices[current]!;
     final c = [for (final v in p.$2) Color(v)];
     g1 = c[0]; g2 = c[1]; o1 = c[2]; o2 = c[3]; bg = c[4]; ink = c[5]; muted = c[6]; soft = c[7]; line = c[8]; shadowTint = c[9];
     dBg = c[10]; dCard = c[11]; dLine = c[12]; dInk = c[13]; dMuted = c[14]; dSoft = c[15];
@@ -137,6 +180,9 @@ class Z {
 
 /// Theme for the whole app (light and dark).
 ThemeData zahiTheme(Brightness b, {required bool urdu, String? font}) {
+  // PC (his ask, after 1.4.23): the phone's plain font, bolder and easy to read.
+  final pc = Z.desktop && font == null;
+  final body = pc ? FontWeight.w600 : null;
   final dark = b == Brightness.dark;
   final ink = dark ? Z.dInk : Z.ink;
   final muted = dark ? Z.dMuted : Z.muted;
@@ -165,7 +211,7 @@ ThemeData zahiTheme(Brightness b, {required bool urdu, String? font}) {
     surfaceContainerHigh: dark ? const Color(0xFF1B3127) : const Color(0xFFF1F6F3),
     surfaceContainerHighest: dark ? const Color(0xFF203A2E) : const Color(0xFFEAF2ED),
   );
-  final family = urdu ? 'NotoNaskh' : (font ?? 'Poppins');
+  final family = urdu ? 'NotoNaskh' : (font ?? (pc ? 'NotoSans' : 'Poppins'));
   final fallback = urdu ? const ['Poppins', 'NotoSans', 'Noto Color Emoji', 'Segoe UI Emoji'] : const ['NotoSans', 'NotoNaskh', 'Noto Color Emoji', 'Segoe UI Emoji'];
   final radius16 = BorderRadius.circular(12);
   final base = ThemeData(useMaterial3: true, brightness: b, colorScheme: scheme, fontFamily: family, fontFamilyFallback: fallback);
@@ -178,7 +224,9 @@ ThemeData zahiTheme(Brightness b, {required bool urdu, String? font}) {
       titleLarge: tt.titleLarge?.copyWith(fontWeight: FontWeight.w800, fontSize: 21),
       titleMedium: tt.titleMedium?.copyWith(fontWeight: FontWeight.w700),
       titleSmall: tt.titleSmall?.copyWith(fontWeight: FontWeight.w700),
-      bodySmall: tt.bodySmall?.copyWith(color: muted),
+      bodyLarge: tt.bodyLarge?.copyWith(fontWeight: body),
+      bodyMedium: tt.bodyMedium?.copyWith(fontWeight: body),
+      bodySmall: tt.bodySmall?.copyWith(color: muted, fontWeight: body),
       labelLarge: tt.labelLarge?.copyWith(fontWeight: FontWeight.w700),
     ),
     appBarTheme: AppBarTheme(
@@ -313,7 +361,7 @@ ThemeData zahiTheme(Brightness b, {required bool urdu, String? font}) {
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       iconColor: scheme.primary,
       titleTextStyle: TextStyle(fontFamily: family, fontFamilyFallback: fallback, fontWeight: FontWeight.w600, fontSize: 15, color: ink),
-      subtitleTextStyle: TextStyle(fontFamily: family, fontFamilyFallback: fallback, fontSize: 12.5, color: muted),
+      subtitleTextStyle: TextStyle(fontFamily: family, fontFamilyFallback: fallback, fontSize: pc ? 13.5 : 12.5, fontWeight: body, color: muted),
     ),
     dividerTheme: DividerThemeData(color: line, thickness: 1, space: 1),
     switchTheme: SwitchThemeData(
@@ -327,7 +375,7 @@ ThemeData zahiTheme(Brightness b, {required bool urdu, String? font}) {
     ),
     dataTableTheme: DataTableThemeData(
       headingTextStyle: TextStyle(fontFamily: family, fontFamilyFallback: fallback, fontWeight: FontWeight.w700, fontSize: 12.5, color: muted),
-      dataTextStyle: TextStyle(fontFamily: family, fontFamilyFallback: fallback, fontSize: 13.5, color: ink),
+      dataTextStyle: TextStyle(fontFamily: family, fontFamilyFallback: fallback, fontSize: 13.5, fontWeight: body, color: ink),
       headingRowHeight: 44,
       dividerThickness: 1,
     ),
@@ -890,7 +938,7 @@ class BarChartZ extends StatelessWidget {
   Widget build(BuildContext context) {
     final max = bars.fold<int>(1, (m, b) => b.$2 > m ? b.$2 : m);
     return SizedBox(
-      height: height + 22,
+      height: height + 6 + MediaQuery.textScalerOf(context).scale(11) * 1.5, // bars, gap, day name
       child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
         for (var i = 0; i < bars.length; i++)
           Expanded(

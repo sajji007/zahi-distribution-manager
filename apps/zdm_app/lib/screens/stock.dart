@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:zdm_core/zdm_core.dart' hide Row;
 
@@ -137,7 +139,7 @@ class _StockScreenState extends State<StockScreen> {
                     padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
                     child: Wrap(spacing: 8, runSpacing: 8, children: [
                       for (final r in summary)
-                        SizedBox(width: w, height: 132, child: _StockCard(r: r, qtyText: qty(r), showValue: location == null && app.can(Perm.pricesView))),
+                        SizedBox(width: w, height: 132 * math.max(1, MediaQuery.textScalerOf(context).scale(10) / 10), child: _StockCard(r: r, qtyText: qty(r), showValue: location == null && app.can(Perm.pricesView))),
                     ]),
                   );
                 }),

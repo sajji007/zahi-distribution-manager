@@ -52,7 +52,7 @@ void main() {
     final c = customer('One Customer');
     await pair(phone.device, await code());
     phone.login('owner', 'secret123');
-    phone.setPalette('indigo');
+    phone.setPalette('maroon');
     await phone.syncNow();
     expect(phone.hasOfficeView, isTrue);
     receive(c, 50000);
@@ -64,7 +64,7 @@ void main() {
     expect(key(), 'deleted:false'); // its key ended
     expect((phone.isSetUp, phone.actor, phone.clearedByOffice), (false, null, true));
     expect(phone.db.intOf('SELECT COUNT(*) FROM customers'), 0);
-    expect(phone.palette, 'indigo');
+    expect(phone.palette, 'maroon');
     expect([for (final f in phDir.listSync()) f.path.split('/').last].where((f) => f == 'zdm_company.db' || f.endsWith('.zdb')), isEmpty);
 
     await pair(phone.device, await code());

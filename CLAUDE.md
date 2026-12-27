@@ -100,14 +100,6 @@ Folders:
   discount" (balance down, off profit) and "Return advance". Ask him before
   building: should it go both ways (balance up and down), does the difference
   count in profit, and who may do it (owner/admin only?).
-- PC colours (his ask, after 1.4.23): on the PC the colours and grey text are
-  too light for him. The phone is fine: do not change it. PC looks were
-  sent as pictures, all with the phone's font (Noto Sans), near-black text and
-  darker lines: 1 deep indigo, 2 deep blue, 3 navy side menu. He asked for more:
-  4 green, 5 maroon, 6 black and orange, 7 teal (dark side menu each), 8 dark.
-  Main colour / side menu: 1 4338CA/white, 2 1D4ED8/white, 3 1E40AF/0F1B33,
-  4 047857/06281C, 5 9F1239/3B0A17, 6 C2410C/18181B, 7 155E75/062A30. Waiting
-  for his pick; do not change colours before that.
 - NOTED, not done (his point, after 1.4.21): the shop's own logo picture (the
   one set in Printer settings, not the app's) has "KBP" in its bottom strip;
   it must say only "KB". Needs the logo file from him; no app change. Never
@@ -147,6 +139,11 @@ Design
 - He asked to change the PC look: clean white side menu and flat white cards,
   khata banners in the main colour, not yellow (he approved it, 1.4.17). Phone is compact, plain white, one font. Owner
   phone can do every PC job.
+- PC colours (his pick, after 1.4.23): 7 dark, readable sets in Settings >
+  Language and look (`Z.pcPalettes`), Navy Blue with a navy side menu is the
+  default; the PC starts in the light look. No all-dark set as default (he said
+  no). PC text is the phone's font (Noto Sans), bolder and 8% bigger. The phone
+  was fine for him: its colours, font and sizes stay as they were.
 - Phone pages must fit the screen: the office bar on top is one slim line,
   nothing hidden behind it, also with big phone text and the keyboard open.
 - Nothing is cut off at the side (his ask, 1.4.20): use `FitPills` for filter

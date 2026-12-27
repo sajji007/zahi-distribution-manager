@@ -313,24 +313,25 @@ class _Sidebar extends StatelessWidget {
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     final logo = companyLogo(app.db);
-    // A clean white side menu; the open page is marked in the chosen colour.
-    final fg = Z.text(context);
+    // White, or dark on the PC (his pick, after 1.4.23); the open page is marked.
+    final menu = Z.darkMenu;
+    final fg = menu != null ? Colors.white : Z.text(context);
     return Container(
-      decoration: BoxDecoration(color: Z.card(context), border: BorderDirectional(end: BorderSide(color: Z.lineOf(context)))),
+      decoration: BoxDecoration(color: menu?.$1 ?? Z.card(context), border: BorderDirectional(end: BorderSide(color: Z.lineOf(context)))),
       child: SafeArea(
         child: Column(children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 18, 16, 10),
             child: Row(children: [
               logo == null
-                  ? const AppLogo(size: 44)
+                  ? AppLogo(key: ValueKey(Z.current), size: 44)
                   : ClipRRect(borderRadius: BorderRadius.circular(14), child: Image.memory(logo, width: 44, height: 44, fit: BoxFit.contain)),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(app.businessName.isEmpty ? context.tr('app_name') : app.businessName,
                       maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w800, fontSize: Z.compact ? 14 : 15.5, color: fg)),
-                  Text('Zahi Distribution', style: TextStyle(color: fg.withValues(alpha: .65), fontSize: 11.5)),
+                  Text('Zahi Distribution', style: TextStyle(color: fg.withValues(alpha: Z.compact ? .65 : .85), fontSize: 11.5)),
                 ]),
               ),
             ]),
@@ -343,21 +344,21 @@ class _Sidebar extends StatelessWidget {
           Container(
             margin: const EdgeInsets.fromLTRB(12, 4, 12, 12),
             padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(color: fg.withValues(alpha: .05), borderRadius: BorderRadius.circular(Z.compact ? 8 : 14)),
+            decoration: BoxDecoration(color: fg.withValues(alpha: menu != null ? .1 : .05), borderRadius: BorderRadius.circular(Z.compact ? 8 : 14)),
             child: Row(children: [
               LetterAvatar(app.actor!.displayName, size: 38),
               const SizedBox(width: 10),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(app.actor!.displayName, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w700, color: fg)),
-                  Text(app.actor!.roleName, style: TextStyle(color: fg.withValues(alpha: .65), fontSize: 11.5)),
+                  Text(app.actor!.roleName, style: TextStyle(color: fg.withValues(alpha: Z.compact ? .65 : .85), fontSize: 11.5)),
                 ]),
               ),
               IconButton(
                 key: const Key('nav_logout'),
                 tooltip: '${context.tr('logout')} (Ctrl+Shift+L)',
                 onPressed: app.logout,
-                icon: Icon(Icons.logout_rounded, color: Z.red),
+                icon: Icon(Icons.logout_rounded, color: menu != null ? const Color(0xFFFCA5A5) : Z.red),
               ),
             ]),
           ),
@@ -371,12 +372,14 @@ class _Sidebar extends StatelessWidget {
     final on = i == index;
     final key = shellShortcuts[d.key];
     final c = Z.compact;
-    final fg = on ? (c ? Z.accent(context) : Colors.white) : Z.text(context);
+    final menu = Z.darkMenu;
+    final idle = menu != null ? Colors.white70 : Z.sub(context);
+    final fg = on ? (c ? Z.accent(context) : Colors.white) : menu != null ? Colors.white : Z.text(context);
     return Padding(
       padding: EdgeInsets.symmetric(vertical: c ? 1 : 2),
       child: Container(
         decoration: on
-            ? BoxDecoration(color: c ? Z.softOf(context) : Z.g2, borderRadius: BorderRadius.circular(c ? 8 : 12))
+            ? BoxDecoration(color: c ? Z.softOf(context) : menu?.$2 ?? Z.g2, borderRadius: BorderRadius.circular(c ? 8 : 12))
             : null,
         child: Material(
           type: MaterialType.transparency,
@@ -387,15 +390,15 @@ class _Sidebar extends StatelessWidget {
             child: Padding(
               padding: EdgeInsets.symmetric(horizontal: 12, vertical: c ? 7 : 10),
               child: Row(children: [
-                Icon(d.icon, size: c ? 19 : 21, color: on ? fg : Z.sub(context)),
+                Icon(d.icon, size: c ? 19 : 21, color: on ? fg : idle),
                 const SizedBox(width: 12),
                 Expanded(
                   child: Text(context.tr(d.key),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontWeight: on ? FontWeight.w700 : FontWeight.w500, fontSize: c ? 13 : null, color: fg)),
+                      style: TextStyle(fontWeight: on ? FontWeight.w700 : c ? FontWeight.w500 : FontWeight.w600, fontSize: c ? 13 : null, color: fg)),
                 ),
-                if (key != null) KeyHint(key.keyLabel, color: on ? fg : Z.sub(context)),
+                if (key != null) KeyHint(key.keyLabel, color: on ? fg : idle),
               ]),
             ),
           ),

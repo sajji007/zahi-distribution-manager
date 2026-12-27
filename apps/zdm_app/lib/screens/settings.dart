@@ -93,7 +93,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         _sub(context, 'Colours'),
         Wrap(spacing: 8, runSpacing: 8, children: [
-          for (final e in Z.palettes.entries)
+          for (final e in Z.choices.entries)
             ChoiceChip(
               key: Key('palette_${e.key}'),
               avatar: CircleAvatar(backgroundColor: Color(e.value.$2[1]), radius: 9),

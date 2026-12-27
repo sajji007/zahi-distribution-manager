@@ -22,7 +22,9 @@ double fitTextScale(MediaQueryData mq, double userScale) {
   // A phone set to very big text squeezed the pages (his ask): the phone's
   // own size counts up to 1.1; Settings > Text size still makes it bigger.
   final own = mq.textScaler.scale(14) / 14;
-  return ((w < 600 && own > 1.1 ? 1.1 : own) * userScale * auto).clamp(.8, 1.8);
+  // The PC's text is a step bigger (his ask, after 1.4.23), not in a small window.
+  final pc = Z.desktop && w >= 600 && mq.size.height >= 680 ? 1.08 : 1.0;
+  return ((w < 600 && own > 1.1 ? 1.1 : own) * userScale * auto * pc).clamp(.8, 1.8);
 }
 
 class ZdmApp extends StatelessWidget {
@@ -34,6 +36,7 @@ class ZdmApp extends StatelessWidget {
         state: state,
         child: Builder(builder: (context) {
           final app = AppScope.of(context);
+          if (Z.current != app.palette) Z.apply(app.palette);
           final Widget home = !app.isSetUp
               // Deleted on the PC and cleared: straight to the QR scan.
               ? (app.clearedByOffice ? const DevicePairScreen() : const SetupWizard())

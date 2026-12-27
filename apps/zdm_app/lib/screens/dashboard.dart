@@ -301,7 +301,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             child: Row(children: [
               Icon(icon, color: Colors.orange.shade800, size: 20),
               const SizedBox(width: 10),
-              Expanded(child: Text(text, style: TextStyle(color: Colors.orange.shade900, fontWeight: FontWeight.w600, fontSize: 13))),
+              Expanded(child: Text(text, style: TextStyle(color: Z.compact || Z.isDark(context) ? Colors.orange.shade900 : const Color(0xFF7C2D12), fontWeight: FontWeight.w600, fontSize: 13))),
               Icon(Icons.chevron_right_rounded, color: Colors.orange.shade800),
             ]),
           ),

@@ -445,7 +445,9 @@ class AppState extends ChangeNotifier {
   ThemeMode get themeMode => switch (db.setting('ui_theme')) {
         'dark' => ThemeMode.dark,
         'light' => ThemeMode.light,
-        _ => ThemeMode.system,
+        'system' => ThemeMode.system,
+        // The PC starts in the light look, also when Windows is set to dark.
+        _ => Z.desktop ? ThemeMode.light : ThemeMode.system,
       };
 
   void setLang(String l) {
@@ -453,8 +455,8 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Colour set (Royal Indigo by default); see Z.palettes.
-  String get palette => db.setting('ui_palette') ?? 'indigo';
+  /// Colour set (PC: Navy Blue, phone: Royal Indigo by default); see Z.choices.
+  String get palette => Z.keyFor(db.setting('ui_palette'));
   void setPalette(String name) {
     db.setSetting('ui_palette', name);
     Z.apply(name);

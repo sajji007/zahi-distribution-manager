@@ -12,6 +12,10 @@
   figure is put right by typing the right one.
 - Home page: "Cash in bank" beside "Cash in hand" (Owner/Admin): bank, JazzCash
   and Easypaisa together.
+- PC: new dark, easy to read colours. Navy Blue is the default; Dark Green, Deep
+  Blue, Deep Indigo, Teal, Maroon and Black and Orange are in Settings >
+  Language and look. Text is bolder, bigger and near black. The phone looks the
+  same as before.
 - No change to saved data.
 
 ## 1.4.23 (26 December 2026, delete any wrong entry, unverified on devices)
