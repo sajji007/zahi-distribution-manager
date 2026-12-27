@@ -10,8 +10,8 @@
 - Stock > Opening stock (Owner/Admin): old godown stock on one page. Type what
   is really there; cash, supplier khata and profit do not change. A wrong
   figure is put right by typing the right one.
-- Home page: Bank beside Cash in hand (Owner/Admin). JazzCash and Easypaisa are
-  added to it when used.
+- Home page: "Cash in bank" beside "Cash in hand" (Owner/Admin): bank, JazzCash
+  and Easypaisa together.
 - No change to saved data.
 
 ## 1.4.23 (26 December 2026, delete any wrong entry, unverified on devices)

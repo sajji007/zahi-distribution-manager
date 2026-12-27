@@ -139,9 +139,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
         (context.tr('recovery'), rs(d['recovery_today'])),
         (context.tr('expenses'), rs(d['expenses_today'])),
         if (d.containsKey('cash_in_hand')) (context.tr('cash_in_hand'), rs(d['cash_in_hand'])),
-        // His ask, after 1.4.23: bank beside the cash. Wallets are added when used.
-        if (d.containsKey('bank_and_wallets'))
-          (context.tr(d['wallets_balance'] == 0 ? 'bank' : 'bank_wallets'), rs(d['bank_and_wallets'])),
+        // His ask, after 1.4.23: bank, JazzCash and Easypaisa together, beside the cash.
+        if (d.containsKey('bank_and_wallets')) (context.tr('cash_in_bank'), rs(d['bank_and_wallets'])),
       ],
     );
 

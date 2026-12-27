@@ -101,10 +101,13 @@ Folders:
   building: should it go both ways (balance up and down), does the difference
   count in profit, and who may do it (owner/admin only?).
 - PC colours (his ask, after 1.4.23): on the PC the colours and grey text are
-  too light for him. The phone is fine: do not change it. Three PC looks were
+  too light for him. The phone is fine: do not change it. PC looks were
   sent as pictures, all with the phone's font (Noto Sans), near-black text and
-  darker lines: 1 deep indigo, 2 deep blue, 3 navy side menu. Waiting for his
-  pick; do not change colours before that.
+  darker lines: 1 deep indigo, 2 deep blue, 3 navy side menu. He asked for more:
+  4 green, 5 maroon, 6 black and orange, 7 teal (dark side menu each), 8 dark.
+  Main colour / side menu: 1 4338CA/white, 2 1D4ED8/white, 3 1E40AF/0F1B33,
+  4 047857/06281C, 5 9F1239/3B0A17, 6 C2410C/18181B, 7 155E75/062A30. Waiting
+  for his pick; do not change colours before that.
 - NOTED, not done (his point, after 1.4.21): the shop's own logo picture (the
   one set in Printer settings, not the app's) has "KBP" in its bottom strip;
   it must say only "KB". Needs the logo file from him; no app change. Never
@@ -256,7 +259,8 @@ Money, profit and fresh start
   difference goes against the opening balance, never cash, supplier khata or
   profit. New goods still go in Add purchase. Stock count stays for shortages
   (those do count in profit).
-- Home page shows Bank beside Cash in hand, Owner/Admin only (he said yes, after
+- Home page shows "Cash in bank" (his name for it: bank, JazzCash and Easypaisa
+  together) beside "Cash in hand" (drawer notes only), Owner/Admin only (after
   1.4.23). He wants money pages easy to understand: no debit/credit words where
   a plain button can do it.
 - Reports > Profit and accounts > Profit check (owner/admin).

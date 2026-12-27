@@ -56,7 +56,7 @@ void main() {
 
       await tester.pumpWidget(RepaintBoundary(key: k, child: ZdmApp(state: s)));
       await settle();
-      expect(find.text('Bank'), findsOneWidget);
+      expect(find.text('Cash in bank'), findsOneWidget);
       expect(find.text(rs(1500000)), findsOneWidget);
       await shot('home');
       tester.state<NavigatorState>(find.byType(Navigator).first)
