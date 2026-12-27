@@ -100,10 +100,11 @@ Folders:
   discount" (balance down, off profit) and "Return advance". Ask him before
   building: should it go both ways (balance up and down), does the difference
   count in profit, and who may do it (owner/admin only?).
-- Colours (his ask, after 1.4.23): the app's colours and grey text are too light
-  for him. Four stronger looks were sent as pictures (deep indigo, deep blue,
-  deep green, navy side menu; all with near-black text and darker lines).
-  Waiting for his pick; do not change colours before that.
+- PC colours (his ask, after 1.4.23): on the PC the colours and grey text are
+  too light for him. The phone is fine: do not change it. Three PC looks were
+  sent as pictures, all with the phone's font (Noto Sans), near-black text and
+  darker lines: 1 deep indigo, 2 deep blue, 3 navy side menu. Waiting for his
+  pick; do not change colours before that.
 - NOTED, not done (his point, after 1.4.21): the shop's own logo picture (the
   one set in Printer settings, not the app's) has "KBP" in its bottom strip;
   it must say only "KB". Needs the logo file from him; no app change. Never
