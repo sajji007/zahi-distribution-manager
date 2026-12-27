@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
@@ -262,43 +263,101 @@ class RowsTable extends StatelessWidget {
     return ZCard(
       padding: const EdgeInsets.symmetric(vertical: 4),
       margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-      child: LayoutBuilder(builder: (context, box) => _HScroll(
-        child: ConstrainedBox(
-        constraints: BoxConstraints(minWidth: box.maxWidth),
-        child: DataTable(
-          showCheckboxColumn: false,
-          // Tighter columns so a report fits the screen; wider ones scroll sideways (bar shown).
-          columnSpacing: columns.length > 6 ? 18 : 32,
-          horizontalMargin: 14,
-          dataRowMinHeight: 38,
-          dataRowMaxHeight: 44,
-          headingRowHeight: 42,
-          columns: [for (final c in columns) DataColumn(label: Text(head(c)), numeric: money.contains(c))],
-          rows: [
-            for (final r in rows)
-              DataRow(
-                onSelectChanged: onTap == null ? null : (_) => onTap!(r),
-                cells: [
-                  for (final c in columns)
-                    DataCell(Text(cell(r, c),
-                        style: money.contains(c) ? const TextStyle(fontWeight: FontWeight.w700) : null)),
-                ],
-              ),
-            if (sums.isNotEmpty)
-              DataRow(
-                key: const ValueKey('rows_total'),
-                color: WidgetStatePropertyAll(Z.softOf(context)),
-                cells: [
-                  for (final (i, c) in columns.indexed)
-                    DataCell(Text(sums.containsKey(c) ? rs(sums[c]) : (i == 0 ? 'Total' : ''),
-                        style: const TextStyle(fontWeight: FontWeight.w800))),
-                ],
-              ),
-          ],
-        ),
-      ),
-      )),
+      child: LayoutBuilder(builder: (context, box) {
+        final fit = _fit(context, box.maxWidth, head, cell, sums);
+        Widget text(int i, String t, [FontWeight? weight]) {
+          final x = Text(t, softWrap: fit.widths == null ? null : true, textAlign: money.contains(columns[i]) ? TextAlign.end : null,
+              style: weight == null ? null : TextStyle(fontWeight: weight));
+          return fit.widths == null ? x : SizedBox(width: fit.widths![i], child: x);
+        }
+
+        final theme = Theme.of(context).textTheme;
+        return _HScroll(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minWidth: box.maxWidth),
+            child: DataTable(
+              showCheckboxColumn: false,
+              columnSpacing: fit.spacing,
+              horizontalMargin: 14,
+              dataRowMinHeight: 38,
+              dataRowMaxHeight: fit.widths == null ? 44 : double.infinity, // a long name takes two lines
+              headingRowHeight: fit.widths == null ? 42 : 52,
+              dataTextStyle: theme.bodyMedium?.copyWith(fontSize: fit.size),
+              headingTextStyle: theme.titleSmall?.copyWith(fontSize: fit.size),
+              columns: [for (final (i, c) in columns.indexed) DataColumn(label: text(i, head(c)), numeric: money.contains(c))],
+              rows: [
+                for (final r in rows)
+                  DataRow(
+                    onSelectChanged: onTap == null ? null : (_) => onTap!(r),
+                    cells: [for (final (i, c) in columns.indexed) DataCell(text(i, cell(r, c), money.contains(c) ? FontWeight.w700 : null))],
+                  ),
+                if (sums.isNotEmpty)
+                  DataRow(
+                    key: const ValueKey('rows_total'),
+                    color: WidgetStatePropertyAll(Z.softOf(context)),
+                    cells: [
+                      for (final (i, c) in columns.indexed)
+                        DataCell(text(i, sums.containsKey(c) ? rs(sums[c]) : (i == 0 ? 'Total' : ''), FontWeight.w800)),
+                    ],
+                  ),
+              ],
+            ),
+          ),
+        );
+      }),
     );
+  }
+
+  /// Makes the whole table fit [room] (his ask, after 1.4.23: columns were cut
+  /// off in Reports): tighter columns first, then long names on two lines, then
+  /// smaller text. Only a table that is still too wide scrolls sideways.
+  /// Without [widths] the table sizes its own columns.
+  ({double size, double spacing, List<double>? widths}) _fit(BuildContext context, double room, String Function(String) head,
+      String Function(DbRow, String) cell, Map<String, int> sums) {
+    final theme = Theme.of(context).textTheme, scaler = MediaQuery.textScalerOf(context), dir = Directionality.of(context);
+    final base = theme.bodyMedium?.fontSize ?? 14;
+    double width(String t, TextStyle? style, double size, FontWeight? weight) {
+      final p = TextPainter(text: TextSpan(text: t, style: style?.copyWith(fontSize: size, fontWeight: weight)), textDirection: dir, textScaler: scaler)..layout();
+      final w = p.width;
+      p.dispose();
+      return w;
+    }
+
+    double word(String t, TextStyle? style, double size, FontWeight? weight) =>
+        t.split(' ').fold(0, (a, x) => math.max(a, width(x, style, size, weight)));
+    // The longest texts of each column are enough to know its width.
+    final texts = [
+      for (final c in columns)
+        ({for (final r in rows) cell(r, c), if (sums.containsKey(c)) rs(sums[c])}.toList()..sort((a, b) => b.length.compareTo(a.length))).take(25).toList(),
+    ];
+    late List<double> least;
+    late double spacing;
+    // Room for a name on about two lines; narrower only when nothing else fits.
+    for (final (name, size, gap) in [
+      for (final n in const [150.0, 80.0])
+        for (final (s, g) in [(base, columns.length > 6 ? 18.0 : 32.0), (base, 14.0), (base - 1, 12.0), (base - 2, 10.0), (base - 3, 8.0)]) (n, s, g),
+    ]) {
+      spacing = gap;
+      final all = room - 28 - gap * (columns.length - 1);
+      final full = <double>[];
+      least = [];
+      for (final (i, c) in columns.indexed) {
+        final m = money.contains(c), weight = m ? FontWeight.w800 : null;
+        final longest = texts[i].fold<double>(0, (a, t) => math.max(a, width(t, theme.bodyMedium, size, weight)));
+        full.add(math.max(longest, width(head(c), theme.titleSmall, size, null)) + 1);
+        // Amounts stay on one line; names may wrap between words (very long codes anywhere).
+        final broken = m ? longest : texts[i].fold<double>(math.min(longest, name), (a, t) => math.max(a, math.min(word(t, theme.bodyMedium, size, weight), name)));
+        least.add(math.max(broken, word(head(c), theme.titleSmall, size, null)) + 1);
+      }
+      double sum(List<double> l) => l.fold(0, (a, b) => a + b);
+      if (sum(full) <= all && size == base) return (size: size, spacing: gap, widths: null);
+      if (sum(least) <= all) {
+        // The room left over goes to the columns that were made narrow.
+        final want = sum(full) - sum(least), left = math.min(all - sum(least), want);
+        return (size: size, spacing: gap, widths: [for (var i = 0; i < full.length; i++) least[i] + (want <= 0 ? 0 : left * (full[i] - least[i]) / want)]);
+      }
+    }
+    return (size: base - 3, spacing: spacing, widths: least);
   }
 }
 

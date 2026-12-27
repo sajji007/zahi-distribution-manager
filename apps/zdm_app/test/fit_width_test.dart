@@ -122,6 +122,53 @@ void main() {
     expect(bad, isEmpty, reason: bad.join('\n'));
   });
 
+  testWidgets('every report table fits the PC screen without scrolling sideways', (t) async {
+    await fonts(t);
+    final s = await newState(t, setUp: true);
+    s.login('owner', 'secret123');
+    fill(s);
+    final c = s.core, o = s.actor!, wh = c.stock.warehouses().first['id'] as String;
+    final pid = s.db.one("SELECT id FROM products WHERE name = 'COOKING OIL item'")!['id'] as String;
+    c.stock.openingStock(o, productId: pid, locationId: wh, baseQty: 90000, unitCost: 9000);
+    final long = c.customers.create(o, CustomerInput(name: 'ABDUL SATTAR KARYANA STORE JHOK FAZAL', mobile: '03003147390'), openingBalance: 1467250700);
+    final inv = c.sales.createInvoice(o, customerId: long, kind: 'counter', locationId: wh,
+        lines: [SaleLineInput(productId: pid, unitId: c.products.baseUnit(pid)['id'] as String, qty: 20000)]);
+    c.sales.recordReceipt(o, customerId: long, amount: 100000000, method: 'cash');
+    c.sales.salesReturn(o, invoiceId: inv, reason: 'Extra goods sent by mistake', lines: [
+      (invoiceLineId: s.db.one('SELECT id FROM invoice_lines WHERE invoice_id = ?', [inv])!['id'] as String, baseQty: 40, condition: 'good'),
+    ]);
+    addTearDown(t.view.reset);
+    t.view.devicePixelRatio = 1;
+    final bad = <String>[];
+    var tables = 0;
+    for (final size in const [Size(1366, 2600), Size(1110, 2600)]) {
+      t.view.physicalSize = size;
+      await t.pumpWidget(page(s, const ReportsScreen()));
+      await settle(t);
+      for (var g = 0; find.byKey(Key('repgroup_$g')).evaluate().isNotEmpty; g++) {
+        await t.tap(find.byKey(Key('repgroup_$g')));
+        await settle(t);
+        final keys = [
+          for (final e in find.byType(InkWell).evaluate()) if ('${e.widget.key}'.contains("'rep_")) e.widget.key!,
+        ];
+        for (final key in keys) {
+          await t.tap(find.byKey(key));
+          await settle(t);
+          final err = t.takeException();
+          if (err != null) bad.add('$key ${size.width}: $err');
+          final table = find.byType(DataTable);
+          if (table.evaluate().isEmpty) continue;
+          tables++;
+          final st = t.state<ScrollableState>(find.ancestor(of: table, matching: find.byType(Scrollable)).first);
+          if (st.position.maxScrollExtent > 1) bad.add('$key ${size.width}: ${st.position.maxScrollExtent.round()} px cut');
+          if ('$key'.contains("'rep_receivables'")) await shot(t, 'receivables-${size.width.toInt()}');
+        }
+      }
+    }
+    expect(tables, greaterThan(20));
+    expect(bad, isEmpty, reason: bad.join('\n'));
+  });
+
   testWidgets('categories: More shows the rest, the chosen one stays, Low and Out always show', (t) async {
     await fonts(t);
     final s = await newState(t, setUp: true);

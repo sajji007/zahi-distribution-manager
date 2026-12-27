@@ -143,6 +143,8 @@ Design
   nothing hidden behind it, also with big phone text and the keyboard open.
 - Nothing is cut off at the side (his ask, 1.4.20): use `FitPills` for filter
   rows and `FitTabBar` for tabs; `fit_width_test.dart` checks every screen.
+- Report tables fit the PC screen (his ask, after 1.4.23): `RowsTable` puts long
+  names on two lines and makes the text a little smaller before it scrolls.
 - Products and Stock as small tiles (his pick "B"); other screens arranged
   the same way.
 - Carton and piece in one product (his ask, 1.4.21): "1 Carton = N pieces" on
@@ -241,6 +243,9 @@ Money, profit and fresh start
   khata or list; only the Change log keeps who, when and how much. New khata
   lists must go through `Ledger.withoutDeleted`, new deletes through
   `Ledger.takeBack`. A returned sale whose goods are sold again is refused.
+- A customer whose khata is not 0 (udhaar or advance) cannot be deleted (his
+  ask, after 1.4.23). Deleted customers with history: Customers > "Deleted",
+  Owner/Admin on the PC, khata can be opened and the customer brought back.
 - Reports > Profit and accounts > Profit check (owner/admin).
 - Return sale (his ask, after 1.4.17): customer name or bill number on top,
   pick the bill, enter the return. Khata goes down, good stock comes back,

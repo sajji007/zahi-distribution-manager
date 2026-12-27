@@ -226,6 +226,13 @@ void main() {
     expect(core.products.delete(w.owner, p), isFalse);
     final spare = w.product('Spare', sku: 'SP1');
     expect(core.products.delete(w.owner, spare), isTrue);
+    // Not while it owes (his ask, after 1.4.23); the khata must be 0 first.
+    final owes = core.customers.balance(cust);
+    if (owes != 0) {
+      expect(() => core.customers.delete(w.owner, cust), throwsA(isA<ValidationError>().having((e) => e.code, 'code', 'has_balance')));
+      expect(core.customers.get(cust)['archived'], 0);
+      core.sales.recordReceipt(w.owner, customerId: cust, amount: owes, method: 'cash');
+    }
     expect(core.customers.delete(w.owner, cust), isFalse);
     final empty = core.customers.create(w.owner, CustomerInput(name: 'New', business: 2));
     expect(core.customers.get(empty)['business'], 2);

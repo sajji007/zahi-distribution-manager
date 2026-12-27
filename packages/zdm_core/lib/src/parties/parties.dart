@@ -158,11 +158,15 @@ class CustomerService {
 
   /// Deletes a customer with no history; one with sales, payments or
   /// orders is archived instead, so its khata stays. Returns true when
-  /// the record was really deleted.
+  /// the record was really deleted. Refused while the khata is not 0 (his
+  /// ask, after 1.4.23), or its udhaar would stay in the total unseen.
   bool delete(Actor actor, String id) {
     actor.require(Perm.customersManage);
     ctx.guardWrite();
-    get(id);
+    final c = get(id), bal = balance(id);
+    require(bal == 0, 'has_balance', bal > 0
+        ? '${c['name']} still owes ${Money.format(bal)}. Receive the payment or delete the wrong entry first, then delete the customer'
+        : '${c['name']} has an advance of ${Money.format(-bal)} with us. Return it first, then delete the customer');
     final used = db.one('SELECT 1 FROM invoices WHERE customer_id = ? UNION ALL SELECT 1 FROM receipts WHERE customer_id = ? '
         'UNION ALL SELECT 1 FROM orders WHERE customer_id = ? UNION ALL SELECT 1 FROM journal_lines WHERE party_id = ? LIMIT 1',
         [id, id, id, id]);

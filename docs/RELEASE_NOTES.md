@@ -1,5 +1,14 @@
 # Release notes
 
+## Next update (not released yet)
+
+- Report tables fit the PC screen: every column is visible, long names take two
+  lines. No sideways scrolling.
+- A customer with udhaar or an advance cannot be deleted; the app says how much
+  is left. Customers > Deleted (Owner/Admin, PC) lists customers deleted
+  earlier: open the old khata or bring the customer back.
+- No change to saved data.
+
 ## 1.4.23 (26 December 2026, delete any wrong entry, unverified on devices)
 
 - Owner/Admin can also delete a wrong Khata discount, sale return, return

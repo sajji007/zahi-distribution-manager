@@ -31,7 +31,12 @@ class _CustomersScreenState extends State<CustomersScreen> {
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
-    final all = app.core.customers.listFor(app.actor!, q: q);
+    // Customers deleted earlier: their khata can still be opened (Owner/Admin, PC).
+    final deleted = !app.isFieldDevice && app.can(Perm.setup)
+        ? [for (final r in app.core.customers.listFor(app.actor!, q: q, includeArchived: true)) if (r['archived'] == 1) r]
+        : const <DbRow>[];
+    if (filter == 'deleted' && deleted.isEmpty && q.isEmpty) filter = 'all';
+    final all = filter == 'deleted' ? deleted : app.core.customers.listFor(app.actor!, q: q);
     final bals = {for (final r in all) r['id'] as String: customerBalance(app, r['id'] as String)};
     final sees = app.seesBalance;
     if (!sees) filter = 'all';
@@ -123,6 +128,11 @@ class _CustomersScreenState extends State<CustomersScreen> {
           ZPill(context.tr('udhaar'), selected: filter == 'due', onTap: () => setState(() => filter = 'due')),
           ZPill(key: const Key('cust_over_limit'), 'Over limit', selected: filter == 'over', onTap: () => setState(() => filter = 'over')),
           ZPill('Clear', selected: filter == 'clear', onTap: () => setState(() => filter = 'clear')),
+          if (deleted.isNotEmpty || filter == 'deleted')
+            ZPill(key: const Key('cust_deleted'), 'Deleted (${deleted.length})', selected: filter == 'deleted', onTap: () => setState(() {
+                  route = null; // its routes may not be in this list
+                  filter = 'deleted';
+                })),
           ],
           if (b2.isNotEmpty) ...[
             ZPill(app.db.setting('business_name') ?? 'Business 1', selected: biz == 1, onTap: () => setState(() => biz = biz == 1 ? null : 1)),
@@ -523,15 +533,28 @@ class _CustomerDetailState extends State<CustomerDetail> {
         ('customer_edit', Icons.edit_rounded, 1, 'Edit', () async {
           if (await showCustomerForm(context, existing: c)) setState(() {});
         }),
-      if (app.can(Perm.customersManage) && !app.isFieldDevice && app.can(Perm.setup))
+      if (c['archived'] == 1 && !app.isFieldDevice && app.can(Perm.setup))
+        ('customer_restore', Icons.restore_rounded, 2, 'Bring back', () {
+          final ok = guarded(context, () {
+            core.customers.setArchived(app.actor!, widget.customerId, false);
+            return true;
+          }, success: '${c['name']} is in the customer list again.');
+          if (ok == true) setState(() {});
+        })
+      else if (app.can(Perm.customersManage) && !app.isFieldDevice && app.can(Perm.setup))
         ('customer_delete', Icons.delete_rounded, 6, 'Delete', () async {
-          if (!await confirm(context, 'Delete ${c['name']}? A customer with sales or payments is archived instead, so the khata stays.') ||
+          // Not while the khata is open (his ask, after 1.4.23); the core says why.
+          if (core.customers.balance(widget.customerId) != 0) {
+            guarded(context, () => core.customers.delete(app.actor!, widget.customerId));
+            return;
+          }
+          if (!await confirm(context, 'Delete ${c['name']}? Old bills and payments stay in the reports, and the khata can still be opened under Customers > Deleted.') ||
               !context.mounted) {
             return;
           }
           final deleted = guarded(context, () => core.customers.delete(app.actor!, widget.customerId));
           if (deleted == null || !context.mounted) return;
-          toast(context, deleted ? 'Deleted.' : 'Archived: this customer has history, so the khata is kept.');
+          toast(context, deleted ? 'Deleted.' : 'Deleted. The old khata is under Customers > Deleted.');
           Navigator.of(context).pop();
         }),
       if (c['lat'] != null && c['lng'] != null)
