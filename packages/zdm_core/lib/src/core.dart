@@ -1,4 +1,5 @@
 import 'accounting/ledger.dart';
+import 'accounting/settle.dart';
 import 'containers/containers.dart';
 import 'field/field_team.dart';
 import 'context.dart';
@@ -31,6 +32,7 @@ class ZdmCore {
   final ZdmDatabase db;
   final Ctx ctx;
   late final Ledger ledger;
+  late final SettleService settle;
   late final ProductService products;
   late final StockService stock;
   late final ContainerService containers;
@@ -68,6 +70,7 @@ class ZdmCore {
     ctx.deviceLimit = license.deviceLimit;
     ctx.licensedModules = license.licensedModules;
     ledger = Ledger(ctx);
+    settle = SettleService(ctx, ledger);
     products = ProductService(ctx);
     stock = StockService(ctx, ledger);
     containers = ContainerService(ctx, ledger);

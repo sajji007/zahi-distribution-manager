@@ -94,12 +94,6 @@ Folders:
   keystore. Making the repo private again and/or rotating keys is undecided.
   Rotating the Android key would break in-place updates, so never do it
   without his clear yes and a plan.
-- NOTED, DO NOT BUILD until he says so (his point, after 1.4.21): Khata
-  settlement for customers and for staff, to adjust a payment or set right a
-  difference in the balance. Today a customer's khata only has "Khata
-  discount" (balance down, off profit) and "Return advance". Ask him before
-  building: should it go both ways (balance up and down), does the difference
-  count in profit, and who may do it (owner/admin only?).
 - The shop's logo with "KB" was sent to him as a file (27 Dec 2026); he sets it
   himself in Settings > Printer > Business. Never put the shop's logo in this
   public repo.
@@ -259,6 +253,16 @@ Money, profit and fresh start
   together) beside "Cash in hand" (drawer notes only), Owner/Admin only (after
   1.4.23). He wants money pages easy to understand: no debit/credit words where
   a plain button can do it.
+- Money put right in plain steps (he said put them all in, each with an On/Off
+  switch in Features, after 1.4.23): `SettleService` + `screens/money.dart`,
+  Owner/Admin only. Tap Cash in hand / Cash in bank on the home page: "Set real
+  amount" (difference to opening equity, or to profit when he picks short/extra)
+  and "Night cash count" (kept in the setting `cash_counts`; changes the app only
+  with the tick). Supplier khata > "Old balance" (`setOpening`, against opening
+  equity). Customer and staff khata > "Settlement" (both ways, difference in
+  profit). Home alert and Recovery list pill for shops with no payment for
+  7/15/30 days (`latePayers`, setting `late_days`). Entries are source types
+  `money_set` and `settlement`, deleted only through `SettleService.delete`.
 - Reports > Profit and accounts > Profit check (owner/admin).
 - Return sale (his ask, after 1.4.17): customer name or bill number on top,
   pick the bill, enter the return. Khata goes down, good stock comes back,
@@ -272,8 +276,7 @@ Money, profit and fresh start
   (logo, QR, old bills) are sent to phones only when they changed.
 - New Sale shows the customer's last rate of each item; the PC Sync screen shows
   each phone's app version, red when old (his picks, 1.4.19). Offered and not
-  picked yet: evening cash count, promise dates, double-entry warning, alert
-  for shops that have not paid for some days.
+  picked yet: promise dates, double-entry warning.
 - Tapping a bill (phone Old bills, PC khata and Activity) shows its items,
   quantity, rate and totals (his ask, after 1.4.18).
 - Activity has previous/next day and a date picker. Tapping a bill in a

@@ -11,18 +11,26 @@ import 'customers.dart';
 /// Shops with udhaar, oldest debt first, with a WhatsApp reminder for each
 /// one (sent one by one; WhatsApp opens with the message, you tap Send).
 class RecoveryListScreen extends StatefulWidget {
-  const RecoveryListScreen({super.key});
+  /// Opens on the shops that have not paid for some days.
+  final bool late;
+  const RecoveryListScreen({super.key, this.late = false});
   @override
   State<RecoveryListScreen> createState() => _RecoveryListScreenState();
 }
 
 class _RecoveryListScreenState extends State<RecoveryListScreen> {
   String? salesman;
+  late bool late = widget.late;
 
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
-    final rows = app.core.reports.recoveryList(app.actor!, salesmanId: salesman);
+    final canLate = app.featureOn('late_payers');
+    final onlyLate = late && canLate;
+    final days = app.core.reports.lateDays;
+    final rows = onlyLate
+        ? app.core.reports.latePayers(app.actor!, salesmanId: salesman)
+        : app.core.reports.recoveryList(app.actor!, salesmanId: salesman);
     final men = app.core.staff.all(kind: 'salesman');
     final today = app.core.ctx.today();
     final business = app.db.setting('business_name') ?? '';
@@ -52,6 +60,18 @@ class _RecoveryListScreenState extends State<RecoveryListScreen> {
             ],
             onChanged: (v) => setState(() => salesman = v),
           ),
+        if (canLate) ...[
+          const SizedBox(height: 8),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            ZPill('All udhaar', selected: !onlyLate, onTap: () => setState(() => late = false)),
+            ZPill('No payment for $days days', key: const Key('late_only'), selected: onlyLate, onTap: () => setState(() => late = true)),
+            // How many days count as late (Owner/Admin sets it for the business).
+            if (onlyLate && app.can(Perm.setup) && !app.viewOnly)
+              for (final d in const [7, 15, 30])
+                if (d != days)
+                  ZPill('$d days', key: Key('late_$d'), selected: false, onTap: () => setState(() => app.db.setSetting('late_days', '$d'))),
+          ]),
+        ],
         const SizedBox(height: 8),
         // The total udhaar is for the owner and admin only.
         Text(app.can(Perm.totalsView) ? '${rows.length} shops • ${rs(rows.fold<int>(0, (a, r) => a + (r['balance'] as int)))}' : '${rows.length} shops',
@@ -71,7 +91,9 @@ class _RecoveryListScreenState extends State<RecoveryListScreen> {
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                     Text('${r['customer']}', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700)),
-                    Text([r['route'], r['salesman'], '${r['oldest_days']} din purana'].where((x) => x != null).join(' • '),
+                    Text([r['route'], r['salesman'], onlyLate
+                        ? (r['last_paid'] == null ? 'Nothing paid yet, ${r['days']} days' : 'Last paid ${r['last_paid']}, ${r['days']} days')
+                        : '${r['oldest_days']} din purana'].where((x) => x != null).join(' • '),
                         maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Z.sub(context), fontSize: 12)),
                   ]),
                 ),

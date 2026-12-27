@@ -261,7 +261,7 @@ class TeamService {
     actor.require(Perm.reportsView);
     final u = userId == null ? '' : ' AND x.created_by = ?';
     final args = <Object?>[];
-    for (var i = 0; i < 10; i++) {
+    for (var i = 0; i < 11; i++) {
       args.addAll([from, to]);
       if (userId != null) args.add(userId);
     }
@@ -298,6 +298,13 @@ SELECT y.*, us.display_name by_name FROM (
   UNION ALL
   SELECT 'refund', x.id, x.refund_no, x.date, c.name, x.amount, 'posted', x.created_by, x.created_at
     FROM customer_refunds x JOIN customers c ON c.id = x.customer_id WHERE x.kind = 'advance' AND x.date BETWEEN ? AND ?$u
+  UNION ALL
+  SELECT je.source_type, je.id, je.entry_no, je.date,
+    COALESCE((SELECT c.name FROM journal_lines l JOIN customers c ON c.id = l.party_id WHERE l.entry_id = je.id AND l.party_type = 'customer'),
+      (SELECT s.name FROM journal_lines l JOIN staff s ON s.id = l.party_id WHERE l.entry_id = je.id AND l.party_type = 'staff' LIMIT 1), je.memo),
+    (SELECT SUM(debit) FROM journal_lines l WHERE l.entry_id = je.id),
+    CASE WHEN je.reversed_by IS NULL THEN 'posted' ELSE 'cancelled' END, je.created_by, je.created_at FROM journal_entries je
+    WHERE je.source_type IN ('settlement'${actor.can(Perm.totalsView) ? ",'money_set'" : ''}) AND je.date BETWEEN ? AND ?${u.replaceAll('x.', 'je.')}
 ) y LEFT JOIN users us ON us.id = y.created_by WHERE y.status NOT IN ('cancelled','reversed') ORDER BY y.created_at DESC LIMIT 500''', args);
   }
 

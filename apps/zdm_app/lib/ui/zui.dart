@@ -541,10 +541,21 @@ class HeroBanner extends StatelessWidget {
   final String label;
   final String value;
   final List<(String, String)> minis;
+  /// What each of [minis] opens when tapped; null = nothing.
+  final List<VoidCallback?> taps;
   final List<Color>? _colors;
   List<Color> get colors => _colors ?? Z.green;
   final Widget? badge;
-  const HeroBanner({super.key, required this.label, required this.value, this.minis = const [], List<Color>? colors, this.badge}) : _colors = colors;
+  const HeroBanner({super.key, required this.label, required this.value, this.minis = const [], this.taps = const [], List<Color>? colors, this.badge}) : _colors = colors;
+
+  VoidCallback? _tap(int i) => i < taps.length ? taps[i] : null;
+
+  /// A figure's name; one that opens a page has a small arrow
+  /// (not on the phone, where it would cut the name).
+  Widget _miniLabel(int i, TextStyle style) => Row(mainAxisSize: MainAxisSize.min, children: [
+        Flexible(child: Text(minis[i].$1, maxLines: 1, overflow: TextOverflow.ellipsis, style: style)),
+        if (_tap(i) != null && !Z.compact) const Icon(Icons.chevron_right_rounded, color: Colors.white, size: 15),
+      ]);
 
   @override
   Widget build(BuildContext context) {
@@ -575,18 +586,20 @@ class HeroBanner extends StatelessWidget {
                 for (var i = 0; i < minis.length; i++) ...[
                   if (i > 0) const SizedBox(width: 10),
                   Expanded(
-                    child: Container(
+                    child: GestureDetector(
+                      onTap: _tap(i),
+                      child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                       decoration: BoxDecoration(color: Colors.white.withValues(alpha: .18), borderRadius: BorderRadius.circular(14)),
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(minis[i].$1, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white, fontSize: 11)),
+                        _miniLabel(i, const TextStyle(color: Colors.white, fontSize: 11)),
                         FittedBox(
                           fit: BoxFit.scaleDown,
                           alignment: AlignmentDirectional.centerStart,
                           child: Text(minis[i].$2, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15)),
                         ),
                       ]),
-                    ),
+                    )),
                   ),
                 ],
               ]),
@@ -616,14 +629,17 @@ class HeroBanner extends StatelessWidget {
             Row(children: [
               for (var i = 0; i < minis.length; i++)
                 Expanded(
-                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(minis[i].$1, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70, fontSize: 10.5)),
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _tap(i),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    _miniLabel(i, const TextStyle(color: Colors.white70, fontSize: 10.5)),
                     FittedBox(
                       fit: BoxFit.scaleDown,
                       alignment: AlignmentDirectional.centerStart,
                       child: Text(minis[i].$2, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700, fontSize: 13)),
                     ),
-                  ]),
+                  ])),
                 ),
             ]),
           ],

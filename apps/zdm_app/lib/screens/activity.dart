@@ -165,6 +165,7 @@ const entryLabels = {
   'invoice': 'Sale', 'payment': 'Payment with sale', 'recovery': 'Recovery', 'expense': 'Expense',
   'order': 'Order', 'cash_handover': 'Cash to office', 'supplier_payment': 'Supplier payment', 'bank_transfer': 'Cash to bank',
   'credit_note': 'Khata discount', 'sales_return': 'Sale return', 'refund': 'Return advance', 'opening': 'Opening balance',
+  'settlement': 'Settlement', 'money_set': 'Cash/bank set',
 };
 
 /// Edit or delete one entry (Activity, Expenses, Recovery and other screens).
@@ -190,11 +191,11 @@ Future<bool> editEntry(BuildContext context, Map<String, Object?> r) async {
     'invoice' => app.can(Perm.accountingReverse) || app.can(Perm.salesCreate),
     'order' => app.can(Perm.ordersApprove),
     'recovery' || 'expense' || 'cash_handover' || 'supplier_payment' || 'bank_transfer' ||
-    'credit_note' || 'sales_return' || 'refund' || 'opening' => owner,
+    'credit_note' || 'sales_return' || 'refund' || 'opening' || 'settlement' || 'money_set' => owner,
     _ => false,
   };
   // Amount edit for money entries. A sale or a return is deleted and made again.
-  final canEdit = canDelete && !const {'invoice', 'order', 'sales_return'}.contains(type);
+  final canEdit = canDelete && !const {'invoice', 'order', 'sales_return', 'settlement', 'money_set'}.contains(type);
   final canPrint = type == 'invoice' || type == 'recovery' || type == 'payment';
   if (!canDelete && !canPrint) {
     toast(context, 'You cannot change this entry.');
@@ -328,6 +329,8 @@ Future<bool> editEntry(BuildContext context, Map<String, Object?> r) async {
             core.sales.deleteCreditNote(app.actor!, id, why, newAmount: choice == 'edit' ? newAmount : null);
           case 'refund':
             core.sales.deleteRefund(app.actor!, id, why, newAmount: choice == 'edit' ? newAmount : null);
+          case 'settlement' || 'money_set':
+            core.settle.delete(app.actor!, id, why);
           case 'sales_return':
             core.sales.deleteReturn(app.actor!, id, why);
           case 'opening':

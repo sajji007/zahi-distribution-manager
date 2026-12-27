@@ -5,6 +5,7 @@ import '../i18n.dart';
 import '../state.dart';
 import '../ui/widgets.dart';
 import '../ui/zui.dart';
+import 'money.dart' show canSettle, settleDialog;
 import 'purchase_detail.dart' show askReason;
 
 /// "we owe Rs 500", "took Rs 500 in advance" or "khata clear".
@@ -172,6 +173,10 @@ class _StaffKhataScreenState extends State<StaffKhataScreen> {
                 onPressed: () => then(paySalaryDialog(context, widget.staffId))),
             OutlinedButton.icon(key: const Key('staff_give'), icon: const Icon(Icons.account_balance_wallet), label: const Text('Give money'),
                 onPressed: () => then(giveMoneyDialog(context, widget.staffId))),
+            if (canSettle(app))
+              OutlinedButton.icon(key: const Key('staff_settle'), icon: const Icon(Icons.balance_rounded), label: const Text('Settlement'),
+                  onPressed: () => then(settleDialog(context, name: '${s['name']}', balance: bal, up: 'We owe', down: 'Taken in advance',
+                      save: (b, why) => app.core.settle.settleStaff(app.actor!, widget.staffId, b, why)))),
           ]),
         ),
         if (owner) const Padding(padding: EdgeInsets.all(4), child: Text('Tap an entry to delete it if it is wrong.')),
@@ -183,10 +188,13 @@ class _StaffKhataScreenState extends State<StaffKhataScreen> {
           onTap: owner
               ? (r) async {
                   if (r['can_delete'] != true) return toast(context, 'This entry cannot be deleted here.');
-                  final why = await askReason(context, 'Delete "${r['memo']}"?', action: 'Delete', note: 'The money goes back to cash or bank.');
+                  final why = await askReason(context, 'Delete "${r['memo']}"?', action: 'Delete', 
+                      note: r['source_type'] == 'settlement' ? 'The khata goes back as it was.' : 'The money goes back to cash or bank.');
                   if (why == null || !context.mounted) return;
                   final ok = guarded(context, () {
-                    staff.cancelEntry(app.actor!, r['id'] as String, why);
+                    r['source_type'] == 'settlement'
+                        ? app.core.settle.delete(app.actor!, r['id'] as String, why)
+                        : staff.cancelEntry(app.actor!, r['id'] as String, why);
                     return true;
                   }, success: 'Deleted.');
                   if (ok == true) setState(() {});

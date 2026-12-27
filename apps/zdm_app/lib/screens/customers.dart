@@ -7,6 +7,7 @@ import '../state.dart';
 import '../ui/zui.dart';
 import '../ui/documents.dart';
 import '../ui/widgets.dart';
+import 'money.dart' show canSettle, settleDialog;
 import 'activity.dart';
 import '../ui/proof.dart';
 import 'customer_prices.dart';
@@ -520,6 +521,11 @@ class _CustomerDetailState extends State<CustomerDetail> {
         ('khata_discount', Icons.percent_rounded, 4, 'Khata discount', () => _khataEntry(context, bal, refund: false)),
       if (!app.isFieldDevice && sees && app.can(Perm.refunds) && bal < 0)
         ('return_advance', Icons.undo_rounded, 2, 'Return advance', () => _khataEntry(context, -bal, refund: true)),
+      if (sees && canSettle(app))
+        ('khata_settle', Icons.balance_rounded, 1, 'Settlement', () async {
+          if (await settleDialog(context, name: '${c['name']}', balance: bal, up: 'Shop owes us', down: 'Advance with us',
+              save: (b, why) => core.settle.settleCustomer(app.actor!, widget.customerId, b, why))) setState(() {});
+        }),
       ('customer_whatsapp', Icons.chat_rounded, 5, context.tr('whatsapp'),
           () => openWhatsApp(context, c['whatsapp'] as String? ?? c['mobile'] as String?,
               sees ? WhatsApp.render('reminder', app.lang, {'customer': c['name'], 'balance': bal, 'business': business}) : '')),
@@ -725,6 +731,11 @@ class _CustomerDetailState extends State<CustomerDetail> {
         'party': app.core.customers.get(widget.customerId)['name'], 'date': x['date'], 'by_name': x['by_name'],
       });
       if (changed && context.mounted) setState(() {});
+      return;
+    }
+    if (line['source_type'] == 'settlement') {
+      final e = app.core.settle.entries(entryId: line['id'] as String).firstOrNull;
+      if (e != null && await editEntry(context, {...e, 'status': ''}) && context.mounted) setState(() {});
       return;
     }
     if (line['source_type'] != 'receipt') {

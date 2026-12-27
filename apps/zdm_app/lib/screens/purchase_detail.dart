@@ -5,6 +5,7 @@ import '../i18n.dart';
 import '../state.dart';
 import '../ui/widgets.dart';
 import '../ui/zui.dart';
+import 'money.dart' show supplierOldBalanceDialog;
 import 'purchases.dart';
 
 /// Asks for a reason (3+ letters). Null when cancelled.
@@ -250,6 +251,7 @@ class _SupplierKhataScreenState extends State<SupplierKhataScreen> {
     final s = core.suppliers.get(widget.supplierId);
     final rows = core.suppliers.statement(widget.supplierId).reversed.toList();
     final bal = core.suppliers.balance(widget.supplierId);
+    final oldBalance = app.featureOn('supplier_old_balance') && !app.viewOnly && app.can(Perm.setup) && app.can(Perm.suppliersManage);
     void refresh() {
       if (mounted) setState(() {});
     }
@@ -277,6 +279,21 @@ class _SupplierKhataScreenState extends State<SupplierKhataScreen> {
               ),
             ),
           ),
+        if (oldBalance)
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: OutlinedButton.icon(
+                key: const Key('supplier_old_balance'),
+                icon: const Icon(Icons.history_rounded),
+                label: const Text('Old balance'),
+                onPressed: () async {
+                  if (await supplierOldBalanceDialog(context, widget.supplierId)) refresh();
+                },
+              ),
+            ),
+          ),
         const Padding(padding: EdgeInsets.all(4), child: Text('Tap a bill to open it, or a payment to change it.')),
         RowsTable(
           rows: rows.take(500).toList(),
@@ -289,6 +306,8 @@ class _SupplierKhataScreenState extends State<SupplierKhataScreen> {
             } else if (r['source_type'] == 'supplier_payment' && app.can(Perm.setup)) {
               final p = core.suppliers.payments(supplierId: widget.supplierId, limit: 100000).where((p) => p['id'] == r['source_id']).firstOrNull;
               if (p != null && await editSupplierPayment(context, p)) refresh();
+            } else if (r['source_type'] == 'opening_supplier' && oldBalance) {
+              if (await supplierOldBalanceDialog(context, widget.supplierId)) refresh();
             }
           },
         ),

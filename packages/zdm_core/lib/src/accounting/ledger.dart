@@ -276,6 +276,9 @@ class Ledger {
     };
   }
 
+  /// True when a fresh start already took this entry out of today's [group].
+  bool clearedByFreshStart(String entryId, String group) => _clearedSince(entryId).contains(group);
+
   List<Map> _resets() => (jsonDecode(db.setting('fresh_resets') ?? '[]') as List).cast<Map>();
 
   /// Fresh start: sets the balances of [groups] to 0 against opening equity.

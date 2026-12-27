@@ -12,6 +12,18 @@
   figure is put right by typing the right one.
 - Home page: "Cash in bank" beside "Cash in hand" (Owner/Admin): bank, JazzCash
   and Easypaisa together.
+- Home page: tap "Cash in hand" or "Cash in bank" for one "Cash and bank" page
+  (Owner/Admin): "Set real amount" makes the app show what is really there (old
+  or own money, or short/extra that counts in profit). A wrong one can be deleted.
+- Night cash count on the same page: counted cash beside what the app says, kept
+  for every night.
+- Supplier khata > Old balance: what we owed from before the app, also for a
+  supplier already in the list. Cash, stock and profit do not change.
+- Settlement in customer and staff khata: type the agreed balance, up or down.
+  The difference counts in profit; it can be deleted from the khata.
+- Home page tells how many shops paid nothing for 15 days or more (7, 15 or 30
+  in Recovery list), with a WhatsApp reminder for each.
+- Each of these has its own switch in Settings > Features.
 - PC: new dark, easy to read colours. Navy Blue is the default; Dark Green, Deep
   Blue, Deep Indigo, Teal, Maroon and Black and Orange are in Settings >
   Language and look. Text is bolder, bigger and near black. The phone looks the

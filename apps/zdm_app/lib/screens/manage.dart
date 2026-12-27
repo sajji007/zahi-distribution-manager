@@ -743,7 +743,7 @@ class _AccountsTabState extends State<_AccountsTab> {
           FilledButton.tonalIcon(
               key: const Key('cash_to_bank'),
               onPressed: () async {
-                if (await _cashBankForm(context)) setState(() {});
+                if (await cashBankDialog(context)) setState(() {});
               },
               icon: const Icon(Icons.account_balance),
               label: const Text('Cash to bank')),
@@ -868,67 +868,6 @@ class _AccountsTabState extends State<_AccountsTab> {
     return ok ?? false;
   }
 
-  /// Money moved between cash in hand and the bank, both ways.
-  Future<bool> _cashBankForm(BuildContext context) async {
-    final app = AppScope.read(context);
-    final l = app.core.ledger;
-    final amount = TextEditingController();
-    final note = TextEditingController();
-    var toBank = true;
-    String? entryId;
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (c) => StatefulBuilder(
-        builder: (c, set) => ZDialog(
-          title: const Text('Cash and bank'),
-          content: SizedBox(
-            width: 420,
-            child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text('Cash in hand: ${rs(l.balance(Acc.cash))}   •   Bank: ${rs(l.balance(Acc.bank))}'),
-              const SizedBox(height: 8),
-              SegmentedButton<bool>(
-                segments: const [
-                  ButtonSegment(value: true, label: Text('Cash to bank')),
-                  ButtonSegment(value: false, label: Text('Bank to cash')),
-                ],
-                selected: {toBank},
-                onSelectionChanged: (v) => set(() => toBank = v.first),
-              ),
-              MoneyField(controller: amount, label: context.tr('amount'), required: true),
-              TextField(controller: note, decoration: const InputDecoration(labelText: 'Note (bank name, slip no.)')),
-            ]),
-          ),
-          actions: [
-            OutlinedButton(onPressed: () => Navigator.pop(c, false), child: Text(context.tr('cancel'))),
-            FilledButton(
-              key: const Key('cash_bank_save'),
-              onPressed: () {
-                final amt = paisa(amount);
-                if (amt <= 0) return toast(c, 'Enter the amount', error: true);
-                final memo = '${toBank ? 'Cash to bank' : 'Bank to cash'}${note.text.trim().isEmpty ? '' : ': ${note.text.trim()}'}';
-                final r = guarded(c, () => l.manualJournal(app.actor!, date: app.core.ctx.today(), memo: memo, lines: [
-                      JLine.dr(toBank ? Acc.bank : Acc.cash, amt),
-                      JLine.cr(toBank ? Acc.cash : Acc.bank, amt),
-                    ]));
-                if (r != null) {
-                  entryId = toBank ? r : null;
-                  Navigator.pop(c, true);
-                }
-              },
-              child: Text(context.tr('save')),
-            ),
-          ],
-        ),
-      ),
-    );
-    // Printer settings "Deposit slips" on: print the bank deposit slip.
-    if (ok == true && entryId != null && app.core.printing.depositSlips && context.mounted) {
-      await showDocument(context, (lang) => app.core.printing.bankDepositSlip(app.actor!, entryId!, lang: lang),
-          fileName: 'Bank deposit slip');
-    }
-    return ok ?? false;
-  }
-
   Future<bool> _accountForm(BuildContext context) async {
     final app = AppScope.read(context);
     final code = TextEditingController();
@@ -1012,4 +951,65 @@ class RouteSheetScreen extends StatelessWidget {
       ]),
     );
   }
+}
+
+/// Money moved between cash in hand and the bank, both ways.
+Future<bool> cashBankDialog(BuildContext context) async {
+  final app = AppScope.read(context);
+  final l = app.core.ledger;
+  final amount = TextEditingController();
+  final note = TextEditingController();
+  var toBank = true;
+  String? entryId;
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (c) => StatefulBuilder(
+      builder: (c, set) => ZDialog(
+        title: const Text('Cash and bank'),
+        content: SizedBox(
+          width: 420,
+          child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text('Cash in hand: ${rs(l.balance(Acc.cash))}   •   Bank: ${rs(l.balance(Acc.bank))}'),
+            const SizedBox(height: 8),
+            SegmentedButton<bool>(
+              segments: const [
+                ButtonSegment(value: true, label: Text('Cash to bank')),
+                ButtonSegment(value: false, label: Text('Bank to cash')),
+              ],
+              selected: {toBank},
+              onSelectionChanged: (v) => set(() => toBank = v.first),
+            ),
+            MoneyField(controller: amount, label: context.tr('amount'), required: true),
+            TextField(controller: note, decoration: const InputDecoration(labelText: 'Note (bank name, slip no.)')),
+          ]),
+        ),
+        actions: [
+          OutlinedButton(onPressed: () => Navigator.pop(c, false), child: Text(context.tr('cancel'))),
+          FilledButton(
+            key: const Key('cash_bank_save'),
+            onPressed: () {
+              final amt = paisa(amount);
+              if (amt <= 0) return toast(c, 'Enter the amount', error: true);
+              final memo = '${toBank ? 'Cash to bank' : 'Bank to cash'}${note.text.trim().isEmpty ? '' : ': ${note.text.trim()}'}';
+              final r = guarded(c, () => l.manualJournal(app.actor!, date: app.core.ctx.today(), memo: memo, lines: [
+                    JLine.dr(toBank ? Acc.bank : Acc.cash, amt),
+                    JLine.cr(toBank ? Acc.cash : Acc.bank, amt),
+                  ]));
+              if (r != null) {
+                entryId = toBank ? r : null;
+                Navigator.pop(c, true);
+              }
+            },
+            child: Text(context.tr('save')),
+          ),
+        ],
+      ),
+    ),
+  );
+  // Printer settings "Deposit slips" on: print the bank deposit slip.
+  if (ok == true && entryId != null && app.core.printing.depositSlips && context.mounted) {
+    await showDocument(context, (lang) => app.core.printing.bankDepositSlip(app.actor!, entryId!, lang: lang),
+        fileName: 'Bank deposit slip');
+  }
+  return ok ?? false;
 }

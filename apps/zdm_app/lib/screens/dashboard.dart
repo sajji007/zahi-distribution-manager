@@ -8,7 +8,9 @@ import '../ui/send_list.dart';
 import '../ui/widgets.dart';
 import '../ui/zui.dart';
 import 'customers.dart' show receivePayment;
+import 'money.dart';
 import 'purchases.dart' show PurchaseForm, pickAndPaySupplier;
+import 'recovery_list.dart';
 import 'shell.dart' show ShellNav;
 
 class DashboardScreen extends StatefulWidget {
@@ -117,11 +119,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
     // 1.4.11: owner/admin alerts (also on the owner phone's Office screen).
     final owner = app.can(Perm.totalsView);
     final targets = owner ? app.core.reports.salesmanTargets(app.actor!) : const <Map<String, Object?>>[];
+    final late = owner && app.seesBalance && app.featureOn('late_payers')
+        ? app.core.reports.latePayers(app.actor!)
+        : const <Map<String, Object?>>[];
     final alerts = <Widget>[
       if (owner && n('low_stock_items') > 0)
         _alert(context, Icons.inventory_2_outlined, '${n('low_stock_items')} item(s) low in stock: add a purchase', () => go('stock')),
       if (owner && n('over_limit_shops') > 0)
         _alert(context, Icons.credit_card_off_outlined, '${n('over_limit_shops')} shop(s) above their credit limit', () => go('customers')),
+      if (late.isNotEmpty)
+        _alert(context, Icons.hourglass_bottom_rounded,
+            '${late.length} shop(s) paid nothing for ${app.core.reports.lateDays} days or more', () => Navigator.of(context)
+                .push(MaterialPageRoute<void>(builder: (_) => AppScope(state: app, child: const RecoveryListScreen(late: true))))
+                .then((_) { if (mounted) setState(() {}); }), key: const Key('late_shops')),
       if (n('below_cost_today') > 0 && app.can(Perm.pricesView))
         _alert(context, Icons.warning_amber_rounded, '${n('below_cost_today')} item(s) sold below cost today', () => go('reports')),
       if (n('orders_late') > 0)
@@ -131,7 +141,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
             '${dues.length} supplier payment(s) due soon: ${dues.map((r) => r['supplier']).take(3).join(', ')}', () => go('supplier_dues')),
     ];
 
+    // Cash and bank open one page to put a difference right (his ask, after 1.4.23).
+    final money = canOpenMoney(app) ? () => openMoney(context, () { if (mounted) setState(() {}); }) : null;
+    final bank = d.containsKey('bank_and_wallets') && app.featureOn('bank_card');
     final hero = HeroBanner(
+      taps: [null, null, if (d.containsKey('cash_in_hand')) money, if (bank) money],
       label: '${context.tr('today_sales')} • ${d['date']}',
       value: rs(d['sales_today']),
       badge: const Icon(Icons.trending_up_rounded, color: Colors.white),
@@ -140,7 +154,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         (context.tr('expenses'), rs(d['expenses_today'])),
         if (d.containsKey('cash_in_hand')) (context.tr('cash_in_hand'), rs(d['cash_in_hand'])),
         // His ask, after 1.4.23: bank, JazzCash and Easypaisa together, beside the cash.
-        if (d.containsKey('bank_and_wallets')) (context.tr('cash_in_bank'), rs(d['bank_and_wallets'])),
+        if (bank) (context.tr('cash_in_bank'), rs(d['bank_and_wallets'])),
       ],
     );
 
@@ -290,7 +304,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
-  Widget _alert(BuildContext context, IconData icon, String text, VoidCallback onTap) => Material(
+  Widget _alert(BuildContext context, IconData icon, String text, VoidCallback onTap, {Key? key}) => Material(
+        key: key,
         color: Colors.amber.withValues(alpha: .14),
         borderRadius: BorderRadius.circular(12),
         child: InkWell(

@@ -251,6 +251,12 @@ class SetupService {
     'rate_list_whatsapp': 'Rate list on WhatsApp',
     'day_summary_whatsapp': "Today's summary on WhatsApp",
     'khata_pdf': 'Customer khata PDF',
+    'bank_card': 'Cash in bank on the home page',
+    'real_money': 'Set the real cash and bank amount',
+    'supplier_old_balance': 'Supplier old balance',
+    'khata_settlement': 'Khata settlement (customers and staff)',
+    'cash_count': 'Night cash count',
+    'late_payers': 'Shops that have not paid for some days',
   };
 
   Set<String> featuresOff() => {

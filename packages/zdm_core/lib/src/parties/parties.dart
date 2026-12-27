@@ -341,15 +341,42 @@ class SupplierService {
         'phone': phone, 'whatsapp': whatsapp, 'address': address, 'city': city,
         'payment_terms_days': paymentTermsDays, 'created_at': ctx.now(),
       });
-      if (openingBalance != 0) {
-        final lines = openingBalance > 0
-            ? [JLine.dr(Acc.openingEquity, openingBalance), JLine.cr(Acc.payable, openingBalance, partyType: 'supplier', partyId: sid)]
-            : [JLine.dr(Acc.payable, -openingBalance, partyType: 'supplier', partyId: sid), JLine.cr(Acc.openingEquity, -openingBalance)];
-        ledger.post(date: ctx.today(), sourceType: 'opening_supplier', sourceId: sid,
-            sourceKey: 'opening_supplier:$sid', memo: 'Opening balance', createdBy: actor.userId, lines: lines);
-      }
+      if (openingBalance != 0) _postOpening(actor, sid, openingBalance);
       ctx.audit(actor, 'supplier.create', entity: 'supplier', entityId: sid);
       return sid;
+    });
+  }
+
+  void _postOpening(Actor actor, String id, int amount, {String? date}) {
+    final n = db.intOf("SELECT COUNT(*) FROM journal_entries WHERE source_type = 'opening_supplier' AND source_id = ?", [id]);
+    ledger.post(date: date ?? ctx.today(), sourceType: 'opening_supplier', sourceId: id,
+        sourceKey: 'opening_supplier:$id${n == 0 ? '' : ':$n'}', memo: 'Opening balance', createdBy: actor.userId,
+        lines: amount > 0
+            ? [JLine.dr(Acc.openingEquity, amount), JLine.cr(Acc.payable, amount, partyType: 'supplier', partyId: id)]
+            : [JLine.dr(Acc.payable, -amount, partyType: 'supplier', partyId: id), JLine.cr(Acc.openingEquity, -amount)]);
+  }
+
+  /// The old balance counted in this supplier's khata now, or null. One a
+  /// fresh start cleared does not count. Minus = our advance.
+  Row? opening(String id) => db.query(
+      'SELECT e.id, e.date, l.credit - l.debit amount FROM journal_entries e '
+      "JOIN journal_lines l ON l.entry_id = e.id AND l.party_type = 'supplier' "
+      "WHERE e.source_type = 'opening_supplier' AND e.source_id = ? AND e.reversed_by IS NULL ORDER BY e.rowid DESC",
+      [id]).where((o) => !ledger.clearedByFreshStart(o['id'] as String, 'supplier')).firstOrNull;
+
+  /// Sets what we owed from before the app (his ask, after 1.4.23); 0 takes it
+  /// away. Bills and payments stay; cash, stock and profit do not change.
+  void setOpening(Actor actor, String id, int amount) {
+    actor.require(Perm.setup);
+    actor.require(Perm.suppliersManage);
+    ctx.guardWrite();
+    final s = get(id), was = opening(id);
+    if ((was?['amount'] as int? ?? 0) == amount) return;
+    db.tx(() {
+      if (was != null) ledger.takeBack(was['id'] as String, reason: 'Old balance changed', createdBy: actor.userId);
+      if (amount != 0) _postOpening(actor, id, amount, date: was?['date'] as String?);
+      ctx.audit(actor, 'supplier.old_balance', entity: 'supplier', entityId: id,
+          details: {'supplier': s['name'], 'amount': was?['amount'] ?? 0, 'new_amount': amount});
     });
   }
 
@@ -661,7 +688,8 @@ class StaffService {
           return {
             'id': r['id'], 'date': r['date'], 'memo': r['memo'], 'earned': (r['change'] as int) + given, 'given': given,
             'balance': run += r['change'] as int,
-            'can_delete': '${r['source_type']}'.startsWith('staff_') && r['reversed_by'] == null,
+            'source_type': r['source_type'],
+            'can_delete': ('${r['source_type']}'.startsWith('staff_') || r['source_type'] == 'settlement') && r['reversed_by'] == null,
           };
         }(),
     ];

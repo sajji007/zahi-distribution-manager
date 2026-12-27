@@ -325,6 +325,48 @@ class ReportService {
 
   /// Shops to collect from: every customer with udhaar, oldest debt first.
   /// [salesmanId] limits it to one salesman's shops.
+  /// Days without a payment before a shop is on the late list.
+  int get lateDays => int.tryParse(db.setting('late_days') ?? '') ?? 15;
+
+  /// Shops with udhaar that paid nothing for [days] days or more (his ask,
+  /// after 1.4.23), longest first. The days count from the last payment, or
+  /// from when the udhaar began if that is later.
+  List<Row> latePayers(Actor actor, {int? days, String? salesmanId}) {
+    actor.require(Perm.reportsView);
+    actor.require(Perm.balanceView);
+    final today = DateTime.parse(ctx.today()), min = days ?? lateDays;
+    final lines = <String, List<Row>>{};
+    for (final l in db.query(
+        'SELECT l.party_id pid, e.id, e.date, e.source_type, e.source_id, e.reversed_by, l.debit, l.credit FROM journal_lines l '
+        "JOIN journal_entries e ON e.id = l.entry_id WHERE l.account_id = ?1 AND l.party_type = 'customer' AND l.party_id IN "
+        "(SELECT party_id FROM journal_lines WHERE account_id = ?1 AND party_type = 'customer' GROUP BY party_id HAVING SUM(debit - credit) > 0) "
+        'ORDER BY e.date, e.created_at, e.rowid', [ledger.id(Acc.receivable)])) {
+      (lines[l['pid'] as String] ??= []).add(l);
+    }
+    final out = <Row>[];
+    for (final c in db.query('SELECT c.id, c.name customer, c.mobile, c.salesman_id, r.name route, s.name salesman FROM customers c '
+        'LEFT JOIN routes r ON r.id = c.route_id LEFT JOIN staff s ON s.id = c.salesman_id WHERE c.archived = 0')) {
+      final own = lines[c['id']];
+      if (own == null || (salesmanId != null && c['salesman_id'] != salesmanId)) continue;
+      var run = 0;
+      String? since, paid;
+      for (final l in Ledger.withoutDeleted(own)) {
+        final before = run;
+        run += (l['debit'] as int) - (l['credit'] as int);
+        if (before <= 0 && run > 0) since = l['date'] as String;
+        if (l['source_type'] == 'receipt' && (l['credit'] as int) > 0) paid = since = l['date'] as String;
+      }
+      if (run <= 0 || since == null) continue;
+      final n = today.difference(DateTime.parse(since)).inDays;
+      if (n >= min) out.add({...c, 'balance': run, 'days': n, 'last_paid': paid});
+    }
+    out.sort((x, y) {
+      final d = (y['days'] as int).compareTo(x['days'] as int);
+      return d != 0 ? d : (y['balance'] as int).compareTo(x['balance'] as int);
+    });
+    return out;
+  }
+
   List<Row> recoveryList(Actor actor, {String? salesmanId}) {
     actor.require(Perm.reportsView);
     actor.require(Perm.balanceView);
