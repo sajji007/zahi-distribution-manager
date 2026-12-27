@@ -100,10 +100,9 @@ Folders:
   discount" (balance down, off profit) and "Return advance". Ask him before
   building: should it go both ways (balance up and down), does the difference
   count in profit, and who may do it (owner/admin only?).
-- NOTED, not done (his point, after 1.4.21): the shop's own logo picture (the
-  one set in Printer settings, not the app's) has "KBP" in its bottom strip;
-  it must say only "KB". Needs the logo file from him; no app change. Never
-  put the shop's logo in this public repo.
+- The shop's logo with "KB" was sent to him as a file (27 Dec 2026); he sets it
+  himself in Settings > Printer > Business. Never put the shop's logo in this
+  public repo.
 - License not yet activated on his PC.
 - "Changaway" (a word he used once) meaning still unclear.
 - ZDM Cloud not deployed. Each customer would get their own free Cloudflare
