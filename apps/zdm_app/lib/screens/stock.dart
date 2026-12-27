@@ -6,6 +6,7 @@ import '../state.dart';
 import '../ui/zui.dart';
 import '../ui/lines.dart';
 import '../ui/widgets.dart';
+import 'opening_stock.dart';
 import 'purchases.dart' show PurchaseForm;
 import 'stock_count.dart';
 
@@ -78,6 +79,27 @@ class _StockScreenState extends State<StockScreen> {
                     ),
                   ),
                 ),
+                // His ask, after 1.4.23: old godown stock without touching cash, supplier or profit.
+                if (app.can(Perm.setup) && !app.viewOnly && core.stock.warehouses().isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: FilledButton.icon(
+                        key: const Key('opening_stock'),
+                        onPressed: () async {
+                          final w = core.stock.warehouses();
+                          final l = w.length == 1 ? w.first : await pickRow(context, context.tr('warehouse'), w, (r) => r['name'] as String);
+                          if (l == null || !context.mounted) return;
+                          await Navigator.of(context)
+                              .push(MaterialPageRoute<void>(builder: (_) => AppScope(state: app, child: OpeningStockScreen(locationId: l['id'] as String))));
+                          if (mounted) setState(() {});
+                        },
+                        icon: const Icon(Icons.warehouse_rounded),
+                        label: Text(context.tr('opening_stock')),
+                      ),
+                    ),
+                  ),
                 // 1.4.8: low stock with a buying plan, one tap from Stock.
                 if (core.stock.lowStock().isNotEmpty)
                   Padding(

@@ -68,7 +68,12 @@ class ReportService {
       if (actor.can(Perm.totalsView)) out['receivables'] = ledger.balance(Acc.receivable);
       out['payables'] = -ledger.balance(Acc.payable);
       out['cash_in_hand'] = ledger.balanceBySubtype('cash');
-      out['bank_and_wallets'] = ledger.balance(Acc.bank) + ledger.balance(Acc.jazzcash) + ledger.balance(Acc.easypaisa);
+      // Money in the bank and wallets: a company total, so Owner/Admin only.
+      if (actor.can(Perm.totalsView)) {
+        out['bank_balance'] = ledger.balance(Acc.bank);
+        out['wallets_balance'] = ledger.balance(Acc.jazzcash) + ledger.balance(Acc.easypaisa);
+        out['bank_and_wallets'] = (out['bank_balance'] as int) + (out['wallets_balance'] as int);
+      }
       out['inventory_value'] = stock.inventoryValue();
       out['deposits_held'] = -ledger.balance(Acc.deposits);
       final pl = ledger.profitLoss(from: '$month-01', to: d);

@@ -86,6 +86,8 @@ List<Widget> _owner(BuildContext context, Map<String, Object?> o) {
       tile(Icons.calendar_month, context.tr('sales_month'), dash['sales_month']),
       if (dash['receivables'] != null) tile(Icons.account_balance_wallet, context.tr('receivables'), dash['receivables']),
       if (dash['cash_in_hand'] != null) tile(Icons.payments, context.tr('cash_in_hand'), dash['cash_in_hand']),
+      if (dash['bank_and_wallets'] != null)
+        tile(Icons.account_balance, context.tr((dash['wallets_balance'] ?? 0) == 0 ? 'bank' : 'bank_wallets'), dash['bank_and_wallets']),
       if (dash['net_profit_month'] != null) tile(Icons.trending_up, context.tr('net_profit_month'), dash['net_profit_month']),
       tile(Icons.assignment, context.tr('orders'), dash['orders_pending'], money: false),
     ]),

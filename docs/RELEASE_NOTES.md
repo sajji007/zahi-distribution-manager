@@ -7,6 +7,11 @@
 - A customer with udhaar or an advance cannot be deleted; the app says how much
   is left. Customers > Deleted (Owner/Admin, PC) lists customers deleted
   earlier: open the old khata or bring the customer back.
+- Stock > Opening stock (Owner/Admin): old godown stock on one page. Type what
+  is really there; cash, supplier khata and profit do not change. A wrong
+  figure is put right by typing the right one.
+- Home page: Bank beside Cash in hand (Owner/Admin). JazzCash and Easypaisa are
+  added to it when used.
 - No change to saved data.
 
 ## 1.4.23 (26 December 2026, delete any wrong entry, unverified on devices)

@@ -100,6 +100,10 @@ Folders:
   discount" (balance down, off profit) and "Return advance". Ask him before
   building: should it go both ways (balance up and down), does the difference
   count in profit, and who may do it (owner/admin only?).
+- Colours (his ask, after 1.4.23): the app's colours and grey text are too light
+  for him. Four stronger looks were sent as pictures (deep indigo, deep blue,
+  deep green, navy side menu; all with near-black text and darker lines).
+  Waiting for his pick; do not change colours before that.
 - NOTED, not done (his point, after 1.4.21): the shop's own logo picture (the
   one set in Printer settings, not the app's) has "KBP" in its bottom strip;
   it must say only "KB". Needs the logo file from him; no app change. Never
@@ -246,6 +250,14 @@ Money, profit and fresh start
 - A customer whose khata is not 0 (udhaar or advance) cannot be deleted (his
   ask, after 1.4.23). Deleted customers with history: Customers > "Deleted",
   Owner/Admin on the PC, khata can be opened and the customer brought back.
+- Old godown stock (he said yes, after 1.4.23): Stock > Opening stock,
+  Owner/Admin. He types the real figure of each item (`setOpeningStock`); the
+  difference goes against the opening balance, never cash, supplier khata or
+  profit. New goods still go in Add purchase. Stock count stays for shortages
+  (those do count in profit).
+- Home page shows Bank beside Cash in hand, Owner/Admin only (he said yes, after
+  1.4.23). He wants money pages easy to understand: no debit/credit words where
+  a plain button can do it.
 - Reports > Profit and accounts > Profit check (owner/admin).
 - Return sale (his ask, after 1.4.17): customer name or bill number on top,
   pick the bill, enter the return. Khata goes down, good stock comes back,

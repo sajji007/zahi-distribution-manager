@@ -517,6 +517,43 @@ class StockService {
     });
   }
 
+  /// Old godown stock (his ask, after 1.4.23): puts each product at what is
+  /// really there, [realQty] in pieces. The difference goes against the
+  /// opening balance, so cash, supplier khata and profit do not change. A wrong
+  /// figure is put right by saving the right one. Goods that are added need
+  /// their purchase rate: [rate] for every [per] pieces (a carton or 1).
+  int setOpeningStock(Actor actor, {required String locationId,
+      required List<({String productId, int realQty, int rate, int per})> lines}) {
+    actor.require(Perm.setup);
+    ctx.guardWrite();
+    var changed = 0;
+    db.tx(() {
+      for (final l in lines) {
+        final name = _pname(l.productId);
+        require(l.realQty >= 0 && l.rate >= 0 && l.per > 0, 'negative', '$name: quantity and rate cannot be negative');
+        final have = onHand(l.productId, locationId), diff = l.realQty - have;
+        if (diff == 0) continue;
+        if (diff > 0) {
+          require(l.rate > 0, 'rate_required', '$name: enter the purchase rate, or the profit will be wrong');
+          openingStock(actor, productId: l.productId, locationId: locationId, baseQty: diff,
+              unitCost: 0, totalCost: Money.mulDiv(l.rate, diff, l.per));
+        } else {
+          final txn = Ids.newId();
+          final cost = issue(txnId: txn, txnType: 'opening_fix', productId: l.productId, locationId: locationId, qty: -diff,
+              reason: 'Opening stock corrected', by: actor.userId, skipExpired: false).cost;
+          if (cost > 0) {
+            ledger.post(date: ctx.today(), sourceType: 'opening_stock', sourceId: txn, sourceKey: 'opening_stock:$txn',
+                memo: 'Opening stock corrected', createdBy: actor.userId,
+                lines: [JLine.dr(Acc.openingEquity, cost), JLine.cr(Acc.inventory, cost)]);
+          }
+          ctx.audit(actor, 'stock.opening', entity: 'product', entityId: l.productId, details: {'qty': diff, 'before': have});
+        }
+        changed++;
+      }
+    });
+    return changed;
+  }
+
   String _batch(String productId, String batchNo, String? expiry) {
     final r = db.one('SELECT id FROM batches WHERE product_id = ? AND batch_no = ?', [productId, batchNo]);
     if (r != null) return r['id'] as String;
