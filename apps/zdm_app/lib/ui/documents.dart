@@ -85,7 +85,24 @@ Future<void> showDocuments(BuildContext context, List<PrintDoc> Function(String 
     // Printer settings "Bill copies": 2 = shop copy + office copy on paper.
     // Sharing (WhatsApp / PDF) always sends one copy.
     final copies = action == 'print' && app.db.setting('print_copies') == '2' ? 2 : 1;
-    final bytes = await PdfRenderer.renderAll(PrintDoc.withCopies(build(lang), copies), paper, await loadFonts(app), scale: printScale(app), style: printStyle(app, paper), layout: printLayout(app));
+    final docs = PrintDoc.withCopies(build(lang), copies);
+    final fonts = await loadFonts(app);
+    if (action == 'print' && paper != Paper.a4 && Platform.isWindows) {
+      // Long slips are not cut at the paper length set in Windows.
+      final def = await defaultPrinter(app);
+      await RollPrint.run(docs, paper,
+          (d, len) => PdfRenderer.renderMeasured(d, paper, fonts, scale: printScale(app), style: printStyle(app, paper), layout: printLayout(app), rollLength: len),
+          (format, layout) async {
+            if (def != null) {
+              await Printing.directPrintPdf(printer: def, onLayout: layout, name: fileName, format: format);
+            } else {
+              await Printing.layoutPdf(onLayout: layout, name: fileName, format: format);
+            }
+          },
+          oneByOne: def != null);
+      return;
+    }
+    final bytes = await PdfRenderer.renderAll(docs, paper, fonts, scale: printScale(app), style: printStyle(app, paper), layout: printLayout(app));
     if (action == 'print') {
       // Printer settings: default printer prints at once, without asking.
       final def = await defaultPrinter(app);

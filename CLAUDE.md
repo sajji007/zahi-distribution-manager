@@ -2,7 +2,7 @@
 
 This file is the handover for any new Claude session working on this repo.
 Everything below was agreed with the owner, Sajjad (Zahi Tech), during the
-work up to version 1.4.24 (29 Dec 2026). Keep it current: when he decides
+work up to version 1.4.25 (29 Dec 2026). Keep it current: when he decides
 something new, add it here in the same commit as the change.
 
 ## Most important rules
@@ -70,7 +70,7 @@ Folders:
   matters for this.
 - Version bump touches 4 places:
   1. `apps/zdm_app/pubspec.yaml` `version: X+N` (N = versionCode, always +1;
-     1.4.24 is versionCode 29)
+     1.4.25 is versionCode 30)
   2. `installer/zdm_setup.iss` `#define AppVersion "X"`
   3. `const appVersion = 'X'` in `apps/zdm_app/lib/state.dart` (About text and
      the phone version check use it; a test compares it with pubspec)
@@ -197,6 +197,10 @@ Bills and printing
 - Thermal items as a table (Item | Qty | Rate | Amount) by default; the
   older "line under each item" style is a choice in Settings > Printer >
   Design > "Thermal bill items". All item text prints full black.
+- Long thermal slips print whole (his report, after 1.4.24): Windows cut them at
+  the paper length set in the printer (about 20 shops). On the PC `RollPrint`
+  asks for each long slip's own length; if the printer keeps shorter paper, the
+  slip goes on in the next piece, cut between two rows. Short bills as before.
 - All bill settings live in Printer settings (Business, Design, Layout
   designer, paper). Zahi Tech branding (03018820444) on by default.
 - WhatsApp sends a bill or payment as a receipt picture only, no text with it;

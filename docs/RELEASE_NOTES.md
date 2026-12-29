@@ -1,5 +1,12 @@
 # Release notes
 
+## 1.4.25 (29 December 2026, long thermal slips print whole, unverified on devices)
+
+- Long thermal slips are no longer cut (80mm and 58mm, on the PC): a long bill,
+  khata or customer list now tells the printer its own length. If the printer
+  is set to shorter paper, the rest prints on the next piece, so no line is
+  lost. Short bills print exactly as before.
+
 ## 1.4.24 (29 December 2026, cash and bank put right, PC colours, unverified on devices)
 
 - Report tables fit the PC screen: every column is visible, long names take two

@@ -86,6 +86,52 @@ final _arabic = RegExp(r'[\u0600-\u06FF\u0750-\u077F\uFB50-\uFDFF\uFE70-\uFEFF]'
 /// Numbers and English read left to right; any Urdu text right to left.
 pw.TextDirection _dirOf(String s) => _arabic.hasMatch(s) ? pw.TextDirection.rtl : pw.TextDirection.ltr;
 
+/// One print job: asks [format] of the printer, then prints what [layout]
+/// makes for the paper the printer says it has.
+typedef RollSend = Future<void> Function(PdfPageFormat format, Future<Uint8List> Function(PdfPageFormat got) layout);
+
+/// Long slips on a Windows roll printer (his report, after 1.4.24): Windows
+/// cut a slip at the paper length set in the printer (often 297 mm). A slip
+/// over [longSlip] now asks for its own length. When the printer still has
+/// shorter paper, the slip goes on in the next piece, so no row is lost.
+class RollPrint {
+  static const _mm = PdfPageFormat.mm;
+  /// Shorter slips are asked for as always; they print right today.
+  static const longSlip = 200 * _mm;
+  /// Windows cannot take a longer page (3276 mm).
+  static const _max = 3200 * _mm;
+  /// Blank paper asked for at the end, for printers with a bottom margin.
+  static const _tail = 6 * _mm;
+
+  /// [oneByOne]: each slip its own job with its own length (needs a default
+  /// printer, or the print window would open for each).
+  static Future<void> run(List<PrintDoc> docs, Paper paper,
+      Future<({Uint8List bytes, double height})> Function(List<PrintDoc> docs, double? rollLength) render, RollSend send,
+      {required bool oneByOne}) async {
+    final all = await render(docs, null);
+    if (oneByOne && docs.length > 1 && all.height > longSlip) {
+      for (final d in docs) {
+        await run([d], paper, render, send, oneByOne: false);
+      }
+      return;
+    }
+    final base = PdfRenderer.format(paper);
+    final long = all.height > longSlip;
+    final ask = all.height + _tail > _max ? _max : all.height + _tail;
+    await send(long ? base.copyWith(height: ask) : base, (got) async {
+      final visible = got.height - got.marginBottom;
+      // All text fits (the slip ends with its own blank margin), or the printer
+      // gave no sensible length: print it whole.
+      if (!visible.isFinite || visible < 50 * _mm || all.height - base.marginBottom <= visible + 0.5) return all.bytes;
+      try {
+        return (await render(docs, visible)).bytes;
+      } catch (_) {
+        return all.bytes; // one part is taller than the paper: as before
+      }
+    });
+  }
+}
+
 class PdfRenderer {
   /// Printable width of the 80mm roll printer in mm (Printer settings; 72 by default).
   static double roll80Width = 72;
@@ -111,20 +157,36 @@ class PdfRenderer {
   /// Several documents (e.g. every bill of a route) in one PDF, each on its own page.
   /// [scale] makes all print text smaller or larger (printer settings).
   static Future<Uint8List> renderAll(List<PrintDoc> docs, Paper paper, PrintFonts fonts,
-      {double scale = 1.0, PrintStyle style = PrintStyle.classic, PrintLayout layout = PrintLayout.standard}) async {
+      {double scale = 1.0, PrintStyle style = PrintStyle.classic, PrintLayout layout = PrintLayout.standard, double? rollLength}) async =>
+      (await renderMeasured(docs, paper, fonts, scale: scale, style: style, layout: layout, rollLength: rollLength)).bytes;
+
+  /// [renderAll] with the longest page in points. With [rollLength] (points) a
+  /// roll slip longer than that goes on to a next piece, between two rows.
+  static Future<({Uint8List bytes, double height})> renderMeasured(List<PrintDoc> docs, Paper paper, PrintFonts fonts,
+      {double scale = 1.0, PrintStyle style = PrintStyle.classic, PrintLayout layout = PrintLayout.standard, double? rollLength}) async {
     final doc = pw.Document(title: docs.isEmpty ? 'ZDM' : docs.first.title,
         author: docs.isEmpty ? '' : docs.first.businessName, creator: 'Zahi Distribution Manager');
     for (final d in docs) {
       if (style == PrintStyle.classic) {
-        _addPage(doc, d, paper, fonts, scale, layout);
+        _addPage(doc, d, paper, fonts, scale, layout, rollLength);
       } else {
-        _addStyled(doc, d, paper, fonts, scale, style, layout);
+        _addStyled(doc, d, paper, fonts, scale, style, layout, rollLength);
       }
     }
-    return doc.save();
+    final bytes = await doc.save();
+    return (bytes: bytes, height: doc.document.pdfPageList.pages.fold<double>(0, (a, p) => p.pageFormat.height > a ? p.pageFormat.height : a));
   }
 
-  static void _addPage(pw.Document doc, PrintDoc d, Paper paper, PrintFonts fonts, double scale, PrintLayout lay) {
+  /// A roll slip: one page as long as its content, or pieces of [length].
+  static void _rollPage(pw.Document doc, pw.ThemeData theme, Paper paper, pw.TextDirection dir, List<pw.Widget> body, double? length) {
+    doc.addPage(length == null
+        ? pw.Page(theme: theme, pageFormat: format(paper), textDirection: dir,
+            build: (_) => pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: body))
+        : pw.MultiPage(theme: theme, pageFormat: format(paper).copyWith(height: length), textDirection: dir, maxPages: 200,
+            crossAxisAlignment: pw.CrossAxisAlignment.stretch, build: (_) => body));
+  }
+
+  static void _addPage(pw.Document doc, PrintDoc d, Paper paper, PrintFonts fonts, double scale, PrintLayout lay, double? rollLength) {
     final small = paper != Paper.a4;
     final base0 = (paper == Paper.roll58 ? 7.0 : (paper == Paper.roll80 ? 8.5 : 10.0)) * scale.clamp(0.7, 1.6);
     var base = base0;
@@ -145,7 +207,8 @@ class PdfRenderer {
       final out = <pw.Widget>[];
       build(out);
       final size = base;
-      parts[k] = wrap ? [for (final w in out) pw.DefaultTextStyle.merge(style: pw.TextStyle(fontSize: size), child: w)] : out;
+      // A table has its own sizes and stays bare, so it can run onto a next page.
+      parts[k] = wrap ? [for (final w in out) w is pw.Table ? w : pw.DefaultTextStyle.merge(style: pw.TextStyle(fontSize: size), child: w)] : out;
       base = base0;
     }
 
@@ -239,12 +302,11 @@ class PdfRenderer {
     if (paper == Paper.a4) {
       doc.addPage(pw.MultiPage(theme: theme, pageFormat: format(paper), textDirection: dir, build: (_) => body));
     } else {
-      doc.addPage(pw.Page(theme: theme, pageFormat: format(paper), textDirection: dir,
-          build: (_) => pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: body)));
+      _rollPage(doc, theme, paper, dir, body, rollLength);
     }
   }
 
-  static void _addStyled(pw.Document doc, PrintDoc d, Paper paper, PrintFonts fonts, double scale, PrintStyle style, PrintLayout lay) {
+  static void _addStyled(pw.Document doc, PrintDoc d, Paper paper, PrintFonts fonts, double scale, PrintStyle style, PrintLayout lay, double? rollLength) {
     final small = paper != Paper.a4;
     final modern = style == PrintStyle.modern;
     final base0 = (paper == Paper.roll58 ? 7.0 : (paper == Paper.roll80 ? 8.5 : 10.0)) * scale.clamp(0.7, 1.6) * (style == PrintStyle.simple && small ? 0.92 : 1);
@@ -264,7 +326,8 @@ class PdfRenderer {
       final out = <pw.Widget>[];
       build(out);
       final size = base;
-      parts[k] = wrap ? [for (final w in out) pw.DefaultTextStyle.merge(style: pw.TextStyle(fontSize: size), child: w)] : out;
+      // A table has its own sizes and stays bare, so it can run onto a next page.
+      parts[k] = wrap ? [for (final w in out) w is pw.Table ? w : pw.DefaultTextStyle.merge(style: pw.TextStyle(fontSize: size), child: w)] : out;
       base = base0;
     }
 
@@ -477,8 +540,7 @@ class PdfRenderer {
       }
     });
     final body = [for (final k in lay.order) ...?parts[k]];
-    doc.addPage(pw.Page(theme: theme, pageFormat: format(paper), textDirection: dir,
-        build: (_) => pw.Column(crossAxisAlignment: pw.CrossAxisAlignment.stretch, children: body)));
+    _rollPage(doc, theme, paper, dir, body, rollLength);
   }
 
   /// The payment QR picture with its line under it, or null.
