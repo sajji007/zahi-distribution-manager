@@ -1,6 +1,6 @@
 # Release notes
 
-## Next update (not released yet)
+## 1.4.24 (29 December 2026, cash and bank put right, PC colours, unverified on devices)
 
 - Report tables fit the PC screen: every column is visible, long names take two
   lines. No sideways scrolling.
